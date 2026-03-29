@@ -1,8 +1,12 @@
 //! Adjust audio volume or apply an equalizer using `FilterGraphBuilder` + `Pipeline`.
 //!
 //! Available effects:
-//!   `volume`    — adjust loudness by a gain in dB (`+` = louder, `-` = quieter)
-//!   `equalizer` — boost or cut a specific frequency band
+//!   `volume`     — adjust loudness by a gain in dB (`+` = louder, `-` = quieter)
+//!   `equalizer`  — boost or cut a specific peak frequency band
+//!   `low-shelf`  — boost or cut all frequencies below a corner frequency
+//!   `high-shelf` — boost or cut all frequencies above a corner frequency
+//!   `afade-in`   — fade in audio from silence at the start of the clip
+//!   `afade-out`  — fade out audio to silence at the end of the clip
 //!
 //! # Usage
 //!
@@ -12,8 +16,10 @@
 //!   --output  filtered.mp4  \
 //!   --effect  volume        \
 //!   [--db    6.0]            # gain in dB for volume (default: 6.0)
-//!   [--freq  1000.0]         # center frequency in Hz for equalizer (default: 1000.0)
-//!   [--gain  3.0]            # gain in dB for equalizer (default: 3.0)
+//!   [--freq  1000.0]         # center/corner frequency in Hz (default: 1000.0)
+//!   [--gain  3.0]            # gain in dB for equalizer/shelf (default: 3.0)
+//!   [--start 0.0]            # afade: start time in seconds (default: 0.0)
+//!   [--duration 1.0]         # afade: fade duration in seconds (default: 1.0)
 //! ```
 
 use std::{
@@ -53,6 +59,8 @@ fn main() {
     let mut db: f64 = 6.0;
     let mut freq: f64 = 1000.0;
     let mut gain: f64 = 3.0;
+    let mut start: f64 = 0.0;
+    let mut duration: f64 = 1.0;
 
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -71,6 +79,10 @@ fn main() {
                 let v = args.next().unwrap_or_default();
                 gain = v.parse().unwrap_or(3.0);
             }
+            "--start" => start = args.next().unwrap_or_default().parse().unwrap_or(0.0),
+            "--duration" => {
+                duration = args.next().unwrap_or_default().parse().unwrap_or(1.0);
+            }
             other => {
                 eprintln!("Unknown flag: {other}");
                 process::exit(1);
@@ -81,7 +93,7 @@ fn main() {
     let input = input.unwrap_or_else(|| {
         eprintln!(
             "Usage: audio_filters --input <file> --output <file> \
-             --effect volume|equalizer [options]"
+             --effect volume|equalizer|low-shelf|high-shelf|afade-in|afade-out [options]"
         );
         process::exit(1);
     });
@@ -90,7 +102,10 @@ fn main() {
         process::exit(1);
     });
     let effect = effect.unwrap_or_else(|| {
-        eprintln!("--effect is required (volume|equalizer)");
+        eprintln!(
+            "--effect is required \
+             (volume|equalizer|low-shelf|high-shelf|afade-in|afade-out)"
+        );
         process::exit(1);
     });
 
@@ -125,8 +140,47 @@ fn main() {
                 }])
                 .build()
         }
+        "low-shelf" => {
+            println!("Input:   {in_name}");
+            println!("Effect:  low_shelf  (freq={freq} Hz  gain={gain:+.1} dB)");
+            println!("Output:  {out_name}");
+            FilterGraphBuilder::new()
+                .equalizer(vec![EqBand::LowShelf {
+                    freq_hz: freq,
+                    gain_db: gain,
+                    slope: 0.5,
+                }])
+                .build()
+        }
+        "high-shelf" => {
+            println!("Input:   {in_name}");
+            println!("Effect:  high_shelf  (freq={freq} Hz  gain={gain:+.1} dB)");
+            println!("Output:  {out_name}");
+            FilterGraphBuilder::new()
+                .equalizer(vec![EqBand::HighShelf {
+                    freq_hz: freq,
+                    gain_db: gain,
+                    slope: 0.5,
+                }])
+                .build()
+        }
+        "afade-in" => {
+            println!("Input:   {in_name}");
+            println!("Effect:  afade_in  (start={start:.1}s  duration={duration:.1}s)");
+            println!("Output:  {out_name}");
+            FilterGraphBuilder::new().afade_in(start, duration).build()
+        }
+        "afade-out" => {
+            println!("Input:   {in_name}");
+            println!("Effect:  afade_out  (start={start:.1}s  duration={duration:.1}s)");
+            println!("Output:  {out_name}");
+            FilterGraphBuilder::new().afade_out(start, duration).build()
+        }
         other => {
-            eprintln!("Unknown effect '{other}' (try volume, equalizer)");
+            eprintln!(
+                "Unknown effect '{other}' \
+                 (try volume, equalizer, low-shelf, high-shelf, afade-in, afade-out)"
+            );
             process::exit(1);
         }
     };
