@@ -29,7 +29,7 @@ thiserror  = { workspace = true }
 image      = { workspace = true }
 
 [dependencies.wgpu]
-version  = "30.0.0"
+version  = "31.0.1"
 optional = true
 
 # Block-on executor for the synchronous `RenderContext::init_blocking` (wgpu-gated),
