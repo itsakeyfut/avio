@@ -312,6 +312,7 @@ impl LutNode {
                 format: wgpu::TextureFormat::Rgba32Float,
                 usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             });
             ctx.queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
