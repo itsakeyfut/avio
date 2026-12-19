@@ -132,6 +132,7 @@ mod ids;
 mod marker;
 #[cfg(feature = "serde")]
 mod project;
+mod silence_cut;
 mod source_use;
 mod timeline;
 mod track;
@@ -159,6 +160,7 @@ pub use ids::{ClipId, EffectId, GroupId, MarkerId, TrackId, TrackKind};
 pub use marker::Marker;
 #[cfg(feature = "serde")]
 pub use project::{PROJECT_FORMAT_VERSION, Project, ProjectError};
+pub use silence_cut::{SilenceCut, silence_cut_command, silence_cut_regions};
 pub use source_use::{SourceRole, SourceUse};
 pub use timeline::{Timeline, TimelineBuilder};
 pub use track::{AudioProperty, Track, TrackAutomation, VideoProperty};

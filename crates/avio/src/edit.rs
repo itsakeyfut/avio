@@ -194,6 +194,33 @@ pub enum Command {
         /// Clip to remove.
         clip: ClipId,
     },
+    /// Remove the timeline range `[start, end)` from the clip with id `clip`, and from
+    /// every member of its group the range crosses, and close the gap (#1880).
+    ///
+    /// On each track that loses a piece, the clips that start at or after `end` move
+    /// left by `end - start`. What remains either side of the range keeps its content:
+    /// the left piece keeps the clip's id, and the right piece starts at `start`
+    /// with a fresh id (and fresh effect ids), as [`Command::SplitClip`] makes it. The
+    /// right pieces of a grouped clip are linked to each other in a new group, by the
+    /// rule `SplitClip` follows (ADR-0019). Where no left piece remains, the right
+    /// piece keeps the clip's id and group; where the range covers the whole clip, the
+    /// clip is removed. A member the range does not cross is left alone.
+    ///
+    /// It is a command rather than a split followed by a ripple delete because a
+    /// [`Command::Batch`] is built before it runs, and could not name the piece the
+    /// split creates (ADR-0028).
+    ///
+    /// Fails with [`EditError::RangeOutOfClip`] unless `start < end` and the range lies
+    /// within the addressed clip's span (its end is not checked when the clip runs to
+    /// end-of-file).
+    RippleDeleteRange {
+        /// Clip the range is taken out of.
+        clip: ClipId,
+        /// Timeline start of the range, inclusive.
+        start: Duration,
+        /// Timeline end of the range, exclusive.
+        end: Duration,
+    },
     /// Set the source in/out points of the clip with id `clip` and close/open the
     /// gap this creates (a ripple trim).
     ///
@@ -436,6 +463,16 @@ pub enum EditError {
         clip: ClipId,
         /// The requested split position.
         at: Duration,
+    },
+    /// A [`Command::RippleDeleteRange`] range is empty or not within the clip's span.
+    #[error("range {start:?}..{end:?} is not within clip {clip:?}")]
+    RangeOutOfClip {
+        /// The clip the range was to be taken out of.
+        clip: ClipId,
+        /// The requested start.
+        start: Duration,
+        /// The requested end.
+        end: Duration,
     },
     /// Canvas dimensions must be non-zero.
     #[error("invalid canvas: {width}x{height}")]
@@ -708,6 +745,47 @@ pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditErr
                 ripple_delete_one(&mut next, target);
             }
         }
+        Command::RippleDeleteRange { clip, start, end } => {
+            let addressed =
+                find_clip_mut(&mut next, *clip).ok_or(EditError::ClipNotFound { id: *clip })?;
+            if !range_within(addressed, *start, *end) {
+                return Err(EditError::RangeOutOfClip {
+                    clip: *clip,
+                    start: *start,
+                    end: *end,
+                });
+            }
+            let group = addressed.group;
+            let right_group = group.map(|_| GroupId::from_raw(next.next_group_id));
+            let targets = match group {
+                Some(g) => collect_group_ids(&next, g),
+                None => vec![*clip],
+            };
+            // Which members the range crosses is decided on the timeline as it was:
+            // closing the gap on a track moves the members after it, and a member
+            // moved into the range would otherwise be cut as well. The crossed ones
+            // are then cut latest first, and each track closes its gap once.
+            let mut crossed: Vec<(ClipId, Duration, Option<TrackId>)> = targets
+                .into_iter()
+                .filter_map(|id| {
+                    let c = clip_of(&next, id)?;
+                    range_crosses(c, *start, *end)
+                        .then(|| (id, c.offset, holder_of(&next, id).map(|tr| tr.id)))
+                })
+                .collect();
+            crossed.sort_by_key(|c| std::cmp::Reverse(c.1));
+            let mut shifted: Vec<TrackId> = Vec::new();
+            for (target, _, track) in crossed {
+                let shift_track = track.is_none_or(|t| !shifted.contains(&t));
+                if let Some(t) = track {
+                    shifted.push(t);
+                }
+                ripple_delete_range_one(&mut next, target, *start, *end, right_group, shift_track);
+            }
+            if group.is_some() {
+                next.next_group_id += 1;
+            }
+        }
         Command::RippleTrim {
             clip,
             in_point,
@@ -975,6 +1053,7 @@ fn locked_target(timeline: &Timeline, command: &Command) -> Option<TrackId> {
         | Command::RippleTrim { clip, .. }
         | Command::SplitClip { clip, .. }
         | Command::RippleDelete { clip }
+        | Command::RippleDeleteRange { clip, .. }
         // Not a propagating edit, but it clears `group` on every member, so the
         // members' tracks are what it actually writes to.
         | Command::UngroupClips { clip } => locked_group(*clip),
@@ -1075,7 +1154,7 @@ fn holder_of(timeline: &Timeline, id: ClipId) -> Option<&Track> {
 }
 
 /// The clip with `id`, read-only.
-fn clip_of(timeline: &Timeline, id: ClipId) -> Option<&Clip> {
+pub(crate) fn clip_of(timeline: &Timeline, id: ClipId) -> Option<&Clip> {
     timeline
         .video_tracks
         .iter()
@@ -1336,6 +1415,97 @@ fn ripple_delete_one(timeline: &mut Timeline, clip: ClipId) {
                 c.offset = c.offset.saturating_sub(shift);
             }
         }
+    }
+}
+
+/// Whether `[start, end)` is a non-empty range inside `clip`'s timeline span. The end
+/// is not checked when the clip runs to end-of-file, whose span has no known end.
+fn range_within(clip: &Clip, start: Duration, end: Duration) -> bool {
+    if start >= end || start < clip.offset {
+        return false;
+    }
+    clip_footprint(clip).is_none_or(|footprint| end <= clip.offset + footprint)
+}
+
+/// Whether the timeline range `[start, end)` overlaps `clip`'s span.
+fn range_crosses(clip: &Clip, start: Duration, end: Duration) -> bool {
+    let clip_end = clip_footprint(clip).map(|f| clip.offset + f);
+    start.max(clip.offset) < clip_end.map_or(end, |e| end.min(e))
+}
+
+/// Takes the timeline range `[start, end)` out of the clip with `id` and, when
+/// `shift_track` is set, closes the gap on its track. A clip the range does not cross
+/// is left alone.
+///
+/// The pieces are cut by [`split_clip`], so the source mapping, fades and transitions
+/// follow the same rules as a razor. The left piece keeps the clip's id; a right piece
+/// with a left piece beside it takes a fresh id, fresh effect ids and `right_group`,
+/// while a right piece alone keeps the clip's id and group.
+fn ripple_delete_range_one(
+    timeline: &mut Timeline,
+    id: ClipId,
+    start: Duration,
+    end: Duration,
+    right_group: Option<GroupId>,
+    shift_track: bool,
+) {
+    let fresh_id = ClipId::from_raw(timeline.next_clip_id);
+    let mut effect_counter = timeline.next_effect_id;
+    let Some((clips, idx)) = find_clip_track_mut(timeline, id) else {
+        return;
+    };
+    let orig = clips[idx].clone();
+    let clip_end = clip_footprint(&orig).map(|f| orig.offset + f);
+    let cut_start = start.max(orig.offset);
+    let cut_end = clip_end.map_or(end, |e| end.min(e));
+    if cut_start >= cut_end {
+        return; // the range does not cross this clip
+    }
+
+    // Left of the range: `split_clip` refuses a cut at the clip's own start, which is
+    // exactly the case where nothing is left.
+    let (left, rest) = match split_clip(&orig, cut_start) {
+        Some((l, r)) => (Some(l), r),
+        None => (None, orig.clone()),
+    };
+    // Right of the range: refused when the cut is at or past the clip's end, which is
+    // the case where nothing is left.
+    let right = split_clip(&rest, cut_end).map(|(_, mut r)| {
+        r.offset = start;
+        r
+    });
+
+    let shift = end.saturating_sub(start);
+    clips.remove(idx);
+    if shift_track {
+        for c in clips.iter_mut() {
+            if c.offset >= end {
+                c.offset = c.offset.saturating_sub(shift);
+            }
+        }
+    }
+    let mut minted = false;
+    let mut insert_at = idx;
+    if let Some(l) = left {
+        clips.insert(insert_at, l);
+        insert_at += 1;
+        if let Some(mut r) = right {
+            r.id = fresh_id;
+            if let Some(g) = right_group {
+                r.group = Some(g);
+            }
+            stamp_effect_ids(&mut r, &mut effect_counter);
+            clips.insert(insert_at, r);
+            minted = true;
+        }
+    } else if let Some(r) = right {
+        // No left piece: the remainder is the clip itself, moved and trimmed, so it
+        // keeps its id, effect ids and group.
+        clips.insert(insert_at, r);
+    }
+    if minted {
+        timeline.next_clip_id += 1;
+        timeline.next_effect_id = effect_counter;
     }
 }
 
@@ -4659,6 +4829,216 @@ mod tests {
         assert!(
             matches!(err.root(), EditError::ClipCannotServeTrack { track, .. } if *track == audio_track),
             "the batch should be refused for the audio sub-command, got {err:?}"
+        );
+    }
+    // --- removing a time range (#1880, ADR-0028) ---
+
+    fn secs(v: f64) -> Duration {
+        Duration::from_secs_f64(v)
+    }
+
+    /// One video track: a 10 s clip at 0 and a 2 s clip right after it at 10 s.
+    fn clip_then_neighbour() -> (Timeline, ClipId, ClipId) {
+        let t = Timeline::builder()
+            .canvas(1920, 1080)
+            .frame_rate(30.into())
+            .video_track(vec![
+                Clip::new("a.mp4").trim(Duration::ZERO, secs(10.0)),
+                Clip::new("b.mp4")
+                    .trim(Duration::ZERO, secs(2.0))
+                    .offset(secs(10.0)),
+            ])
+            .build()
+            .unwrap();
+        (t.clone(), clip_id(&t, 0), clip_id(&t, 1))
+    }
+
+    fn range(clip: ClipId, start: f64, end: f64) -> Command {
+        Command::RippleDeleteRange {
+            clip,
+            start: secs(start),
+            end: secs(end),
+        }
+    }
+
+    #[test]
+    fn ripple_delete_range_should_cut_the_middle_and_close_the_gap() {
+        let (t, a, b) = clip_then_neighbour();
+        let out = apply(&t, &range(a, 3.0, 5.0)).unwrap();
+        let clips = &out.video_tracks()[0].clips;
+        assert_eq!(clips.len(), 3, "left piece, right piece, neighbour");
+        let (left, right) = (&clips[0], &clips[1]);
+        assert_eq!(left.id, a, "the left piece keeps the clip's id");
+        assert_eq!(
+            (left.offset, left.in_point, left.out_point),
+            (secs(0.0), Some(secs(0.0)), Some(secs(3.0)))
+        );
+        assert_ne!(right.id, a, "the right piece is a new clip");
+        assert!(right.id.is_set());
+        assert_eq!(right.offset, secs(3.0), "the right piece closes the gap");
+        assert_eq!(
+            (right.in_point, right.out_point),
+            (Some(secs(5.0)), Some(secs(10.0)))
+        );
+        let neighbour = clips.iter().find(|c| c.id == b).unwrap();
+        assert_eq!(
+            neighbour.offset,
+            secs(8.0),
+            "a later clip moves left by the range"
+        );
+    }
+
+    #[test]
+    fn ripple_delete_range_at_the_clip_start_should_keep_the_id_on_the_remainder() {
+        let (t, a, _) = clip_then_neighbour();
+        let next_before = t.next_clip_id;
+        let out = apply(&t, &range(a, 0.0, 2.0)).unwrap();
+        let first = &out.video_tracks()[0].clips[0];
+        assert_eq!(
+            first.id, a,
+            "with no left piece, the remainder is still the clip"
+        );
+        assert_eq!((first.offset, first.in_point), (secs(0.0), Some(secs(2.0))));
+        assert_eq!(out.next_clip_id, next_before, "no id was minted");
+    }
+
+    #[test]
+    fn ripple_delete_range_to_the_clip_end_should_leave_only_the_left_piece() {
+        let (t, a, b) = clip_then_neighbour();
+        let out = apply(&t, &range(a, 7.0, 10.0)).unwrap();
+        let clips = &out.video_tracks()[0].clips;
+        assert_eq!(clips.len(), 2);
+        assert_eq!((clips[0].id, clips[0].out_point), (a, Some(secs(7.0))));
+        assert_eq!((clips[1].id, clips[1].offset), (b, secs(7.0)));
+    }
+
+    #[test]
+    fn ripple_delete_range_over_the_whole_clip_should_remove_it() {
+        let (t, a, b) = clip_then_neighbour();
+        let out = apply(&t, &range(a, 0.0, 10.0)).unwrap();
+        let clips = &out.video_tracks()[0].clips;
+        assert_eq!(clips.len(), 1);
+        assert_eq!((clips[0].id, clips[0].offset), (b, secs(0.0)));
+    }
+
+    #[test]
+    fn ripple_delete_range_should_map_through_speed() {
+        // 2x: 10 s of source plays in 5 s of timeline, so timeline 1..2 is source 2..4.
+        let t = Timeline::builder()
+            .canvas(1920, 1080)
+            .frame_rate(30.into())
+            .video_track(vec![
+                Clip::new("a.mp4")
+                    .trim(Duration::ZERO, secs(10.0))
+                    .with_speed(2.0),
+            ])
+            .build()
+            .unwrap();
+        let a = clip_id(&t, 0);
+        let out = apply(&t, &range(a, 1.0, 2.0)).unwrap();
+        let clips = &out.video_tracks()[0].clips;
+        assert_eq!(clips[0].out_point, Some(secs(2.0)));
+        assert_eq!(
+            (clips[1].offset, clips[1].in_point),
+            (secs(1.0), Some(secs(4.0)))
+        );
+    }
+
+    #[test]
+    fn ripple_delete_range_should_cut_every_group_member_and_regroup_the_right_pieces() {
+        let (t, v, _vt, _at) = video_and_audio();
+        let a = t.audio_tracks()[0].clips[0].id;
+        let t = apply(&t, &Command::GroupClips { clips: vec![v, a] }).unwrap();
+        let old_group = t.video_tracks()[0].clips[0].group;
+        let out = apply(&t, &range(v, 1.0, 2.0)).unwrap();
+        for (kind, clips) in [
+            ("video", &out.video_tracks()[0].clips),
+            ("audio", &out.audio_tracks()[0].clips),
+        ] {
+            assert_eq!(clips.len(), 2, "{kind}: both pieces remain");
+            assert_eq!(
+                clips[0].out_point,
+                Some(secs(1.0)),
+                "{kind}: left piece ends at the range"
+            );
+            assert_eq!(
+                (clips[1].offset, clips[1].in_point),
+                (secs(1.0), Some(secs(2.0))),
+                "{kind}"
+            );
+            assert_eq!(
+                clips[0].group, old_group,
+                "{kind}: the left piece keeps the group"
+            );
+            assert_ne!(
+                clips[1].group, old_group,
+                "{kind}: the right piece is regrouped"
+            );
+        }
+        assert_eq!(
+            out.video_tracks()[0].clips[1].group,
+            out.audio_tracks()[0].clips[1].group,
+            "the right pieces are linked to each other"
+        );
+        assert_ne!(
+            out.video_tracks()[0].clips[1].id,
+            out.audio_tracks()[0].clips[1].id
+        );
+    }
+
+    #[test]
+    fn ripple_delete_range_outside_the_clip_should_fail_and_change_nothing() {
+        let (t, a, _) = clip_then_neighbour();
+        for (start, end) in [(5.0, 5.0), (6.0, 5.0), (8.0, 11.0)] {
+            let err = apply(&t, &range(a, start, end)).unwrap_err();
+            assert_eq!(
+                err,
+                EditError::RangeOutOfClip {
+                    clip: a,
+                    start: secs(start),
+                    end: secs(end),
+                }
+            );
+        }
+        let (t2, _, b) = clip_then_neighbour();
+        // Starts before the neighbour's offset.
+        assert!(matches!(
+            apply(&t2, &range(b, 9.0, 11.0)).unwrap_err(),
+            EditError::RangeOutOfClip { .. }
+        ));
+    }
+
+    #[test]
+    fn ripple_delete_range_on_a_locked_track_should_be_refused() {
+        let (t, clip, _free, track) = locked_and_unlocked();
+        assert_eq!(
+            apply(&t, &range(clip, 1.0, 2.0)).unwrap_err(),
+            EditError::TrackLocked { id: track }
+        );
+    }
+    #[test]
+    fn ripple_delete_range_should_not_cut_a_group_member_the_gap_moves_into_the_range() {
+        // `a` and `b` are grouped on one track. Closing the 3..8 gap in `a` moves `b`
+        // from 10 s to 5 s, inside the range; it must be moved, not cut.
+        let (t, a, b) = clip_then_neighbour();
+        let t = apply(&t, &Command::GroupClips { clips: vec![a, b] }).unwrap();
+        let out = apply(&t, &range(a, 3.0, 8.0)).unwrap();
+        let clips = &out.video_tracks()[0].clips;
+        let shape: Vec<(Duration, Option<Duration>, Option<Duration>)> = clips
+            .iter()
+            .map(|c| (c.offset, c.in_point, c.out_point))
+            .collect();
+        assert_eq!(
+            shape,
+            vec![
+                (secs(0.0), Some(secs(0.0)), Some(secs(3.0))),
+                (secs(3.0), Some(secs(8.0)), Some(secs(10.0))),
+                (secs(5.0), Some(secs(0.0)), Some(secs(2.0))),
+            ]
+        );
+        assert_eq!(
+            clips[2].id, b,
+            "the neighbour is untouched apart from its move"
         );
     }
 }
