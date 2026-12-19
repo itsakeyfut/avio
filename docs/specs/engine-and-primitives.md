@@ -72,8 +72,11 @@ Confirmed design (user-approved):
   `apply(&Timeline, &Command) -> Result<Timeline, EditError>`. Clips/tracks are addressed by a
   `TrackId` (kind + index) plus a clip index (index-based first; stable IDs are a later enhancement).
   Making each edit a value gives first-class Do/Undo/Redo and a path to serialization / collaboration.
-- **History — snapshot versions.** An `Editor { history: Vec<Timeline>, cursor }` holds the version
+- **History — snapshot versions.** An `Editor { history: Vec<Step>, cursor }` holds the version
   history: `apply` pushes a new version (truncating the redo tail), `undo`/`redo` move the cursor.
+  Each step may carry a label for the host's undo menu, set by `apply_labeled` /
+  `commit_group_labeled` and read with `undo_label` / `redo_label`
+  ([ADR-0027](../adr/0027-a-history-label-belongs-to-the-editor-step.md)).
   This is the North Star's "history of immutable versions"; structural sharing / diffs (im/rpds) are a
   later memory optimisation, not needed first.
 - **Unified `derive` — done (#1327, closed 2026-08-20).** `Timeline` is an immutable value with a pure
