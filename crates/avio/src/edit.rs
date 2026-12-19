@@ -350,7 +350,8 @@ pub enum Command {
     /// one undo step).
     ///
     /// The sub-commands are applied in order to the same timeline. If any one
-    /// fails, the whole batch is rejected and the timeline is left unchanged. An
+    /// fails, the whole batch is rejected and the timeline is left unchanged, and the
+    /// error is [`EditError::InBatch`] naming the failing command's position. An
     /// empty batch is a no-op, and batches may nest.
     Batch(Vec<Command>),
 }
@@ -464,6 +465,35 @@ pub enum EditError {
     /// infinity and `0/0` as `NaN` and so could not name back the value that was passed.
     #[error("invalid frame rate: {0}")]
     InvalidFrameRate(Rational),
+    /// The command at `index` of a [`Command::Batch`] failed, so the whole batch was
+    /// rejected and nothing changed.
+    ///
+    /// A failure inside a nested batch nests this variant, so the error reads as a
+    /// path from the outermost batch inward. [`EditError::root`] returns the failing
+    /// sub-command's own error (#1885).
+    ///
+    /// The inner error is shown in the message rather than exposed as a `source`, so
+    /// it is not printed twice when a host walks the error chain.
+    #[error("command {index} of a batch failed: {error}")]
+    InBatch {
+        /// Position of the failing command within its batch, counted from 0.
+        index: usize,
+        /// Why that command failed.
+        error: Box<EditError>,
+    },
+}
+
+impl EditError {
+    /// The error of the command that actually failed: `self`, or for
+    /// [`EditError::InBatch`] the innermost error along its path.
+    #[must_use]
+    pub fn root(&self) -> &EditError {
+        let mut error = self;
+        while let EditError::InBatch { error: inner, .. } = error {
+            error = inner;
+        }
+        error
+    }
 }
 
 /// Applies `command` to `timeline`, returning a **new** [`Timeline`].
@@ -861,8 +891,13 @@ pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditErr
             // Apply each sub-command to the accumulating timeline. On failure `?`
             // returns and `next` is dropped, so the input timeline is unchanged
             // (the batch is atomic). The id counters carry forward through `next`.
-            for command in commands {
-                next = apply(&next, command)?;
+            // The failure is wrapped with its position, so a caller can tell which
+            // command was refused; a nested batch wraps again, giving a path.
+            for (index, command) in commands.iter().enumerate() {
+                next = apply(&next, command).map_err(|error| EditError::InBatch {
+                    index,
+                    error: Box::new(error),
+                })?;
             }
         }
     }
@@ -2067,7 +2102,13 @@ mod tests {
             ]),
         )
         .unwrap_err();
-        assert_eq!(err, EditError::ClipNotFound { id: ClipId::UNSET });
+        assert_eq!(
+            err,
+            EditError::InBatch {
+                index: 1,
+                error: Box::new(EditError::ClipNotFound { id: ClipId::UNSET }),
+            }
+        );
         // apply returned Err, so the caller keeps the original timeline unchanged.
         assert_eq!(t.video_tracks()[0].clips.len(), 1);
         assert_eq!(t.frame_rate(), 30.into());
@@ -2093,6 +2134,72 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out.video_tracks()[0].clips.len(), 2);
+    }
+
+    #[test]
+    fn apply_batch_failure_should_name_the_failing_command_and_its_root() {
+        let t = timeline_with(1);
+        let err = apply(
+            &t,
+            &Command::Batch(vec![
+                Command::SetFrameRate { rate: 24.into() },
+                Command::SetFrameRate { rate: 25.into() },
+                Command::RemoveClip {
+                    clip: ClipId::UNSET,
+                },
+                Command::SetFrameRate { rate: 48.into() },
+            ]),
+        )
+        .unwrap_err();
+        // Index 2, not 0 or the last, so an off-by-one or a fixed index fails this.
+        assert!(
+            matches!(err, EditError::InBatch { index: 2, .. }),
+            "expected the third command to be named, got {err:?}"
+        );
+        assert_eq!(err.root(), &EditError::ClipNotFound { id: ClipId::UNSET });
+        assert_eq!(
+            err.to_string(),
+            format!(
+                "command 2 of a batch failed: no clip with id {:?}",
+                ClipId::UNSET
+            )
+        );
+    }
+
+    #[test]
+    fn apply_nested_batch_failure_should_report_the_path() {
+        let t = timeline_with(1);
+        let err = apply(
+            &t,
+            &Command::Batch(vec![
+                Command::SetFrameRate { rate: 24.into() },
+                Command::Batch(vec![]),
+                Command::Batch(vec![
+                    Command::RemoveClip {
+                        clip: ClipId::UNSET,
+                    },
+                    Command::SetFrameRate { rate: 25.into() },
+                ]),
+            ]),
+        )
+        .unwrap_err();
+        assert_eq!(
+            err,
+            EditError::InBatch {
+                index: 2,
+                error: Box::new(EditError::InBatch {
+                    index: 0,
+                    error: Box::new(EditError::ClipNotFound { id: ClipId::UNSET }),
+                }),
+            }
+        );
+        assert_eq!(err.root(), &EditError::ClipNotFound { id: ClipId::UNSET });
+    }
+
+    #[test]
+    fn edit_error_root_of_a_plain_error_should_be_itself() {
+        let err = EditError::ClipNotFound { id: ClipId::UNSET };
+        assert_eq!(err.root(), &err);
     }
 
     #[test]
@@ -3866,7 +3973,13 @@ mod tests {
                 },
             ]),
         );
-        assert_eq!(out.unwrap_err(), EditError::TrackLocked { id: track });
+        assert_eq!(
+            out.unwrap_err(),
+            EditError::InBatch {
+                index: 1,
+                error: Box::new(EditError::TrackLocked { id: track }),
+            }
+        );
     }
 
     #[test]
@@ -4540,7 +4653,11 @@ mod tests {
         )
         .unwrap_err();
         assert!(
-            matches!(err, EditError::ClipCannotServeTrack { track, .. } if track == audio_track),
+            matches!(err, EditError::InBatch { index: 1, .. }),
+            "the batch should name its second command, got {err:?}"
+        );
+        assert!(
+            matches!(err.root(), EditError::ClipCannotServeTrack { track, .. } if *track == audio_track),
             "the batch should be refused for the audio sub-command, got {err:?}"
         );
     }
