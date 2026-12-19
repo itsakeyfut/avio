@@ -32,8 +32,8 @@ env:
 jobs:
   coverage:
     name: Coverage (macOS, full FFmpeg)
-    # Pinned with the macOS test leg in ci.yml (#1966); see the note there.
-    runs-on: macos-15
+    # Intel, pinned with the macOS test leg in ci.yml (#1966); see the note there.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -44,8 +44,8 @@ jobs:
         id: ffmpeg
         run: |
           # `brew update` first: the pin resolves only if the runner's formula index
-          # knows `ffmpeg@8`. Pinning the runner to `macos-15` fixes the OS, not the
-          # image build, and successive builds ship Homebrew snapshots that disagree
+          # knows `ffmpeg@8`. Pinning the runner fixes the OS, not the image build,
+          # and successive builds ship Homebrew snapshots that disagree
           # about that (image 20260728 had it and 20260831 did not), so without this the
           # same commit passes or fails depending on which build it lands on.
           brew update
