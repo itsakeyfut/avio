@@ -22,6 +22,13 @@
 //! All five counters travel together as one [`IdHighWater`], because when they
 //! were five fields mirrored by hand the marker and group ones were left out
 //! (#1815) and the guarantee silently held for three id kinds out of five.
+//!
+//! A step can carry a label, so a host can name it in its undo menu ("Undo Delete
+//! silences"). The label is set where the step is created
+//! ([`Editor::apply_labeled`], [`Editor::commit_group_labeled`]) and read back with
+//! [`Editor::undo_label`] / [`Editor::redo_label`]. It belongs to the history step,
+//! not to the [`Command`], because only the history has steps
+//! (`docs/adr/0027-a-history-label-belongs-to-the-editor-step.md`, #1885).
 
 use crate::edit::{Command, EditError};
 use crate::timeline::Timeline;
@@ -39,7 +46,7 @@ use crate::timeline::Timeline;
 #[derive(Debug)]
 pub struct Editor {
     /// Version history; `history[cursor]` is current. Always non-empty.
-    history: Vec<Timeline>,
+    history: Vec<Step>,
     /// Index of the current version within `history`.
     cursor: usize,
     /// Session high-water for the next id of each kind, never rewound by `undo`.
@@ -47,6 +54,15 @@ pub struct Editor {
     ids: IdHighWater,
     /// An in-progress coalesced gesture, or `None`. See [`Editor::begin_group`].
     group: Option<Group>,
+}
+
+/// One version in the history, and the label of the edit that produced it.
+#[derive(Debug)]
+struct Step {
+    timeline: Timeline,
+    /// What the host called the edit that made this version, if it named it. The
+    /// first step (the session's starting version) has none.
+    label: Option<String>,
 }
 
 /// The next value each of the document's id counters will hand out.
@@ -119,7 +135,10 @@ impl Editor {
     pub fn new(initial: Timeline) -> Self {
         let ids = IdHighWater::of(&initial);
         Self {
-            history: vec![initial],
+            history: vec![Step {
+                timeline: initial,
+                label: None,
+            }],
             cursor: 0,
             ids,
             group: None,
@@ -132,8 +151,15 @@ impl Editor {
     pub fn current(&self) -> &Timeline {
         match &self.group {
             Some(g) => &g.working,
-            None => &self.history[self.cursor],
+            None => &self.history[self.cursor].timeline,
         }
+    }
+
+    /// Discards any redo tail and pushes `timeline` as the new current step.
+    fn push(&mut self, timeline: Timeline, label: Option<String>) {
+        self.history.truncate(self.cursor + 1);
+        self.history.push(Step { timeline, label });
+        self.cursor += 1;
     }
 
     /// Applies `command` to the current version, seating the session id high-water
@@ -158,6 +184,34 @@ impl Editor {
     /// Returns the [`EditError`] from [`apply`](crate::apply) when the command
     /// cannot be applied; no state is modified in that case.
     pub fn apply(&mut self, command: &Command) -> Result<&Timeline, EditError> {
+        self.apply_with(command, None)
+    }
+
+    /// [`apply`](Self::apply), with `label` naming the undo step it pushes, so a host
+    /// can show it through [`undo_label`](Self::undo_label) /
+    /// [`redo_label`](Self::redo_label).
+    ///
+    /// Inside a group the edit folds into the gesture like any other and the label
+    /// is not kept: the group is the step, so name it with
+    /// [`commit_group_labeled`](Self::commit_group_labeled) instead.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`EditError`] from [`apply`](crate::apply) when the command
+    /// cannot be applied; no state is modified in that case.
+    pub fn apply_labeled(
+        &mut self,
+        command: &Command,
+        label: impl Into<String>,
+    ) -> Result<&Timeline, EditError> {
+        self.apply_with(command, Some(label.into()))
+    }
+
+    fn apply_with(
+        &mut self,
+        command: &Command,
+        label: Option<String>,
+    ) -> Result<&Timeline, EditError> {
         // Compute the new version first: if this fails, `?` returns before any
         // state mutation, so a rejected edit never disturbs the history or group.
         let next = self.edit_current(command)?;
@@ -165,9 +219,7 @@ impl Editor {
             g.working = next;
             g.dirty = true;
         } else {
-            self.history.truncate(self.cursor + 1);
-            self.history.push(next);
-            self.cursor += 1;
+            self.push(next, label);
         }
         Ok(self.current())
     }
@@ -187,7 +239,8 @@ impl Editor {
     /// Seats `timeline` as the current version **in place**, without adding an undo
     /// step. Outside a group this replaces the current version and drops the redo
     /// tail; inside a group it replaces the gesture's in-progress version. The id
-    /// high-water is raised to cover `timeline` (never rewound).
+    /// high-water is raised to cover `timeline` (never rewound). The current step
+    /// keeps its label, since it is still the same step.
     pub fn replace_current(&mut self, timeline: Timeline) {
         self.ids.raise(&timeline);
         if let Some(g) = &mut self.group {
@@ -195,7 +248,7 @@ impl Editor {
             g.dirty = true;
         } else {
             self.history.truncate(self.cursor + 1);
-            self.history[self.cursor] = timeline;
+            self.history[self.cursor].timeline = timeline;
         }
     }
 
@@ -221,12 +274,20 @@ impl Editor {
     /// Ends the current group, pushing its accumulated edits as **one** undo step.
     /// A group with no edits produces no step. A no-op if no group is active.
     pub fn commit_group(&mut self) {
+        self.commit_group_with(None);
+    }
+
+    /// [`commit_group`](Self::commit_group), with `label` naming the step it pushes.
+    /// A group with no edits produces no step, so the label is dropped then.
+    pub fn commit_group_labeled(&mut self, label: impl Into<String>) {
+        self.commit_group_with(Some(label.into()));
+    }
+
+    fn commit_group_with(&mut self, label: Option<String>) {
         if let Some(g) = self.group.take()
             && g.dirty
         {
-            self.history.truncate(self.cursor + 1);
-            self.history.push(g.working);
-            self.cursor += 1;
+            self.push(g.working, label);
         }
     }
 
@@ -243,7 +304,7 @@ impl Editor {
             return None;
         }
         self.cursor -= 1;
-        Some(&self.history[self.cursor])
+        Some(&self.history[self.cursor].timeline)
     }
 
     /// Moves forward one version and returns it, or `None` at the end of history or
@@ -253,7 +314,7 @@ impl Editor {
             return None;
         }
         self.cursor += 1;
-        Some(&self.history[self.cursor])
+        Some(&self.history[self.cursor].timeline)
     }
 
     /// Whether [`undo`](Self::undo) would move to an earlier version (never while a
@@ -268,6 +329,28 @@ impl Editor {
     #[must_use]
     pub fn can_redo(&self) -> bool {
         self.group.is_none() && self.cursor + 1 < self.history.len()
+    }
+
+    /// The label of the step [`undo`](Self::undo) would take back, or `None` when
+    /// that step was not labelled or there is nothing to undo (including while a
+    /// group is active).
+    #[must_use]
+    pub fn undo_label(&self) -> Option<&str> {
+        if !self.can_undo() {
+            return None;
+        }
+        self.history[self.cursor].label.as_deref()
+    }
+
+    /// The label of the step [`redo`](Self::redo) would re-apply, or `None` when that
+    /// step was not labelled or there is nothing to redo (including while a group is
+    /// active).
+    #[must_use]
+    pub fn redo_label(&self) -> Option<&str> {
+        if !self.can_redo() {
+            return None;
+        }
+        self.history[self.cursor + 1].label.as_deref()
     }
 }
 
@@ -562,6 +645,102 @@ mod tests {
         // One undo removes the whole batch.
         let prev = ed.undo().unwrap();
         assert_eq!(prev.video_tracks()[0].clips.len(), 1);
+    }
+
+    #[test]
+    fn editor_labeled_step_should_move_from_undo_to_redo_label() {
+        let mut ed = Editor::new(timeline(30.into()));
+        ed.apply_labeled(&set_fps(24.into()), "Set 24 fps").unwrap();
+        ed.apply_labeled(&set_fps(48.into()), "Set 48 fps").unwrap();
+        assert_eq!(ed.undo_label(), Some("Set 48 fps"));
+        assert_eq!(ed.redo_label(), None);
+
+        ed.undo().unwrap();
+        assert_eq!(ed.undo_label(), Some("Set 24 fps"));
+        assert_eq!(ed.redo_label(), Some("Set 48 fps"));
+
+        ed.undo().unwrap();
+        assert_eq!(
+            ed.undo_label(),
+            None,
+            "the starting version has no step to undo"
+        );
+        assert_eq!(ed.redo_label(), Some("Set 24 fps"));
+
+        ed.redo().unwrap();
+        assert_eq!(ed.undo_label(), Some("Set 24 fps"));
+        assert_eq!(ed.redo_label(), Some("Set 48 fps"));
+    }
+
+    #[test]
+    fn editor_unlabeled_step_should_have_no_label() {
+        let mut ed = Editor::new(timeline(30.into()));
+        ed.apply_labeled(&set_fps(24.into()), "Set 24 fps").unwrap();
+        ed.apply(&set_fps(48.into())).unwrap();
+        assert!(ed.can_undo());
+        assert_eq!(ed.undo_label(), None);
+        ed.undo().unwrap();
+        assert_eq!(ed.undo_label(), Some("Set 24 fps"));
+        assert_eq!(ed.redo_label(), None);
+    }
+
+    #[test]
+    fn editor_discarded_redo_tail_should_take_its_labels() {
+        let mut ed = Editor::new(timeline(30.into()));
+        ed.apply_labeled(&set_fps(24.into()), "first").unwrap();
+        ed.apply_labeled(&set_fps(48.into()), "discarded").unwrap();
+        ed.undo().unwrap();
+        ed.apply_labeled(&set_fps(60.into()), "replacement")
+            .unwrap();
+        assert_eq!(ed.redo_label(), None);
+        assert_eq!(ed.undo_label(), Some("replacement"));
+        ed.undo().unwrap();
+        assert_eq!(ed.redo_label(), Some("replacement"));
+        assert_eq!(ed.undo_label(), Some("first"));
+    }
+
+    #[test]
+    fn editor_commit_group_labeled_should_label_the_one_step() {
+        let mut ed = Editor::new(timeline(30.into()));
+        ed.begin_group();
+        ed.apply_labeled(&set_fps(24.into()), "inner").unwrap();
+        assert_eq!(ed.undo_label(), None, "no label while a group is active");
+        ed.apply(&set_fps(48.into())).unwrap();
+        ed.commit_group_labeled("Change rate");
+        assert_eq!(ed.undo_label(), Some("Change rate"));
+        ed.undo().unwrap();
+        assert!(!ed.can_undo(), "the group was one step");
+        assert_eq!(ed.redo_label(), Some("Change rate"));
+    }
+
+    #[test]
+    fn editor_empty_labeled_group_should_add_no_step() {
+        let mut ed = Editor::new(timeline(30.into()));
+        ed.begin_group();
+        ed.commit_group_labeled("nothing");
+        assert!(!ed.can_undo());
+        assert_eq!(ed.undo_label(), None);
+    }
+
+    #[test]
+    fn editor_failed_apply_labeled_should_leave_history_and_labels_unchanged() {
+        let mut ed = Editor::new(timeline(30.into()));
+        ed.apply_labeled(&set_fps(24.into()), "Set 24 fps").unwrap();
+        let err = ed
+            .apply_labeled(&set_fps(Rational::new(0, 1)), "rejected")
+            .unwrap_err();
+        assert_eq!(err, EditError::InvalidFrameRate(Rational::new(0, 1)));
+        assert_eq!(ed.undo_label(), Some("Set 24 fps"));
+        assert_eq!(ed.current().frame_rate(), 24.into());
+    }
+
+    #[test]
+    fn editor_amend_should_keep_the_current_step_label() {
+        let mut ed = Editor::new(timeline(30.into()));
+        ed.apply_labeled(&set_fps(24.into()), "Set rate").unwrap();
+        ed.amend(&set_fps(25.into())).unwrap();
+        assert_eq!(ed.undo_label(), Some("Set rate"));
+        assert_eq!(ed.current().frame_rate(), 25.into());
     }
 
     #[test]
