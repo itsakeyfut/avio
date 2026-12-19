@@ -52,12 +52,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Intel, pinned (#1966). GitHub's macOS arm64 pool (`macos-latest`, `macos-15`)
-        # ran short: jobs were cancelled after 15 minutes with "not acquired by Runner
-        # of type hosted", while the code under test was fine. ff-sys/build.rs already
-        # finds an Intel Homebrew under /usr/local. The cost is that macOS is tested on
-        # x86_64 only, so arm64-only breakage is not caught here.
-        os: [ubuntu-latest, macos-15-intel]
+        # macOS runs on pushes to main only (#1966). On a pull request the macOS arm64
+        # pool ran short: jobs were cancelled after 15 minutes with "not acquired by
+        # Runner of type hosted" while the code under test was fine, and the `ci` gate
+        # below waits on this job. The Intel pool has runners but no ffmpeg@8 bottle,
+        # so its install builds from source for over 30 minutes. The cost of this
+        # choice is that macOS-only breakage (FFmpeg 8.x, Metal) is found after merge.
+        # Pinned to `macos-15` so a new `macos-latest` is adopted by editing this line.
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-15"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1

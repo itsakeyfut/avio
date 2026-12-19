@@ -9,12 +9,12 @@ name: Coverage
 # under-report coverage. macOS uses Homebrew's full FFmpeg, so those tests execute.
 
 on:
-  # PR delta is the actionable signal (Codecov comments the change before merge).
-  pull_request:
+  # Not on pull requests (#1966): the macOS arm64 pool ran short and left PR runs
+  # waiting out their timeout without a runner. Coverage therefore follows main,
+  # and Codecov no longer comments a delta on the pull request.
+  push:
     branches: [main]
-  # Weekly main-branch snapshot for the coverage trend. A solo, low-volume repo
-  # does not need a heavy macOS run on every merge, so push[main] is intentionally
-  # omitted in favour of this periodic run (Codecov's base refreshes weekly).
+  # Weekly snapshot for the coverage trend.
   schedule:
     - cron: "0 6 * * 1" # Mondays 06:00 UTC
   # On-demand run.
@@ -32,8 +32,8 @@ env:
 jobs:
   coverage:
     name: Coverage (macOS, full FFmpeg)
-    # Intel, pinned with the macOS test leg in ci.yml (#1966); see the note there.
-    runs-on: macos-15-intel
+    # Pinned with the macOS test leg in ci.yml (#1966); see the note there.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7.0.1
 
