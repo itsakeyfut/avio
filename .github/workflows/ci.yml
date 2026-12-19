@@ -52,10 +52,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Pinned (#1966): `macos-latest` is a moving label, so the runner under a pull
-        # request could change with no change here, and its queue left PRs waiting out
-        # their timeout. A later macOS is adopted by editing this line.
-        os: [ubuntu-latest, macos-15]
+        # Intel, pinned (#1966). GitHub's macOS arm64 pool (`macos-latest`, `macos-15`)
+        # ran short: jobs were cancelled after 15 minutes with "not acquired by Runner
+        # of type hosted", while the code under test was fine. ff-sys/build.rs already
+        # finds an Intel Homebrew under /usr/local. The cost is that macOS is tested on
+        # x86_64 only, so arm64-only breakage is not caught here.
+        os: [ubuntu-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -82,8 +84,8 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           # `brew update` first: the pin resolves only if the runner's formula index
-          # knows `ffmpeg@8`. Pinning the runner to `macos-15` fixes the OS, not the
-          # image build, and successive builds ship Homebrew snapshots that disagree
+          # knows `ffmpeg@8`. Pinning the runner fixes the OS, not the image build,
+          # and successive builds ship Homebrew snapshots that disagree
           # about that (image 20260728 had it and 20260831 did not), so without this the
           # same commit passes or fails depending on which build it lands on.
           brew update
