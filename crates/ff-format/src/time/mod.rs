@@ -81,6 +81,14 @@ pub use timestamp::Timestamp;
 /// finite, or a position that is negative or not finite. Returned rather than clamped so a
 /// caller can fall back to an unquantised position instead of collapsing to frame zero.
 ///
+/// The frame count is snapped to a millionth of a frame before it is rounded. Two values
+/// that name the same instant can differ by a nanosecond once each has been through its
+/// own float arithmetic, and at a position exactly half way between two frames that
+/// nanosecond would decide the frame: the end of one clip and the start of the next would
+/// round apart and leave a frame empty or covered twice (#1972, measured in 70 of 1904
+/// razor cuts at half frames). Snapped, both land on the half and round the same way.
+/// Anything further from a tie than a millionth of a frame rounds as before.
+///
 /// # Examples
 ///
 /// ```
@@ -101,5 +109,25 @@ pub fn frame_at_seconds(seconds: f64, fps: f64) -> Option<u64> {
         clippy::cast_sign_loss,
         reason = "the guard above rejects a negative or non-finite input, and the cast saturates rather than wrapping"
     )]
-    Some((seconds * fps).round() as u64)
+    Some(((seconds * fps * 1e6).round() / 1e6).round() as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_at_seconds_should_round_a_half_frame_tie_the_same_way_despite_nanosecond_noise() {
+        // 8.5 frames at 30 fps is 0.283333... s; a nanosecond either side of it.
+        let below = 0.283_333_332;
+        let above = 0.283_333_334;
+        assert_eq!(frame_at_seconds(below, 30.0), frame_at_seconds(above, 30.0));
+        assert_eq!(
+            frame_at_seconds(above, 30.0),
+            Some(9),
+            "the tie rounds away from zero"
+        );
+        // A position clearly off the tie still rounds to its nearest frame.
+        assert_eq!(frame_at_seconds(0.28, 30.0), Some(8));
+    }
 }

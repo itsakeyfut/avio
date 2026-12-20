@@ -1013,16 +1013,16 @@ fn is_still_source(format: &str, frame_count: Option<u64>) -> bool {
 /// # Why this counts frames rather than adding seconds
 ///
 /// The length is quantised to whole frames at `frame_rate`, **per clip**, as
-/// `offset_frames(offset) + ceil(content * fps)`. A layer fills a whole number of frames
-/// of lead-in and then a whole number of its own, so a canvas generated from a length in
-/// seconds can end up one slot longer than any layer reaches: at 30 fps a clip at offset
-/// 1.125s running at 2x ends at 1.625s, which is 48.75 frames, and the canvas rounds that
-/// up to 49 while the layer covers 48. The last slot then renders as background (#1862).
+/// `offset_frames(offset) + derive::clip_slots(clip)`: the frame the clip's end rounds to
+/// by the placement's own rule (#1972, ADR-0030). Both routes make every layer fill
+/// exactly its slots, holding its last frame or cutting it, so the canvas, the GPU drain
+/// and the layer agree by construction rather than by predicting what the filters emit,
+/// which #1974 measured cannot be done.
 ///
-/// Rounding the summed end instead is not the same thing and is wrong: a clip whose
-/// content is 13.5 frames legitimately occupies 14, so flooring `offset + content` would
-/// take one of them away. Both roundings have to be applied to the quantity they belong
-/// to.
+/// The history this replaces: a length in seconds left the canvas a slot longer than the
+/// layer (#1862), and the per-clip `ceil(content * fps)` that fixed it counted the shared
+/// frame of two adjacent clips twice whenever they met between frames, which added a
+/// background slot to the end of the export (#1972).
 fn composition_end(
     video_tracks: &[Track],
     any_video_solo: bool,
@@ -1053,13 +1053,16 @@ fn composition_end(
             // The lead-in comes from `derive::offset_frames`, the same rule the emitted
             // `OffsetPts` is snapped with, so the canvas ends on the frame the layer
             // actually starts from. Deriving it separately here is what left the two a
-            // slot apart (#1862). The content ceils because a clip shorter than one frame
-            // still occupies one, so a clip that contributes anything contributes a frame.
+            // slot apart (#1862). The content is the clip's slots from `derive`, its end
+            // rounded by the same rule, so adjacent clips tile without a slot counted twice
+            // (#1972); a clip shorter than a frame still contributes one.
             let lead_in = crate::derive::offset_frames(clip.offset.as_secs_f64(), frame_rate)?;
-            let content = (span * frame_rate).ceil();
-            if !content.is_finite() {
-                return None;
-            }
+            // The slots `derive::clip_slots` defines, which both routes now make the
+            // layer fill exactly (#1972); through the same rounding for a clip whose
+            // length had to be decoded.
+            #[allow(clippy::cast_precision_loss)]
+            let content =
+                crate::derive::slots_for_span(clip.offset.as_secs_f64(), span, frame_rate)? as f64;
             end_frames = end_frames.max(lead_in + content);
         }
     }
