@@ -289,10 +289,6 @@ impl VideoFrame {
         }
     }
 
-    // ==========================================================================
-    // Metadata Accessors
-    // ==========================================================================
-
     /// Returns the frame width in pixels.
     ///
     /// # Examples
@@ -420,10 +416,6 @@ impl VideoFrame {
     pub fn set_timestamp(&mut self, timestamp: Timestamp) {
         self.timestamp = timestamp;
     }
-
-    // ==========================================================================
-    // Plane Data Access
-    // ==========================================================================
 
     /// Returns the number of planes in this frame.
     ///
@@ -571,10 +563,6 @@ impl VideoFrame {
         self.strides.get(plane).copied()
     }
 
-    // ==========================================================================
-    // Contiguous Data Access
-    // ==========================================================================
-
     /// Returns the frame data as a contiguous byte vector.
     ///
     /// For packed formats with a single plane, this returns a copy of the plane data.
@@ -657,10 +645,6 @@ impl VideoFrame {
             None
         }
     }
-
-    // ==========================================================================
-    // Utility Methods
-    // ==========================================================================
 
     /// Returns the total size in bytes of all plane data.
     ///
@@ -761,8 +745,6 @@ impl Default for VideoFrame {
     ///
     /// This constructs a minimal valid frame directly.
     fn default() -> Self {
-        // Construct a minimal 1x1 YUV420P frame directly
-        // Y plane: 1 byte, U plane: 1 byte, V plane: 1 byte
         Self {
             planes: vec![
                 PooledBuffer::standalone(vec![0u8; 1]),
@@ -788,10 +770,6 @@ impl Default for VideoFrame {
 mod tests {
     use super::*;
     use crate::Rational;
-
-    // ==========================================================================
-    // Construction Tests
-    // ==========================================================================
 
     #[test]
     fn test_new_rgba_frame() {
@@ -881,10 +859,6 @@ mod tests {
         );
     }
 
-    // ==========================================================================
-    // Metadata Tests
-    // ==========================================================================
-
     #[test]
     fn test_resolution() {
         let frame = VideoFrame::empty(1920, 1080, PixelFormat::Rgba).unwrap();
@@ -952,10 +926,6 @@ mod tests {
         assert_eq!(frame.timestamp(), ts);
     }
 
-    // ==========================================================================
-    // Plane Access Tests
-    // ==========================================================================
-
     #[test]
     fn test_plane_access() {
         let frame = VideoFrame::empty(640, 480, PixelFormat::Yuv420p).unwrap();
@@ -971,7 +941,6 @@ mod tests {
         let mut frame = VideoFrame::empty(4, 4, PixelFormat::Rgba).unwrap();
 
         if let Some(data) = frame.plane_mut(0) {
-            // Fill with red
             for chunk in data.chunks_exact_mut(4) {
                 chunk[0] = 255;
                 chunk[1] = 0;
@@ -981,10 +950,10 @@ mod tests {
         }
 
         let plane = frame.plane(0).unwrap();
-        assert_eq!(plane[0], 255); // R
-        assert_eq!(plane[1], 0); // G
-        assert_eq!(plane[2], 0); // B
-        assert_eq!(plane[3], 255); // A
+        assert_eq!(plane[0], 255);
+        assert_eq!(plane[1], 0);
+        assert_eq!(plane[2], 0);
+        assert_eq!(plane[3], 255);
     }
 
     #[test]
@@ -1010,10 +979,6 @@ mod tests {
         assert!(frame.stride(0).is_some());
         assert!(frame.stride(1).is_none());
     }
-
-    // ==========================================================================
-    // Data Access Tests
-    // ==========================================================================
 
     #[test]
     fn test_data_contiguous() {
@@ -1061,34 +1026,26 @@ mod tests {
         assert!(frame.data_mut().is_none());
     }
 
-    // ==========================================================================
-    // Clone Tests
-    // ==========================================================================
-
     #[test]
     fn test_clone() {
         let mut original = VideoFrame::empty(640, 480, PixelFormat::Rgba).unwrap();
         original.set_key_frame(true);
         original.set_timestamp(Timestamp::new(1000, Rational::new(1, 1000)));
 
-        // Modify some data
         if let Some(data) = original.plane_mut(0) {
             data[0] = 42;
         }
 
         let cloned = original.clone();
 
-        // Verify metadata matches
         assert_eq!(cloned.width(), original.width());
         assert_eq!(cloned.height(), original.height());
         assert_eq!(cloned.format(), original.format());
         assert_eq!(cloned.timestamp(), original.timestamp());
         assert_eq!(cloned.is_key_frame(), original.is_key_frame());
 
-        // Verify data was cloned
         assert_eq!(cloned.plane(0).unwrap()[0], 42);
 
-        // Verify it's a deep clone (modifying clone doesn't affect original)
         let mut cloned = cloned;
         if let Some(data) = cloned.plane_mut(0) {
             data[0] = 99;
@@ -1132,10 +1089,6 @@ mod tests {
         assert_eq!(clone.num_planes(), original.num_planes());
         assert_eq!(clone.plane(0), original.plane(0));
     }
-
-    // ==========================================================================
-    // Display/Debug Tests
-    // ==========================================================================
 
     #[test]
     fn test_debug() {

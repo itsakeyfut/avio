@@ -31,10 +31,6 @@ use crate::{
 #[cfg(test)]
 use crate::avcodec_find_decoder_by_name as ffi_avcodec_find_decoder_by_name;
 
-// ============================================================================
-// Codec lookup functions
-// ============================================================================
-
 /// Find a decoder by codec ID.
 ///
 /// # Arguments
@@ -144,10 +140,6 @@ pub(crate) unsafe fn find_encoder_by_name(name: *const i8) -> Option<*const AVCo
     if codec.is_null() { None } else { Some(codec) }
 }
 
-// ============================================================================
-// Context allocation and management
-// ============================================================================
-
 /// Allocate a codec context for the given codec.
 ///
 /// # Arguments
@@ -249,10 +241,6 @@ pub(crate) unsafe fn parameters_to_context(
     if ret < 0 { Err(ret) } else { Ok(()) }
 }
 
-// ============================================================================
-// Codec opening
-// ============================================================================
-
 /// Open a codec context for encoding or decoding.
 ///
 /// # Arguments
@@ -293,10 +281,6 @@ pub(crate) unsafe fn open2(
 
     if ret < 0 { Err(ret) } else { Ok(()) }
 }
-
-// ============================================================================
-// Decoding functions (send packet, receive frame)
-// ============================================================================
 
 /// Send a packet to the decoder.
 ///
@@ -378,10 +362,6 @@ pub(crate) unsafe fn receive_frame(
     if ret < 0 { Err(ret) } else { Ok(()) }
 }
 
-// ============================================================================
-// Encoding functions (send frame, receive packet)
-// ============================================================================
-
 /// Send a frame to the encoder.
 ///
 /// Supply raw video or audio frame to the encoder.
@@ -462,10 +442,6 @@ pub(crate) unsafe fn receive_packet(
     if ret < 0 { Err(ret) } else { Ok(()) }
 }
 
-// ============================================================================
-// Buffer management
-// ============================================================================
-
 /// Flush internal codec buffers.
 ///
 /// Reset the internal codec state. Should be called when seeking or switching
@@ -494,10 +470,6 @@ pub(crate) unsafe fn flush_buffers(ctx: *mut AVCodecContext) {
     }
 }
 
-// ============================================================================
-// Hardware acceleration helpers
-// ============================================================================
-
 /// Hardware acceleration configuration flags.
 ///
 /// These flags can be used to configure hardware-accelerated decoding/encoding.
@@ -519,7 +491,6 @@ pub mod hw_config_flags {
 ///
 /// These flags indicate what capabilities a codec supports.
 pub mod codec_caps {
-    // Decoding capabilities
 
     /// Codec is experimental and is thus avoided in favor of stable codecs.
     pub const EXPERIMENTAL: u32 = 1 << 9;
@@ -530,8 +501,6 @@ pub mod codec_caps {
     /// Codec is backed by a hardware implementation.
     /// Hardware codecs are not usable with software-only context.
     pub const HYBRID: u32 = 1 << 19;
-
-    // Encoding capabilities
 
     /// Audio encoder supports receiving a different number of samples
     /// in each call.
@@ -550,7 +519,6 @@ mod tests {
 
     #[test]
     fn test_find_decoder_h264() {
-        // H.264 decoder should be available in any FFmpeg build
         unsafe {
             let codec = find_decoder(AVCodecID_AV_CODEC_ID_H264);
             assert!(codec.is_some(), "H.264 decoder should be found");
@@ -589,7 +557,6 @@ mod tests {
         // Note: H.264 encoder might not be available in all FFmpeg builds
         // (libx264 is a separate library), but we test the function works
         unsafe {
-            // Just verify the function doesn't crash
             let _codec = find_encoder(AVCodecID_AV_CODEC_ID_H264);
         }
     }
@@ -605,7 +572,6 @@ mod tests {
     #[test]
     fn test_parameters_to_context_null() {
         unsafe {
-            // Null context
             let result = parameters_to_context(ptr::null_mut(), ptr::null());
             assert!(result.is_err());
             assert_eq!(result.unwrap_err(), crate::error_codes::EINVAL);
@@ -659,7 +625,6 @@ mod tests {
 
     #[test]
     fn test_flush_buffers_null() {
-        // Flush with null context should not crash
         unsafe {
             flush_buffers(ptr::null_mut());
         }
@@ -667,7 +632,6 @@ mod tests {
 
     #[test]
     fn test_hw_config_flags() {
-        // Verify flags are defined with expected values
         assert_eq!(hw_config_flags::HW_DEVICE_CTX, 1);
         assert_eq!(hw_config_flags::HW_FRAMES_REF, 2);
         assert_eq!(hw_config_flags::INTERNAL, 4);
@@ -676,7 +640,6 @@ mod tests {
 
     #[test]
     fn test_codec_caps() {
-        // Verify capability flags are powers of 2
         assert!(codec_caps::EXPERIMENTAL.is_power_of_two());
         assert!(codec_caps::HARDWARE.is_power_of_two());
         assert!(codec_caps::HYBRID.is_power_of_two());

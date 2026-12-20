@@ -15,8 +15,6 @@ use fixtures::{
     FileGuard, assert_valid_output_file, create_black_frame, get_file_size, test_output_path,
 };
 
-// Helpers
-
 /// Returns `true` when `libx264` is compiled into this FFmpeg build **and**
 /// the `gpl` feature flag is enabled, meaning the encoder selection code will
 /// actually choose libx264 (rather than falling back to libvpx-vp9).
@@ -96,7 +94,6 @@ fn h264_veryslow_preset_should_produce_output_no_larger_than_ultrafast() {
         return;
     }
 
-    // --- veryslow ---
     let veryslow_path = test_output_path("h264_opts_veryslow.mp4");
     let _guard_vs = FileGuard::new(veryslow_path.clone());
 
@@ -125,7 +122,6 @@ fn h264_veryslow_preset_should_produce_output_no_larger_than_ultrafast() {
     enc_vs.finish().expect("finish failed");
     let veryslow_size = get_file_size(&veryslow_path);
 
-    // --- ultrafast ---
     let ultrafast_path = test_output_path("h264_opts_ultrafast.mp4");
     let _guard_uf = FileGuard::new(ultrafast_path.clone());
 

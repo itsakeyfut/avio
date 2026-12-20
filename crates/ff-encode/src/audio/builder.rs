@@ -191,7 +191,6 @@ impl AudioEncoder {
     pub(crate) fn from_builder(mut builder: AudioEncoderBuilder) -> Result<Self, EncodeError> {
         builder.apply_container_defaults();
 
-        // Enforce FLAC container codec allowlist.
         let is_flac = builder
             .path
             .extension()
@@ -209,7 +208,6 @@ impl AudioEncoder {
             });
         }
 
-        // Enforce OGG container codec allowlist.
         let is_ogg = builder
             .path
             .extension()
@@ -227,7 +225,6 @@ impl AudioEncoder {
             });
         }
 
-        // Validate per-codec options before constructing the inner encoder.
         if let Some(AudioCodecOptions::Opus(ref opts)) = builder.codec_options
             && let Some(dur) = opts.frame_duration_ms
             && ![2u32, 5, 10, 20, 40, 60].contains(&dur)
@@ -264,7 +261,6 @@ impl AudioEncoder {
             });
         }
 
-        // Validate channel count and sample rate before constructing inner.
         if let Some(ch) = builder.audio_channels
             && ch > 8
         {
@@ -489,7 +485,6 @@ mod tests {
 
     #[test]
     fn non_flac_ogg_extension_should_not_enforce_container_codecs() {
-        // A plain .mp3 path should not trigger FLAC/OGG enforcement.
         let result = AudioEncoder::create("output.mp3")
             .audio_codec(AudioCodec::Flac)
             .build();

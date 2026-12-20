@@ -36,8 +36,6 @@ fn vs_main(@builtin(vertex_index) vertex_idx: u32) -> VertexOutput {
     return out;
 }
 
-// Bindings
-
 @group(0) @binding(0) var tex_base:    texture_2d<f32>;
 @group(0) @binding(1) var tex_overlay: texture_2d<f32>;
 @group(0) @binding(2) var tex_sampler: sampler;
@@ -57,8 +55,6 @@ struct BlendUniforms {
 }
 
 const PI: f32 = 3.14159265358979323846;
-
-// HSL helpers
 
 fn hue_to_rgb(p: f32, q: f32, t_in: f32) -> f32 {
     var t = t_in;
@@ -135,8 +131,6 @@ fn from_u8v(v: vec3<u32>) -> vec3<f32> {
     return vec3<f32>(v) / 255.0;
 }
 
-// Per-channel blend helpers
-
 fn overlay_ch(a: f32, b: f32) -> f32 {
     if a < 0.5 { return multiply_f(2.0, a, b); }
     return screen_f(2.0, a, b);
@@ -198,8 +192,6 @@ fn vivid_light_ch(a: f32, b: f32) -> f32 {
     if a < 0.5 { return burn(2.0 * a, b); }
     return dodge(2.0 * (a - 0.5), b);
 }
-
-// Fragment
 
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {

@@ -33,8 +33,6 @@ use ff_format::VideoFrame;
 
 use crate::nodes::{BlendMode, CompositeOp};
 
-// LayerTransform
-
 /// 2D affine transform parameters for a compositor layer.
 ///
 /// All values use UV-space coordinates where 0.0 is no change. The default
@@ -77,8 +75,6 @@ impl LayerTransform {
     }
 }
 
-// FrameLayer
-
 /// A single layer in the composition stack.
 pub struct FrameLayer {
     /// Source video frame (uploaded to GPU by [`Compositor`]).
@@ -100,8 +96,6 @@ pub struct FrameLayer {
     /// by this field before compositing.
     pub z_order: i32,
 }
-
-// Compositor
 
 /// Stateful high-level multi-layer GPU compositor.
 ///

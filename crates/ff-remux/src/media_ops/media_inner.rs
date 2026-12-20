@@ -121,7 +121,6 @@ pub(crate) fn run_audio_replacement(
          video_stream_idx={video_stream_idx} audio_stream_idx={audio_stream_idx}"
     );
 
-    // The owned packet frees itself exactly once on drop at scope end.
     let Ok(mut pkt) = ff_sys::Packet::new() else {
         let _ = out_ctx.write_trailer();
         return Err(RemuxError::Ffmpeg {
@@ -137,7 +136,6 @@ pub(crate) fn run_audio_replacement(
     let mut aud_eof = false;
 
     'copy: loop {
-        // Read one packet from the video input, forwarding only the target stream.
         if !vid_eof {
             match vid_ctx.read_frame(&mut pkt) {
                 Err(e) if e.is_eof() => {
@@ -166,7 +164,6 @@ pub(crate) fn run_audio_replacement(
             }
         }
 
-        // Read one packet from the audio input, forwarding only the target stream.
         if !aud_eof {
             match aud_ctx.read_frame(&mut pkt) {
                 Err(e) if e.is_eof() => {
@@ -210,8 +207,6 @@ pub(crate) fn run_audio_replacement(
     }
 }
 
-// Audio extraction
-
 /// Demux the audio track at `stream_index` (or the first audio stream when
 /// `stream_index` is `None`) from `input` and write it to `output`.
 ///
@@ -221,7 +216,6 @@ pub(crate) fn run_audio_extraction(
     output: &Path,
     requested_idx: Option<usize>,
 ) -> Result<(), RemuxError> {
-    // The input and output contexts are owned; every early return drops them.
     let mut in_ctx = ff_sys::InputFormatContext::open(input)
         .map_err(|e| RemuxError::from_ffmpeg_error(e.code()))?;
 
@@ -231,7 +225,6 @@ pub(crate) fn run_audio_extraction(
 
     let nb_streams = in_ctx.nb_streams() as usize;
     let audio_stream_idx = if let Some(idx) = requested_idx {
-        // Validate that the requested index is actually an audio stream.
         if idx >= nb_streams {
             return Err(RemuxError::OperationFailed {
                 reason: format!("stream index {idx} out of range (input has {nb_streams} streams)"),
@@ -247,7 +240,6 @@ pub(crate) fn run_audio_extraction(
         }
         idx
     } else {
-        // Find the first audio stream.
         let Some(idx) = in_ctx
             .streams()
             .find(|s| s.codecpar().codec_type() == ff_sys::AVMediaType_AVMEDIA_TYPE_AUDIO)
@@ -309,7 +301,6 @@ pub(crate) fn run_audio_extraction(
         output.display()
     );
 
-    // The owned packet frees itself exactly once on drop at scope end.
     let Ok(mut pkt) = ff_sys::Packet::new() else {
         let _ = out_ctx.write_trailer();
         return Err(RemuxError::Ffmpeg {
@@ -331,12 +322,10 @@ pub(crate) fn run_audio_extraction(
         }
 
         if pkt.stream_index() as usize != audio_stream_idx {
-            // Skip non-audio packets.
             pkt.unref();
             continue 'read;
         }
 
-        // Rescale timestamps to the output stream's time base and remap index.
         pkt.rescale_ts(in_tb, out_tb);
         pkt.set_stream_index(0);
 
@@ -364,8 +353,6 @@ pub(crate) fn run_audio_extraction(
     }
 }
 
-// Audio addition
-
 /// Mux `audio_input` into `video_input`, writing both streams to `output`.
 ///
 /// The video bitstream is stream-copied (no decode/encode cycle).  When
@@ -377,7 +364,6 @@ pub(crate) fn run_audio_addition(
     output: &Path,
     loop_audio: bool,
 ) -> Result<(), RemuxError> {
-    // All contexts are owned; every early return drops them.
     let mut vid_ctx = ff_sys::InputFormatContext::open(video_input)
         .map_err(|e| RemuxError::from_ffmpeg_error(e.code()))?;
 
@@ -491,7 +477,6 @@ pub(crate) fn run_audio_addition(
          video_stream_idx={video_stream_idx} audio_stream_idx={audio_stream_idx}"
     );
 
-    // The owned packet frees itself exactly once on drop at scope end.
     let Ok(mut pkt) = ff_sys::Packet::new() else {
         let _ = out_ctx.write_trailer();
         return Err(RemuxError::Ffmpeg {
@@ -509,7 +494,6 @@ pub(crate) fn run_audio_addition(
     let mut aud_pts_offset_in_tb: i64 = 0;
 
     'copy: loop {
-        // video packet
         if !vid_eof {
             match vid_ctx.read_frame(&mut pkt) {
                 Err(e) if e.is_eof() => {
@@ -541,7 +525,6 @@ pub(crate) fn run_audio_addition(
             break 'copy;
         }
 
-        // audio packet
         if !aud_eof {
             match aud_ctx.read_frame(&mut pkt) {
                 Err(e) if e.is_eof() => {

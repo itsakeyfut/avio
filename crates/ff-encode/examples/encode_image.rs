@@ -100,7 +100,6 @@ fn main() {
         process::exit(1);
     });
 
-    // Determine output format from extension
     let ext = Path::new(&output)
         .extension()
         .and_then(|e| e.to_str())
@@ -125,7 +124,6 @@ fn main() {
         .and_then(|n| n.to_str())
         .unwrap_or(&output);
 
-    // Open decoder
     let mut dec = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -138,7 +136,6 @@ fn main() {
     let src_h = dec.height();
     println!("Input:   {in_name}  ({src_w}×{src_h})");
 
-    // Seek if a timestamp was requested
     if let Some(ref ts) = time_str {
         let secs = parse_time(ts).unwrap_or_else(|e| {
             eprintln!("Error: {e}");
@@ -156,7 +153,6 @@ fn main() {
         }
     }
 
-    // Decode one frame
     let frame = match dec.decode_one() {
         Ok(Some(f)) => f,
         Ok(None) => {
@@ -177,7 +173,6 @@ fn main() {
     println!("Output:  {out_name}  ({fmt_label}  quality={quality})");
     println!();
 
-    // Encode to image
     let enc = match ImageEncoder::create(&output)
         .width(w)
         .height(h)

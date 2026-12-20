@@ -12,16 +12,12 @@ pub enum ScaleAlgorithm {
     Lanczos,
 }
 
-// Pipeline cache
-
 #[cfg(feature = "wgpu")]
 struct ScalePipeline {
     render_pipeline: wgpu::RenderPipeline,
     bind_group_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
 }
-
-// ScaleNode
 
 /// Resample a frame to a target resolution.
 ///
@@ -101,8 +97,6 @@ impl Default for ScaleNode {
     }
 }
 
-// CPU path — no-op
-
 impl RenderNodeCpu for ScaleNode {
     fn process_cpu(&self, _rgba: &mut [u8], _w: u32, _h: u32) {
         // Resizing changes dimensions, which the in-place `process_cpu(&mut [u8])`
@@ -111,8 +105,6 @@ impl RenderNodeCpu for ScaleNode {
         // a ScaleNode in the CPU fallback chain passes the frame through.
     }
 }
-
-// GPU path
 
 #[cfg(feature = "wgpu")]
 impl ScaleNode {
@@ -337,7 +329,6 @@ mod tests {
 
     #[test]
     fn scale_cpu_zero_dimensions_should_passthrough() {
-        // A ScaleNode with width/height 0 keeps the input size.
         let node = ScaleNode::new(0, 0, ScaleAlgorithm::Bilinear);
         let src = vec![10u8, 20, 30, 255, 40, 50, 60, 255]; // 2x1 RGBA
         let (out, out_w, out_h) = node.scale_cpu(&src, 2, 1);

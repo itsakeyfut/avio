@@ -14,8 +14,6 @@ use ff_pipeline::{EncoderConfig, Pipeline, Progress};
 
 use crate::error::PreviewError;
 
-// ProxyResolution
-
 /// Output resolution for a proxy file, expressed as a fraction of the source.
 ///
 /// The target dimensions are computed as `(src / divisor) & !1` — divided by
@@ -54,8 +52,6 @@ impl ProxyResolution {
         }
     }
 }
-
-// ProxyJob
 
 /// A handle to a running background proxy generation job.
 ///
@@ -104,8 +100,6 @@ impl ProxyJob {
         })
     }
 }
-
-// ProxyGenerator
 
 /// Generates a lower-resolution proxy file from an original media file.
 ///
@@ -270,10 +264,7 @@ impl ProxyGenerator {
             .build()
             .map_err(ff_pipeline::PipelineError::from)?;
 
-        let config = EncoderConfig::builder()
-            .video_codec(self.codec)
-            // Defaults: CRF 23, AAC audio — matches issue spec.
-            .build();
+        let config = EncoderConfig::builder().video_codec(self.codec).build();
 
         let input_str = self.input.to_string_lossy();
         let output_str = output_path.to_string_lossy();
@@ -320,7 +311,6 @@ mod tests {
         assert_eq!(result, 538, "odd dimension must be rounded down to even");
         assert_eq!(result % 2, 0, "result must be even");
 
-        // Even input stays even.
         let even: u32 = 1080;
         let result_even = (even / 2) & !1;
         assert_eq!(result_even, 540);

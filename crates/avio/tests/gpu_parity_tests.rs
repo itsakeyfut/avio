@@ -848,7 +848,6 @@ fn apply_temp_tint_offset(rgba: &[u8], temperature: f32, tint: f32) -> Vec<u8> {
         px[0] = (r.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
         px[1] = (g.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
         px[2] = (b.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
-        // alpha unchanged
     }
     out
 }
@@ -2184,8 +2183,6 @@ fn a_cached_effect_graph_should_survive_a_different_stack_at_the_same_position()
         out[0]
     );
 }
-
-// Transition mapping parity (#1657)
 
 /// Mean per-channel difference allowed between a GPU transition node and the CPU
 /// reference the preview runs (`ff_preview::apply_xfade`).

@@ -569,32 +569,27 @@ mod tests {
         let info = VideoStreamInfo::builder().width(1280).height(720).build();
         assert!((info.aspect_ratio() - (16.0 / 9.0)).abs() < 0.01);
 
-        // Zero height
         let info = VideoStreamInfo::builder().width(1920).height(0).build();
         assert_eq!(info.aspect_ratio(), 0.0);
     }
 
     #[test]
     fn test_resolution_checks() {
-        // SD
         let sd = VideoStreamInfo::builder().width(720).height(480).build();
         assert!(!sd.is_hd());
         assert!(!sd.is_full_hd());
         assert!(!sd.is_4k());
 
-        // HD
         let hd = VideoStreamInfo::builder().width(1280).height(720).build();
         assert!(hd.is_hd());
         assert!(!hd.is_full_hd());
         assert!(!hd.is_4k());
 
-        // Full HD
         let fhd = VideoStreamInfo::builder().width(1920).height(1080).build();
         assert!(fhd.is_hd());
         assert!(fhd.is_full_hd());
         assert!(!fhd.is_4k());
 
-        // 4K
         let uhd = VideoStreamInfo::builder().width(3840).height(2160).build();
         assert!(uhd.is_hd());
         assert!(uhd.is_full_hd());
@@ -603,7 +598,6 @@ mod tests {
 
     #[test]
     fn test_is_hdr() {
-        // HDR video: BT.2020 color primaries + 10-bit pixel format
         let hdr = VideoStreamInfo::builder()
             .width(3840)
             .height(2160)
@@ -612,7 +606,6 @@ mod tests {
             .build();
         assert!(hdr.is_hdr());
 
-        // HDR video with P010le format
         let hdr_p010 = VideoStreamInfo::builder()
             .width(3840)
             .height(2160)
@@ -621,7 +614,6 @@ mod tests {
             .build();
         assert!(hdr_p010.is_hdr());
 
-        // SDR video: BT.709 color primaries (standard HD)
         let sdr_hd = VideoStreamInfo::builder()
             .width(1920)
             .height(1080)
@@ -648,7 +640,6 @@ mod tests {
             .build();
         assert!(!hd_10bit.is_hdr());
 
-        // Default video stream is not HDR
         let default = VideoStreamInfo::default();
         assert!(!default.is_hdr());
     }

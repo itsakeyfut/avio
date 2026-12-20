@@ -78,8 +78,6 @@ fn main() {
     }
 }
 
-// Decode mode: image sequence → video
-
 fn decode_sequence(pattern: &str, output: &str, fps: u32) {
     let out_name = Path::new(output)
         .file_name()
@@ -113,7 +111,6 @@ fn decode_sequence(pattern: &str, output: &str, fps: u32) {
 
     println!("Sequence: {width}×{height}  actual_fps={actual_fps:.2}");
 
-    // Encode decoded frames to a video file.
     let mut encoder = match VideoEncoder::create(output)
         .video(width, height, actual_fps)
         .video_codec(VideoCodec::H264)
@@ -162,8 +159,6 @@ fn decode_sequence(pattern: &str, output: &str, fps: u32) {
     println!("Done. {out_name}  {size_str}  {frames} frames assembled");
 }
 
-// Encode mode: video → image sequence
-
 fn encode_sequence(input: &str, pattern: &str) {
     let in_name = Path::new(input)
         .file_name()
@@ -173,7 +168,6 @@ fn encode_sequence(input: &str, pattern: &str) {
     println!("Encode: {in_name} → image sequence pattern='{pattern}'");
     println!();
 
-    // Ensure the output directory exists.
     if let Some(parent) = Path::new(pattern)
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -184,7 +178,6 @@ fn encode_sequence(input: &str, pattern: &str) {
         });
     }
 
-    // Probe the source to get dimensions and frame rate.
     let probe = match VideoDecoder::open(input).build() {
         Ok(d) => d,
         Err(e) => {

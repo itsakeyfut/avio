@@ -10,8 +10,6 @@ use crate::error::FilterError;
 use std::ptr::NonNull;
 
 impl FilterGraphInner {
-    // Animation
-
     /// Evaluates every registered [`AnimationEntry`] at time `t` and sends the
     /// updated value to the corresponding filter node via
     /// `avfilter_graph_send_command`.
@@ -91,8 +89,6 @@ impl FilterGraphInner {
             }
         }
     }
-
-    // Video
 
     /// Lazily initialise the video filter graph from the first pushed frame.
     pub(super) fn ensure_video_graph(
@@ -245,8 +241,6 @@ impl FilterGraphInner {
             }
         }
     }
-
-    // Audio
 
     /// Returns the number of video input slots required by the configured steps.
     ///
@@ -537,8 +531,6 @@ impl FilterGraphInner {
         }
     }
 
-    // Two-pass loudness normalization
-
     /// Run EBU R128 two-pass loudness normalization over `self.loudness_buf`:
     ///
     /// 1. Measure integrated loudness and true peak with an
@@ -576,7 +568,6 @@ impl FilterGraphInner {
             return Ok(());
         }
 
-        // === Pass 1: measure integrated loudness, true peak and loudness range ===
         let measured = unsafe {
             let graph = ff_sys::avfilter_graph_alloc();
             if graph.is_null() {
@@ -652,7 +643,6 @@ impl FilterGraphInner {
             }
         }
 
-        // === Pass 2: apply volume correction ===
         self.loudness_output = unsafe {
             let graph = ff_sys::avfilter_graph_alloc();
             if graph.is_null() {
@@ -666,8 +656,6 @@ impl FilterGraphInner {
 
         Ok(())
     }
-
-    // Two-pass peak normalization
 
     /// Run peak-level two-pass normalization over `self.peak_buf`:
     ///
@@ -695,7 +683,6 @@ impl FilterGraphInner {
             return Ok(());
         }
 
-        // === Pass 1: measure peak level ===
         let measured_peak_db = unsafe {
             let graph = ff_sys::avfilter_graph_alloc();
             if graph.is_null() {
@@ -715,7 +702,6 @@ impl FilterGraphInner {
             gain_db,
         );
 
-        // === Pass 2: apply volume correction ===
         self.peak_output = unsafe {
             let graph = ff_sys::avfilter_graph_alloc();
             if graph.is_null() {

@@ -1,15 +1,11 @@
 use super::RenderNodeCpu;
 
-// Pipeline cache
-
 #[cfg(feature = "wgpu")]
 struct OverlayPipeline {
     render_pipeline: wgpu::RenderPipeline,
     bind_group_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
 }
-
-// OverlayNode
 
 /// Porter-Duff "src over dst" alpha compositing.
 ///
@@ -45,8 +41,6 @@ impl OverlayNode {
     }
 }
 
-// CPU path
-
 impl RenderNodeCpu for OverlayNode {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn process_cpu(&self, rgba: &mut [u8], _w: u32, _h: u32) {
@@ -77,8 +71,6 @@ impl RenderNodeCpu for OverlayNode {
         }
     }
 }
-
-// GPU path
 
 #[cfg(feature = "wgpu")]
 impl OverlayNode {
@@ -197,7 +189,6 @@ impl super::RenderNode for OverlayNode {
 
         let pd = self.get_or_create_pipeline(ctx);
 
-        // Upload the overlay frame to a temporary GPU texture.
         let ov_tex = ctx.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Overlay ov_tex"),
             size: wgpu::Extent3d {
@@ -297,7 +288,6 @@ mod tests {
         let node = OverlayNode::new(overlay.clone(), 1, 1);
         let mut rgba = base;
         node.process_cpu(&mut rgba, 1, 1);
-        // With overlay.alpha=255, output must equal overlay.
         assert!(
             (rgba[0] as i32 - 200).abs() <= 1,
             "R must match overlay; got {}",
@@ -317,7 +307,6 @@ mod tests {
         let node = OverlayNode::new(overlay, 1, 1);
         let mut rgba = base.clone();
         node.process_cpu(&mut rgba, 1, 1);
-        // With overlay.alpha=0, output must equal base.
         assert!(
             (rgba[0] as i32 - 50).abs() <= 1,
             "R must match base; got {}",

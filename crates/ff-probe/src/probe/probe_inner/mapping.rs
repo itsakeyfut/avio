@@ -127,7 +127,6 @@ pub(super) fn map_audio_codec(codec_id: ff_sys::AVCodecID) -> AudioCodec {
         ff_sys::AVCodecID_AV_CODEC_ID_EAC3 => AudioCodec::Eac3,
         ff_sys::AVCodecID_AV_CODEC_ID_DTS => AudioCodec::Dts,
         ff_sys::AVCodecID_AV_CODEC_ID_ALAC => AudioCodec::Alac,
-        // PCM variants
         ff_sys::AVCodecID_AV_CODEC_ID_PCM_S16LE
         | ff_sys::AVCodecID_AV_CODEC_ID_PCM_S16BE
         | ff_sys::AVCodecID_AV_CODEC_ID_PCM_S24LE
@@ -155,19 +154,16 @@ pub(super) fn map_sample_format(format: i32) -> SampleFormat {
     let format_u32 = format as u32;
 
     match format_u32 {
-        // Packed (interleaved) formats
         x if x == ff_sys::AVSampleFormat_AV_SAMPLE_FMT_U8 as u32 => SampleFormat::U8,
         x if x == ff_sys::AVSampleFormat_AV_SAMPLE_FMT_S16 as u32 => SampleFormat::I16,
         x if x == ff_sys::AVSampleFormat_AV_SAMPLE_FMT_S32 as u32 => SampleFormat::I32,
         x if x == ff_sys::AVSampleFormat_AV_SAMPLE_FMT_FLT as u32 => SampleFormat::F32,
         x if x == ff_sys::AVSampleFormat_AV_SAMPLE_FMT_DBL as u32 => SampleFormat::F64,
-        // Planar formats
         x if x == ff_sys::AVSampleFormat_AV_SAMPLE_FMT_U8P as u32 => SampleFormat::U8p,
         x if x == ff_sys::AVSampleFormat_AV_SAMPLE_FMT_S16P as u32 => SampleFormat::I16p,
         x if x == ff_sys::AVSampleFormat_AV_SAMPLE_FMT_S32P as u32 => SampleFormat::I32p,
         x if x == ff_sys::AVSampleFormat_AV_SAMPLE_FMT_FLTP as u32 => SampleFormat::F32p,
         x if x == ff_sys::AVSampleFormat_AV_SAMPLE_FMT_DBLP as u32 => SampleFormat::F64p,
-        // Unknown format
         _ => {
             log::warn!(
                 "sample_format has no mapping, using Other \

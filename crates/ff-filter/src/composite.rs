@@ -1,7 +1,5 @@
 //! Porter-Duff alpha-compositing operators.
 
-// CompositeOp
-
 /// Porter-Duff compositing operator for combining two video layers.
 ///
 /// # Which path renders which operator

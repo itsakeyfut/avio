@@ -60,8 +60,6 @@ fn main() {
         process::exit(1);
     });
 
-    // Parse ToneMap variant
-
     let tone_map = match method_str.to_lowercase().as_str() {
         "hable" => ToneMap::Hable,
         "reinhard" => ToneMap::Reinhard,
@@ -71,8 +69,6 @@ fn main() {
             process::exit(1);
         }
     };
-
-    // Probe: detect HDR and print colour metadata
 
     let info = match open(&input) {
         Ok(i) => i,
@@ -110,8 +106,6 @@ fn main() {
         video.color_primaries()
     );
 
-    // Skip if not HDR
-
     if !video.is_hdr() {
         println!(
             "Skipping: '{in_name}' is not flagged as HDR \
@@ -129,14 +123,6 @@ fn main() {
     println!("Output:   {out_name}  tone_map={method_str}");
     println!();
 
-    // Build tone-mapping filter
-    //
-    // tone_map() inserts libavfilter's `tonemap` filter into the graph.
-    // The three ToneMap variants select the tone-mapping algorithm:
-    //   Hable    → "hable"
-    //   Reinhard → "reinhard"
-    //   Mobius   → "mobius"
-
     let filter = match FilterGraphBuilder::new().tone_map(tone_map).build() {
         Ok(fg) => fg,
         Err(e) => {
@@ -144,8 +130,6 @@ fn main() {
             process::exit(1);
         }
     };
-
-    // Run pipeline
 
     let config = EncoderConfig::builder()
         .video_codec(VideoCodec::H264)

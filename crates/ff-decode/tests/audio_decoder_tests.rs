@@ -11,10 +11,6 @@ use fixtures::*;
 use ff_decode::{AudioDecoder, SeekMode};
 use ff_format::SampleFormat;
 
-// ============================================================================
-// Basic Audio Decoder Creation Tests
-// ============================================================================
-
 #[test]
 fn test_audio_decoder_opens_successfully() {
     let result = create_audio_decoder();
@@ -33,16 +29,11 @@ fn test_audio_decoder_nonexistent_file() {
     assert!(result.is_err(), "Opening nonexistent file should fail");
 }
 
-// ============================================================================
-// Audio Stream Information Tests
-// ============================================================================
-
 #[test]
 fn test_audio_decoder_stream_info() {
     let decoder = create_audio_decoder().expect("Failed to create audio decoder");
     let info = decoder.stream_info();
 
-    // Verify basic properties
     assert!(info.channels() > 0, "Channel count should be positive");
     assert!(info.sample_rate() > 0, "Sample rate should be positive");
 }
@@ -52,7 +43,6 @@ fn test_audio_decoder_stream_info_sample_format() {
     let decoder = create_audio_decoder().expect("Failed to create audio decoder");
     let info = decoder.stream_info();
 
-    // Sample format should be a known format
     let format = info.sample_format();
     assert!(
         !matches!(format, SampleFormat::Other(_)),
@@ -66,7 +56,6 @@ fn test_audio_decoder_stream_info_codec() {
     let decoder = create_audio_decoder().expect("Failed to create audio decoder");
     let info = decoder.stream_info();
 
-    // Codec should be set
     let codec = info.codec();
     assert!(
         codec != ff_format::codec::AudioCodec::Unknown,
@@ -79,7 +68,6 @@ fn test_audio_decoder_stream_info_duration() {
     let decoder = create_audio_decoder().expect("Failed to create audio decoder");
     let info = decoder.stream_info();
 
-    // Duration should be present and reasonable
     if let Some(duration) = info.duration() {
         assert!(duration > Duration::ZERO, "Duration should be positive");
         assert!(
@@ -89,15 +77,10 @@ fn test_audio_decoder_stream_info_duration() {
     }
 }
 
-// ============================================================================
-// Audio Frame Decoding Tests
-// ============================================================================
-
 #[test]
 fn test_decode_first_audio_frame() {
     let mut decoder = create_audio_decoder().expect("Failed to create audio decoder");
 
-    // Decode first frame
     let result = decoder.decode_one();
     assert!(
         result.is_ok(),
@@ -110,7 +93,6 @@ fn test_decode_first_audio_frame() {
 
     let frame = frame_opt.unwrap();
 
-    // Verify frame properties
     let info = decoder.stream_info();
     assert_eq!(
         frame.channels(),
@@ -128,7 +110,6 @@ fn test_decode_first_audio_frame() {
 fn test_decode_multiple_audio_frames() {
     let mut decoder = create_audio_decoder().expect("Failed to create audio decoder");
 
-    // Decode first 10 frames
     let mut frame_count = 0;
     for i in 0..10 {
         let result = decoder.decode_one();
@@ -142,7 +123,6 @@ fn test_decode_multiple_audio_frames() {
         if let Some(frame) = result.unwrap() {
             frame_count += 1;
 
-            // Verify frame is valid
             assert!(
                 frame.samples() > 0,
                 "Frame {} sample count should be positive",
@@ -171,13 +151,11 @@ fn test_decode_multiple_audio_frames() {
 fn test_decode_audio_frames_have_data() {
     let mut decoder = create_audio_decoder().expect("Failed to create audio decoder");
 
-    // Decode first frame
     let frame = decoder
         .decode_one()
         .expect("Failed to decode")
         .expect("First audio frame should exist");
 
-    // Verify planes have data
     let planes = frame.planes();
     assert!(
         !planes.is_empty(),
@@ -195,7 +173,6 @@ fn test_decode_audio_frame_timestamps() {
 
     let mut last_pts = None;
 
-    // Decode first few frames and verify timestamps are increasing
     for i in 0..5 {
         let frame = decoder
             .decode_one()
@@ -218,10 +195,6 @@ fn test_decode_audio_frame_timestamps() {
         last_pts = Some(pts);
     }
 }
-
-// ============================================================================
-// Sample Format Conversion Tests
-// ============================================================================
 
 #[test]
 fn test_decode_with_f32_output() {
@@ -290,10 +263,6 @@ fn test_decode_with_f32p_output() {
     );
 }
 
-// ============================================================================
-// Sample Rate Conversion Tests
-// ============================================================================
-
 #[test]
 fn test_decode_with_48000hz_sample_rate() {
     let path = test_audio_path();
@@ -354,10 +323,6 @@ fn test_decode_with_16000hz_sample_rate() {
     );
 }
 
-// ============================================================================
-// Channel Conversion Tests
-// ============================================================================
-
 #[test]
 fn test_decode_with_mono_output() {
     let path = test_audio_path();
@@ -390,10 +355,6 @@ fn test_decode_with_stereo_output() {
     assert_eq!(frame.channels(), 2, "Output should be stereo (2 channels)");
 }
 
-// ============================================================================
-// Combined Conversion Tests
-// ============================================================================
-
 #[test]
 fn test_decode_with_format_rate_channel_conversion() {
     let path = test_audio_path();
@@ -414,21 +375,15 @@ fn test_decode_with_format_rate_channel_conversion() {
     assert_eq!(frame.channels(), 1, "Should be mono");
 }
 
-// ============================================================================
-// Audio Decoder State Tests
-// ============================================================================
-
 #[test]
 fn test_audio_decoder_is_eof() {
     let mut decoder = create_audio_decoder().expect("Failed to create audio decoder");
 
-    // Initially should not be EOF
     assert!(
         !decoder.is_eof(),
         "Audio decoder should not be EOF initially"
     );
 
-    // Decode all frames until EOF
     let mut frame_count = 0;
     loop {
         match decoder.decode_one() {
@@ -440,7 +395,6 @@ fn test_audio_decoder_is_eof() {
                 }
             }
             Ok(None) => {
-                // EOF reached
                 break;
             }
             Err(e) => {
@@ -449,13 +403,11 @@ fn test_audio_decoder_is_eof() {
         }
     }
 
-    // Should be EOF now
     assert!(
         decoder.is_eof(),
         "Audio decoder should be EOF after all frames decoded"
     );
 
-    // Further decode_one calls should return None
     let result = decoder
         .decode_one()
         .expect("decode_one should not error at EOF");
@@ -465,10 +417,6 @@ fn test_audio_decoder_is_eof() {
     );
 }
 
-// ============================================================================
-// Error Handling Tests
-// ============================================================================
-
 #[test]
 fn test_audio_decoder_invalid_path() {
     let path = PathBuf::from("/invalid/path/audio.mp3");
@@ -476,10 +424,6 @@ fn test_audio_decoder_invalid_path() {
 
     assert!(result.is_err(), "Should fail to open invalid path");
 }
-
-// ============================================================================
-// Audio Frame Properties Validation Tests
-// ============================================================================
 
 #[test]
 fn test_audio_frame_properties_match_stream_info() {
@@ -489,7 +433,6 @@ fn test_audio_frame_properties_match_stream_info() {
     let expected_channels = info.channels();
     let expected_sample_rate = info.sample_rate();
 
-    // Decode several frames and verify properties
     for i in 0..5 {
         let frame = decoder
             .decode_one()
@@ -522,7 +465,6 @@ fn test_audio_frame_sample_format_consistency() {
 
     let expected_format = first_frame.format();
 
-    // Decode more frames and verify format is consistent
     for i in 1..5 {
         let frame = decoder
             .decode_one()
@@ -538,20 +480,14 @@ fn test_audio_frame_sample_format_consistency() {
     }
 }
 
-// ============================================================================
-// Seeking Tests
-// ============================================================================
-
 #[test]
 fn test_audio_seek_keyframe_mode() {
     let mut decoder = create_audio_decoder().expect("Failed to create audio decoder");
 
-    // Decode a few frames first
     for _ in 0..5 {
         let _ = decoder.decode_one().expect("Failed to decode");
     }
 
-    // Seek to 2 seconds using keyframe mode
     let target = Duration::from_secs(2);
     let result = decoder.seek(target, SeekMode::Keyframe);
 
@@ -561,13 +497,11 @@ fn test_audio_seek_keyframe_mode() {
         result.err()
     );
 
-    // Decode a frame after seeking
     let frame = decoder
         .decode_one()
         .expect("Failed to decode after seek")
         .expect("Audio frame should exist after seek");
 
-    // Frame timestamp should be somewhere in the audio file
     let frame_time = frame.timestamp().as_duration();
 
     assert!(
@@ -582,7 +516,6 @@ fn test_audio_seek_keyframe_mode() {
 fn test_audio_seek_exact_mode() {
     let mut decoder = create_audio_decoder().expect("Failed to create audio decoder");
 
-    // Seek to 3 seconds using exact mode
     let target = Duration::from_secs(3);
     let result = decoder.seek(target, SeekMode::Exact);
 
@@ -592,13 +525,11 @@ fn test_audio_seek_exact_mode() {
         result.err()
     );
 
-    // Decode a frame after seeking
     let frame = decoder
         .decode_one()
         .expect("Failed to decode after seek")
         .expect("Audio frame should exist after seek");
 
-    // Frame timestamp should be at or after target
     let frame_time = frame.timestamp().as_duration();
 
     assert!(
@@ -698,12 +629,10 @@ fn audio_flush_should_discard_the_frame_a_seek_held_back() {
 fn test_audio_seek_to_beginning() {
     let mut decoder = create_audio_decoder().expect("Failed to create audio decoder");
 
-    // Decode a few frames first
     for _ in 0..10 {
         let _ = decoder.decode_one().expect("Failed to decode");
     }
 
-    // Seek back to beginning
     let result = decoder.seek(Duration::ZERO, SeekMode::Keyframe);
 
     assert!(
@@ -712,13 +641,11 @@ fn test_audio_seek_to_beginning() {
         result.err()
     );
 
-    // Decode first frame
     let frame = decoder
         .decode_one()
         .expect("Failed to decode after seek to beginning")
         .expect("First audio frame should exist");
 
-    // Frame should be near the beginning
     let frame_time = frame.timestamp().as_duration();
     assert!(
         frame_time < Duration::from_secs(1),
@@ -731,7 +658,6 @@ fn test_audio_seek_to_beginning() {
 fn test_audio_seek_multiple_times() {
     let mut decoder = create_audio_decoder().expect("Failed to create audio decoder");
 
-    // Perform multiple seeks
     let positions = [
         Duration::from_secs(5),
         Duration::from_secs(2),
@@ -749,7 +675,6 @@ fn test_audio_seek_multiple_times() {
             result.err()
         );
 
-        // Decode a frame after each seek
         let frame = decoder
             .decode_one()
             .unwrap_or_else(|e| panic!("Failed to decode after audio seek #{}: {:?}", i, e))
@@ -768,21 +693,17 @@ fn test_audio_seek_multiple_times() {
 fn test_audio_flush_decoder() {
     let mut decoder = create_audio_decoder().expect("Failed to create audio decoder");
 
-    // Decode a few frames
     for _ in 0..5 {
         let _ = decoder.decode_one().expect("Failed to decode");
     }
 
-    // Flush the decoder
     decoder.flush();
 
-    // Decoder should not be at EOF after flush
     assert!(
         !decoder.is_eof(),
         "Audio decoder should not be EOF after flush"
     );
 
-    // Should be able to decode frames after flush
     let frame = decoder
         .decode_one()
         .expect("Failed to decode after flush")
@@ -798,31 +719,26 @@ fn test_audio_flush_decoder() {
 fn test_audio_position_updates_after_seek() {
     let mut decoder = create_audio_decoder().expect("Failed to create audio decoder");
 
-    // Decode a few frames first
     for _ in 0..5 {
         let _ = decoder.decode_one().expect("Failed to decode");
     }
 
-    // Initial position should be small
     let initial_pos = decoder.position();
     assert!(
         initial_pos < Duration::from_secs(1),
         "Initial position should be less than 1s after 5 frames"
     );
 
-    // Seek to 2 seconds
     let target = Duration::from_secs(2);
     decoder
         .seek(target, SeekMode::Keyframe)
         .expect("Seek should succeed");
 
-    // Decode a frame to update position
     let frame = decoder
         .decode_one()
         .expect("Failed to decode after seek")
         .expect("Audio frame should exist after seek");
 
-    // Position should now be updated
     let pos_after_seek = decoder.position();
     let frame_time = frame.timestamp().as_duration();
 
@@ -835,20 +751,14 @@ fn test_audio_position_updates_after_seek() {
     );
 }
 
-// ============================================================================
-// Iterator Pattern Tests
-// ============================================================================
-
 #[test]
 fn test_audio_frame_iterator_basic() {
     let mut decoder = create_audio_decoder().expect("Failed to create audio decoder");
 
-    // Use iterator to decode first 10 frames
     let frames: Vec<_> = decoder.by_ref().take(10).collect();
 
     assert_eq!(frames.len(), 10, "Should collect 10 audio frames");
 
-    // All frames should be Ok
     for (i, frame_result) in frames.iter().enumerate() {
         assert!(
             frame_result.is_ok(),
@@ -865,7 +775,6 @@ fn test_audio_frame_iterator_timestamps_increase() {
 
     let mut last_pts = None;
 
-    // Iterate over first 20 frames
     for (i, frame_result) in decoder.by_ref().take(20).enumerate() {
         let frame =
             frame_result.unwrap_or_else(|e| panic!("Failed to decode audio frame {}: {:?}", i, e));
@@ -897,7 +806,6 @@ fn test_audio_frame_iterator_with_filter() {
         .seek(target, SeekMode::Keyframe)
         .expect("Seek to 2s should succeed");
 
-    // Collect 5 frames from the seeked position
     let frames: Vec<_> = decoder.by_ref().take(5).collect();
 
     assert_eq!(frames.len(), 5, "Should collect 5 audio frames after 2s");
@@ -915,7 +823,6 @@ fn test_audio_frame_iterator_with_filter() {
 fn test_audio_frame_iterator_early_break() {
     let mut decoder = create_audio_decoder().expect("Failed to create audio decoder");
 
-    // Break early in iteration
     let mut count = 0;
     for frame_result in &mut decoder {
         let _ = frame_result.expect("Audio frame should decode successfully");
@@ -930,7 +837,6 @@ fn test_audio_frame_iterator_early_break() {
         "Should decode exactly 3 audio frames before breaking"
     );
 
-    // Should be able to continue decoding after early break
     let next_frame = decoder
         .decode_one()
         .expect("decode_one should work after iterator break")
@@ -943,7 +849,6 @@ fn test_audio_frame_iterator_early_break() {
 fn test_audio_frame_iterator_multiple_iterations() {
     let mut decoder = create_audio_decoder().expect("Failed to create audio decoder");
 
-    // First iteration
     let first_batch: Vec<_> = decoder.by_ref().take(5).collect();
     assert_eq!(
         first_batch.len(),
@@ -951,12 +856,10 @@ fn test_audio_frame_iterator_multiple_iterations() {
         "First batch should have 5 audio frames"
     );
 
-    // Seek back to beginning
     decoder
         .seek(Duration::ZERO, SeekMode::Keyframe)
         .expect("Seek should succeed");
 
-    // Second iteration
     let second_batch: Vec<_> = decoder.by_ref().take(5).collect();
     assert_eq!(
         second_batch.len(),
@@ -975,10 +878,6 @@ fn audio_stream_info_codec_name_should_not_be_empty() {
         "codec_name() should not be empty"
     );
 }
-
-// ============================================================================
-// Timestamp Tests
-// ============================================================================
 
 #[test]
 fn audio_frames_should_have_valid_timestamps() {

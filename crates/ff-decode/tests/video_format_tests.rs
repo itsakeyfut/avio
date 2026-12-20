@@ -9,10 +9,6 @@ use fixtures::*;
 use ff_decode::{HardwareAccel, VideoDecoder};
 use ff_format::PixelFormat;
 
-// ============================================================================
-// Pixel Format Conversion Tests
-// ============================================================================
-
 #[test]
 fn test_decode_with_rgba_output() {
     let path = test_video_path();
@@ -33,7 +29,6 @@ fn test_decode_with_rgba_output() {
         "Output format should be RGBA"
     );
 
-    // RGBA should have 1 plane
     assert_eq!(frame.planes().len(), 1, "RGBA should have 1 plane");
 }
 
@@ -57,7 +52,6 @@ fn test_decode_with_rgb24_output() {
         "Output format should be RGB24"
     );
 
-    // RGB24 should have 1 plane
     assert_eq!(frame.planes().len(), 1, "RGB24 should have 1 plane");
 }
 
@@ -81,6 +75,5 @@ fn test_decode_with_yuv420p_output() {
         "Output format should be YUV420P"
     );
 
-    // YUV420P should have 3 planes
     assert_eq!(frame.planes().len(), 3, "YUV420P should have 3 planes");
 }

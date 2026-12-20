@@ -68,11 +68,9 @@ impl<T: Lerp> AnimationTrack<T> {
         let pos = self.keyframes.partition_point(|k| k.timestamp <= t);
 
         if pos == 0 {
-            // Before or exactly at the first keyframe.
             return self.keyframes[0].value.clone();
         }
         if pos >= len {
-            // After or exactly at the last keyframe.
             return self.keyframes[len - 1].value.clone();
         }
 
@@ -227,7 +225,6 @@ mod tests {
 
     #[test]
     fn animation_track_should_interpolate_between_keyframes() {
-        // 0 ms → 0.0, 1000 ms → 1.0, linear easing.
         let track = AnimationTrack::new().push(kf(0, 0.0)).push(kf(1000, 1.0));
 
         let v = track.value_at(Duration::from_millis(500));
@@ -242,7 +239,6 @@ mod tests {
 
     #[test]
     fn fade_shorthand_should_produce_linear_ramp() {
-        // fade(0.0, 1.0, 0 ms, 2000 ms, Linear) must interpolate linearly.
         let track = AnimationTrack::fade(
             0.0,
             1.0,
@@ -276,7 +272,6 @@ mod tests {
             Easing::Linear,
         );
 
-        // Before start — held at `from`.
         let before = track.value_at(Duration::ZERO);
         assert!(
             (before - 10.0).abs() < f64::EPSILON,
@@ -288,7 +283,6 @@ mod tests {
             "expected 10.0 just before start, got {at_start}"
         );
 
-        // After end — held at `to`.
         let after = track.value_at(Duration::from_secs(3));
         assert!(
             (after - 20.0).abs() < f64::EPSILON,

@@ -13,8 +13,6 @@
 use std::os::raw::{c_char, c_int, c_uint, c_void};
 use std::ptr;
 
-// Type aliases
-
 pub type AVCodecID = c_uint;
 pub type AVPixelFormat = c_int;
 pub type AVSampleFormat = c_int;
@@ -25,8 +23,6 @@ pub type AVColorSpace = c_uint;
 pub type AVHWDeviceType = c_int;
 pub type AVChannelOrder = c_uint;
 pub type AVPictureType = c_int;
-
-// Opaque types (only ever used behind raw pointers)
 
 pub struct AVDictionary(());
 pub struct SwsContext(());
@@ -43,8 +39,6 @@ pub struct AVInputFormat {
     pub long_name: *const c_char,
     pub flags: c_int,
 }
-
-// Structs with field-level access
 
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -199,7 +193,6 @@ pub struct AVCodecContext {
     pub color_primaries: AVColorPrimaries,
     pub color_trc: AVColorTransferCharacteristic,
     pub colorspace: AVColorSpace,
-    // Fields added for v0.7.0 feature coverage
     pub frame_size: c_int,
     pub color_range: AVColorRange,
     pub refs: c_int,
@@ -215,8 +208,6 @@ pub struct AVCodec {
     pub sample_fmts: *const AVSampleFormat,
     pub capabilities: c_int,
 }
-
-// Constants
 
 pub const AV_DICT_IGNORE_SUFFIX: u32 = 2;
 pub const AV_NUM_DATA_POINTERS: usize = 8;
@@ -234,7 +225,6 @@ pub const AV_INPUT_BUFFER_PADDING_SIZE: u32 = 64;
 pub const AVChannelOrder_AV_CHANNEL_ORDER_UNSPEC: AVChannelOrder = 0;
 pub const AVChannelOrder_AV_CHANNEL_ORDER_NATIVE: AVChannelOrder = 1;
 
-// AVCodecID — video
 pub const AVCodecID_AV_CODEC_ID_NONE: AVCodecID = 0;
 pub const AVCodecID_AV_CODEC_ID_MPEG2VIDEO: AVCodecID = 2;
 pub const AVCodecID_AV_CODEC_ID_MJPEG: AVCodecID = 7;
@@ -249,17 +239,14 @@ pub const AVCodecID_AV_CODEC_ID_AV1: AVCodecID = 226;
 pub const AVCodecID_AV_CODEC_ID_DNXHD: AVCodecID = 99;
 pub const AVCodecID_AV_CODEC_ID_FFV1: AVCodecID = 33;
 
-// AVCodecID — image (still image)
 pub const AVCodecID_AV_CODEC_ID_PNG: AVCodecID = 61;
 pub const AVCodecID_AV_CODEC_ID_BMP: AVCodecID = 76;
 pub const AVCodecID_AV_CODEC_ID_TIFF: AVCodecID = 90;
 pub const AVCodecID_AV_CODEC_ID_WEBP: AVCodecID = 219;
 pub const AVCodecID_AV_CODEC_ID_EXR: AVCodecID = 178;
 
-// AVCodecID — animation
 pub const AVCodecID_AV_CODEC_ID_GIF: AVCodecID = 97;
 
-// AVCodecID — subtitle
 pub const AVCodecID_AV_CODEC_ID_DVB_SUBTITLE: AVCodecID = 94209;
 pub const AVCodecID_AV_CODEC_ID_SSA: AVCodecID = 94212;
 pub const AVCodecID_AV_CODEC_ID_HDMV_PGS_SUBTITLE: AVCodecID = 94214;
@@ -268,10 +255,8 @@ pub const AVCodecID_AV_CODEC_ID_SUBRIP: AVCodecID = 94248;
 pub const AVCodecID_AV_CODEC_ID_WEBVTT: AVCodecID = 94249;
 pub const AVCodecID_AV_CODEC_ID_ASS: AVCodecID = 94253;
 
-// AVCodecID — attachment / data
 pub const AVCodecID_AV_CODEC_ID_BIN_DATA: AVCodecID = 98314;
 
-// AVCodecID — audio
 pub const AVCodecID_AV_CODEC_ID_PCM_S16LE: AVCodecID = 65536;
 pub const AVCodecID_AV_CODEC_ID_PCM_S16BE: AVCodecID = 65537;
 pub const AVCodecID_AV_CODEC_ID_PCM_U8: AVCodecID = 65542;
@@ -294,7 +279,6 @@ pub const AVCodecID_AV_CODEC_ID_WMAV2: AVCodecID = 86047;
 pub const AVCodecID_AV_CODEC_ID_EAC3: AVCodecID = 86056;
 pub const AVCodecID_AV_CODEC_ID_OPUS: AVCodecID = 86076;
 
-// AVPixelFormat
 pub const AVPixelFormat_AV_PIX_FMT_NONE: AVPixelFormat = -1;
 pub const AVPixelFormat_AV_PIX_FMT_YUV420P: AVPixelFormat = 0;
 pub const AVPixelFormat_AV_PIX_FMT_RGB24: AVPixelFormat = 2;
@@ -328,7 +312,6 @@ pub const AVPixelFormat_AV_PIX_FMT_D3D11: AVPixelFormat = 174;
 pub const AVPixelFormat_AV_PIX_FMT_OPENCL: AVPixelFormat = 180;
 pub const AVPixelFormat_AV_PIX_FMT_VULKAN: AVPixelFormat = 193;
 
-// AVSampleFormat
 pub const AVSampleFormat_AV_SAMPLE_FMT_NONE: AVSampleFormat = -1;
 pub const AVSampleFormat_AV_SAMPLE_FMT_U8: AVSampleFormat = 0;
 pub const AVSampleFormat_AV_SAMPLE_FMT_S16: AVSampleFormat = 1;
@@ -343,7 +326,6 @@ pub const AVSampleFormat_AV_SAMPLE_FMT_DBLP: AVSampleFormat = 9;
 pub const AVSampleFormat_AV_SAMPLE_FMT_S64: AVSampleFormat = 10;
 pub const AVSampleFormat_AV_SAMPLE_FMT_S64P: AVSampleFormat = 11;
 
-// AVColorPrimaries
 pub const AVColorPrimaries_AVCOL_PRI_BT709: AVColorPrimaries = 1;
 pub const AVColorPrimaries_AVCOL_PRI_UNSPECIFIED: AVColorPrimaries = 2;
 pub const AVColorPrimaries_AVCOL_PRI_BT470BG: AVColorPrimaries = 5;
@@ -354,12 +336,10 @@ pub const AVColorPrimaries_AVCOL_PRI_BT2020: AVColorPrimaries = 9;
 pub const AVColorPrimaries_AVCOL_PRI_SMPTE431: AVColorPrimaries = 11;
 pub const AVColorPrimaries_AVCOL_PRI_SMPTE432: AVColorPrimaries = 12;
 
-// AVColorRange
 pub const AVColorRange_AVCOL_RANGE_UNSPECIFIED: AVColorRange = 0;
 pub const AVColorRange_AVCOL_RANGE_MPEG: AVColorRange = 1;
 pub const AVColorRange_AVCOL_RANGE_JPEG: AVColorRange = 2;
 
-// AVColorSpace
 pub const AVColorSpace_AVCOL_SPC_RGB: AVColorSpace = 0;
 pub const AVColorSpace_AVCOL_SPC_BT709: AVColorSpace = 1;
 pub const AVColorSpace_AVCOL_SPC_UNSPECIFIED: AVColorSpace = 2;
@@ -371,7 +351,6 @@ pub const AVColorSpace_AVCOL_SPC_YCGCO: AVColorSpace = 8;
 pub const AVColorSpace_AVCOL_SPC_BT2020_NCL: AVColorSpace = 9;
 pub const AVColorSpace_AVCOL_SPC_BT2020_CL: AVColorSpace = 10;
 
-// AVColorTransferCharacteristic
 pub const AVColorTransferCharacteristic_AVCOL_TRC_BT709: AVColorTransferCharacteristic = 1;
 pub const AVColorTransferCharacteristic_AVCOL_TRC_UNSPECIFIED: AVColorTransferCharacteristic = 2;
 pub const AVColorTransferCharacteristic_AVCOL_TRC_GAMMA22: AVColorTransferCharacteristic = 4;
@@ -385,19 +364,16 @@ pub const AVColorTransferCharacteristic_AVCOL_TRC_BT2020_12: AVColorTransferChar
 pub const AVColorTransferCharacteristic_AVCOL_TRC_SMPTEST2084: AVColorTransferCharacteristic = 16;
 pub const AVColorTransferCharacteristic_AVCOL_TRC_ARIB_STD_B67: AVColorTransferCharacteristic = 18;
 
-// AVPacketSideDataType
 pub type AVPacketSideDataType = c_uint;
 pub const AVPacketSideDataType_AV_PKT_DATA_MASTERING_DISPLAY_METADATA: AVPacketSideDataType = 20;
 pub const AVPacketSideDataType_AV_PKT_DATA_CONTENT_LIGHT_LEVEL: AVPacketSideDataType = 22;
 
-// AVHWDeviceType
 pub const AVHWDeviceType_AV_HWDEVICE_TYPE_CUDA: AVHWDeviceType = 2;
 pub const AVHWDeviceType_AV_HWDEVICE_TYPE_VAAPI: AVHWDeviceType = 4;
 pub const AVHWDeviceType_AV_HWDEVICE_TYPE_QSV: AVHWDeviceType = 5;
 pub const AVHWDeviceType_AV_HWDEVICE_TYPE_VIDEOTOOLBOX: AVHWDeviceType = 7;
 pub const AVHWDeviceType_AV_HWDEVICE_TYPE_D3D11VA: AVHWDeviceType = 8;
 
-// AVPictureType constants
 pub const AVPictureType_AV_PICTURE_TYPE_NONE: AVPictureType = 0;
 pub const AVPictureType_AV_PICTURE_TYPE_I: AVPictureType = 1;
 
@@ -665,8 +641,6 @@ pub unsafe fn av_packet_rescale_ts(
 // These mirror the safe wrapper modules in avformat.rs, avcodec.rs,
 // swresample.rs, and swscale.rs.  Signatures must exactly match those files.
 
-// libavfilter opaque types
-
 pub struct AVFilterGraph(());
 pub struct AVFilter(());
 
@@ -682,12 +656,8 @@ pub struct AVFilterInOut {
     pub next: *mut AVFilterInOut,
 }
 
-// libavfilter constants
-
 /// Flag for `av_buffersrc_add_frame_flags`: keep a reference to the frame.
 pub const AV_BUFFERSRC_FLAG_KEEP_REF: c_int = 8;
-
-// libavfilter functions
 
 // SAFETY: docs.rs stubs — never called at runtime.
 
@@ -1716,8 +1686,6 @@ pub struct ChapterSpec<'a> {
     pub end_us: i64,
     pub title: Option<&'a str>,
 }
-
-// Borrowed stream / params stubs (mirror crate::format_context)
 
 #[derive(Clone, Copy, Debug)]
 pub struct StreamRef<'a> {

@@ -7,8 +7,6 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-// FrameSink
-
 /// A sink that receives decoded video frames as contiguous RGBA bytes.
 ///
 /// Implementations must be `Send` — [`PlayerRunner`](super::PlayerRunner) calls
@@ -63,8 +61,6 @@ pub trait FrameSink: Send {
         let _ = (texture, view, width, height, pts);
     }
 }
-
-// RgbaFrame / RgbaSink
 
 /// A decoded video frame as contiguous RGBA bytes.
 ///
@@ -152,7 +148,6 @@ mod tests {
 
     #[test]
     fn frame_sink_should_be_object_safe() {
-        // Verify the trait is object-safe: this must compile.
         let _: Option<Box<dyn FrameSink>> = None;
     }
 
@@ -172,7 +167,6 @@ mod tests {
         let mut sink = RgbaSink::new();
         let handle = sink.frame_handle();
 
-        // Before any push, the frame is None.
         assert!(
             handle
                 .lock()
@@ -224,7 +218,6 @@ mod tests {
     fn rgba_sink_default_should_equal_new() {
         let a = RgbaSink::new();
         let b = RgbaSink::default();
-        // Both must start with None.
         assert!(
             a.frame_handle()
                 .lock()

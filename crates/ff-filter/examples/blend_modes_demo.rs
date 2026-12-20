@@ -23,8 +23,6 @@ use ff_encode::VideoEncoder;
 use ff_filter::{BlendMode, FilterGraph, FilterGraphBuilder};
 use ff_format::{AlphaMode, VideoCodec};
 
-// Argument parsing
-
 struct Args {
     base: PathBuf,
     top: PathBuf,
@@ -106,12 +104,8 @@ fn parse_args() -> Args {
     }
 }
 
-// Main
-
 fn main() {
     let args = parse_args();
-
-    // 1. Open decoders
 
     let mut base_dec = match VideoDecoder::open(&args.base).build() {
         Ok(d) => d,
@@ -146,8 +140,6 @@ fn main() {
     println!("Output:  {}", args.output.display());
     println!();
 
-    // 2. Build blend filter graph
-    //
     // The main builder (slot 0) receives the base layer; the top builder
     // (slot 1) receives the overlay layer.  Both builders are empty here
     // because no per-input preprocessing is applied.
@@ -165,8 +157,6 @@ fn main() {
         }
     };
 
-    // 3. Build encoder
-
     let mut encoder = match VideoEncoder::create(&args.output)
         .video(width, height, fps)
         .video_codec(VideoCodec::H264)
@@ -181,8 +171,6 @@ fn main() {
 
     println!("Encoding...");
 
-    // 4. Blend loop
-    //
     // Each iteration decodes one frame from each source, pushes the base to
     // slot 0 and the top overlay to slot 1, then drains blended frames from
     // the filter graph into the encoder.  The loop ends when either source is
@@ -236,8 +224,6 @@ fn main() {
             }
         }
     }
-
-    // 5. Finish
 
     if let Err(e) = encoder.finish() {
         eprintln!("error: encoder.finish() failed: {e}");

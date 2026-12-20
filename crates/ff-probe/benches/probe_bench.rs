@@ -10,10 +10,6 @@ use std::path::PathBuf;
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use ff_probe::open;
 
-// ============================================================================
-// Test Helpers
-// ============================================================================
-
 /// Returns the path to the test assets directory.
 fn assets_dir() -> PathBuf {
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
@@ -30,18 +26,12 @@ fn test_audio_path() -> PathBuf {
     assets_dir().join("audio/konekonoosanpo.mp3")
 }
 
-// ============================================================================
-// Probe Benchmarks
-// ============================================================================
-
 /// Benchmark probing a video file.
 fn bench_probe_video(c: &mut Criterion) {
     let path = test_video_path();
 
-    // Verify the file exists
     assert!(path.exists(), "Test video file not found: {:?}", path);
 
-    // Get file size for throughput calculation
     let file_size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
 
     let mut group = c.benchmark_group("probe_video");
@@ -61,10 +51,8 @@ fn bench_probe_video(c: &mut Criterion) {
 fn bench_probe_audio(c: &mut Criterion) {
     let path = test_audio_path();
 
-    // Verify the file exists
     assert!(path.exists(), "Test audio file not found: {:?}", path);
 
-    // Get file size for throughput calculation
     let file_size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
 
     let mut group = c.benchmark_group("probe_audio");
@@ -87,7 +75,6 @@ fn bench_probe_media_types(c: &mut Criterion) {
 
     let mut group = c.benchmark_group("probe_media_types");
 
-    // Video file
     if video_path.exists() {
         group.bench_with_input(
             BenchmarkId::new("probe", "video_mp4"),
@@ -101,7 +88,6 @@ fn bench_probe_media_types(c: &mut Criterion) {
         );
     }
 
-    // Audio file
     if audio_path.exists() {
         group.bench_with_input(
             BenchmarkId::new("probe", "audio_mp3"),
@@ -123,13 +109,11 @@ fn bench_metadata_extraction(c: &mut Criterion) {
     let video_path = test_video_path();
     let audio_path = test_audio_path();
 
-    // Pre-load the media info
     let video_info = open(&video_path).expect("Failed to probe video");
     let audio_info = open(&audio_path).expect("Failed to probe audio");
 
     let mut group = c.benchmark_group("metadata_extraction");
 
-    // Benchmark accessing video stream properties
     group.bench_function("video_stream_access", |b| {
         b.iter(|| {
             let info = black_box(&video_info);
@@ -141,7 +125,6 @@ fn bench_metadata_extraction(c: &mut Criterion) {
         });
     });
 
-    // Benchmark accessing audio stream properties
     group.bench_function("audio_stream_access", |b| {
         b.iter(|| {
             let info = black_box(&audio_info);
@@ -153,7 +136,6 @@ fn bench_metadata_extraction(c: &mut Criterion) {
         });
     });
 
-    // Benchmark accessing common properties
     group.bench_function("common_properties", |b| {
         b.iter(|| {
             let info = black_box(&video_info);
@@ -179,7 +161,6 @@ fn bench_repeated_probe(c: &mut Criterion) {
 
     let mut group = c.benchmark_group("repeated_probe");
 
-    // Benchmark probing the same file multiple times
     for count in [1, 5, 10].iter() {
         group.bench_with_input(
             BenchmarkId::new("batch_probe", count),

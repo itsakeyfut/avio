@@ -105,8 +105,6 @@ fn main() {
         .and_then(|n| n.to_str())
         .unwrap_or(&output);
 
-    // Build filter graph
-
     let filter_result = match effect.as_str() {
         "loudness" => {
             println!("Input:   {in_name}");
@@ -140,8 +138,6 @@ fn main() {
     };
 
     println!();
-
-    // Assemble pipeline
 
     let config = EncoderConfig::builder()
         .video_codec(VideoCodec::H264)

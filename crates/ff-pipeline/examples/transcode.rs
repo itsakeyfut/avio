@@ -28,8 +28,6 @@ use ff_filter::FilterGraphBuilder;
 use ff_format::{AudioCodec, VideoCodec};
 use ff_pipeline::{EncoderConfig, Pipeline, PipelineError, Progress};
 
-// Argument parsing
-
 struct Args {
     input: String,
     output: String,
@@ -123,8 +121,6 @@ fn parse_args() -> Result<Args, String> {
     })
 }
 
-// Progress rendering
-
 fn format_elapsed(elapsed: std::time::Duration) -> String {
     let s = elapsed.as_secs();
     let m = s / 60;
@@ -171,8 +167,6 @@ fn render_progress(p: &Progress) {
     let _ = io::stdout().flush();
 }
 
-// Main
-
 fn main() {
     let args = match parse_args() {
         Ok(a) => a,
@@ -186,8 +180,6 @@ fn main() {
             process::exit(1);
         }
     };
-
-    // Print header
 
     let in_name = Path::new(&args.input)
         .file_name()
@@ -228,8 +220,6 @@ fn main() {
     );
     println!();
 
-    // Build optional scale filter
-
     let filter = match (args.width, args.height) {
         (Some(w), Some(h)) => match FilterGraphBuilder::new()
             .scale(w, h, ff_filter::ScaleAlgorithm::Fast)
@@ -244,15 +234,11 @@ fn main() {
         _ => None,
     };
 
-    // Build encoder config
-
     let config = EncoderConfig::builder()
         .video_codec(args.codec)
         .audio_codec(args.audio_codec)
         .crf(args.crf)
         .build();
-
-    // Assemble pipeline
 
     let start = Instant::now();
     // Store last_frames inside an Arc<Mutex> so we can print final count after run().
@@ -279,8 +265,6 @@ fn main() {
         }
     };
 
-    // Run
-
     match pipeline.run() {
         Ok(()) | Err(PipelineError::Cancelled) => {}
         Err(e) => {
@@ -291,8 +275,6 @@ fn main() {
     }
 
     println!(); // end progress line
-
-    // Final summary
 
     let elapsed = format_elapsed(start.elapsed());
     let frames = *last_frames.lock().unwrap_or_else(|e| e.into_inner());

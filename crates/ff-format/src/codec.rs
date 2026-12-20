@@ -784,7 +784,6 @@ mod tests {
 
         #[test]
         fn test_lossy_lossless() {
-            // Lossy codecs
             assert!(AudioCodec::Aac.is_lossy());
             assert!(AudioCodec::Mp3.is_lossy());
             assert!(AudioCodec::Opus.is_lossy());
@@ -793,12 +792,10 @@ mod tests {
             assert!(AudioCodec::Eac3.is_lossy());
             assert!(AudioCodec::Dts.is_lossy());
 
-            // Lossless codecs
             assert!(AudioCodec::Flac.is_lossless());
             assert!(AudioCodec::Pcm.is_lossless());
             assert!(AudioCodec::Alac.is_lossless());
 
-            // Mutual exclusion
             assert!(!AudioCodec::Aac.is_lossless());
             assert!(!AudioCodec::Flac.is_lossy());
         }

@@ -9,10 +9,6 @@ use fixtures::*;
 use ff_decode::{DecodeError, HardwareAccel, VideoDecoder};
 use ff_format::PixelFormat;
 
-// ============================================================================
-// output_size — exact dimensions
-// ============================================================================
-
 #[test]
 fn output_size_should_scale_frame_to_exact_dimensions() {
     let path = test_video_path();
@@ -51,15 +47,10 @@ fn output_size_combined_with_output_format_should_convert_and_scale() {
     assert_eq!(frame.format(), PixelFormat::Rgb24);
 }
 
-// ============================================================================
-// output_width — fit to width, preserve aspect ratio
-// ============================================================================
-
 #[test]
 fn output_width_should_scale_to_given_width_and_preserve_aspect_ratio() {
     let path = test_video_path();
 
-    // First decode at original size to get the source aspect ratio
     let mut src_decoder = VideoDecoder::open(&path)
         .hardware_accel(HardwareAccel::None)
         .build()
@@ -73,7 +64,6 @@ fn output_width_should_scale_to_given_width_and_preserve_aspect_ratio() {
     let src_h = src_frame.height() as f64;
     let src_ratio = src_w / src_h;
 
-    // Decode scaled
     let target_w = 640u32;
     let mut decoder = VideoDecoder::open(&path)
         .output_width(target_w)
@@ -97,10 +87,6 @@ fn output_width_should_scale_to_given_width_and_preserve_aspect_ratio() {
         "Aspect ratio should be preserved: src={src_ratio:.3} dst={dst_ratio:.3}"
     );
 }
-
-// ============================================================================
-// output_height — fit to height, preserve aspect ratio
-// ============================================================================
 
 #[test]
 fn output_height_should_scale_to_given_height_and_preserve_aspect_ratio() {
@@ -140,10 +126,6 @@ fn output_height_should_scale_to_given_height_and_preserve_aspect_ratio() {
     );
 }
 
-// ============================================================================
-// Last-setter-wins
-// ============================================================================
-
 #[test]
 fn output_size_after_output_width_should_win() {
     let path = test_video_path();
@@ -162,10 +144,6 @@ fn output_size_after_output_width_should_win() {
     assert_eq!(frame.width(), 160);
     assert_eq!(frame.height(), 90);
 }
-
-// ============================================================================
-// Validation — zero dimensions rejected before file open
-// ============================================================================
 
 #[test]
 fn output_size_zero_width_should_return_invalid_dimensions_error() {
@@ -215,10 +193,6 @@ fn output_height_zero_should_return_invalid_dimensions_error() {
         "Expected InvalidOutputDimensions"
     );
 }
-
-// ============================================================================
-// Multiple frames — sws_ctx caching does not break sequential decoding
-// ============================================================================
 
 #[test]
 fn output_size_should_produce_correct_dimensions_across_multiple_frames() {

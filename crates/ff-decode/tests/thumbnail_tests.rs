@@ -10,15 +10,10 @@ use fixtures::*;
 use ff_decode::{HardwareAccel, SeekMode, VideoDecoder};
 use ff_format::PixelFormat;
 
-// ============================================================================
-// Thumbnail Generation Tests
-// ============================================================================
-
 #[test]
 fn test_thumbnail_at_basic() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Generate a thumbnail at 2 seconds
     let position = Duration::from_secs(2);
     let width = 320;
     let height = 180;
@@ -28,7 +23,6 @@ fn test_thumbnail_at_basic() {
         .expect("thumbnail_at should succeed")
         .expect("frame should be available");
 
-    // Verify dimensions
     assert_eq!(
         thumbnail.width(),
         width,
@@ -40,7 +34,6 @@ fn test_thumbnail_at_basic() {
         "Thumbnail height should match target"
     );
 
-    // Verify it's a valid frame
     assert!(!thumbnail.planes().is_empty(), "Thumbnail should have data");
 }
 
@@ -79,7 +72,6 @@ fn test_thumbnail_at_beginning() {
     assert_eq!(thumbnail.width(), 160, "Width should be 160");
     assert_eq!(thumbnail.height(), 90, "Height should be 90");
 
-    // Should be near the beginning
     let thumb_time = thumbnail.timestamp().as_duration();
     assert!(
         thumb_time < Duration::from_secs(1),
@@ -95,7 +87,6 @@ fn test_thumbnail_at_different_sizes() {
     let sizes = [(320, 180), (640, 360), (160, 90), (480, 270)];
 
     for (width, height) in sizes {
-        // Seek back to beginning for each test
         decoder
             .seek(Duration::ZERO, SeekMode::Keyframe)
             .expect("Seek should succeed");
@@ -136,14 +127,12 @@ fn test_thumbnail_at_with_rgba_output() {
         .expect("thumbnail_at should succeed")
         .expect("frame should be available");
 
-    // Should be RGBA format
     assert_eq!(
         thumbnail.format(),
         PixelFormat::Rgba,
         "Thumbnail should be RGBA"
     );
 
-    // Should have correct dimensions
     assert_eq!(thumbnail.width(), 320, "Width should be 320");
     assert_eq!(thumbnail.height(), 180, "Height should be 180");
 }
@@ -160,7 +149,6 @@ fn test_thumbnails_basic() {
         .thumbnails(count, width, height)
         .expect("thumbnails should succeed");
 
-    // Should generate requested number of thumbnails
     assert_eq!(
         thumbnails.len(),
         count,
@@ -168,7 +156,6 @@ fn test_thumbnails_basic() {
         count
     );
 
-    // All thumbnails should have correct dimensions
     for (i, thumbnail) in thumbnails.iter().enumerate() {
         assert_eq!(
             thumbnail.width(),
@@ -197,7 +184,6 @@ fn test_thumbnails_timestamps_ordered() {
 
     assert_eq!(thumbnails.len(), 10, "Should have 10 thumbnails");
 
-    // Timestamps should be in ascending order
     let mut last_time = None;
     for (i, thumbnail) in thumbnails.iter().enumerate() {
         let thumb_time = thumbnail.timestamp().as_duration();
@@ -229,7 +215,6 @@ fn test_thumbnails_evenly_distributed() {
 
     let duration = decoder.duration();
 
-    // Calculate expected interval
     let expected_interval = duration.as_secs_f64() / count as f64;
 
     // Verify approximate spacing (with tolerance for keyframe seeking)
@@ -281,7 +266,6 @@ fn test_thumbnails_many_thumbnails() {
         count
     );
 
-    // All should have valid dimensions
     for thumbnail in thumbnails {
         assert_eq!(thumbnail.width(), 160, "Width should be 160");
         assert_eq!(thumbnail.height(), 90, "Height should be 90");
@@ -321,7 +305,6 @@ fn test_thumbnails_with_rgba_output() {
 
     assert_eq!(thumbnails.len(), 5, "Should have 5 thumbnails");
 
-    // All should be RGBA
     for (i, thumbnail) in thumbnails.iter().enumerate() {
         assert_eq!(
             thumbnail.format(),
@@ -336,12 +319,10 @@ fn test_thumbnails_with_rgba_output() {
 fn test_thumbnail_aspect_ratio_preservation() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Get original video dimensions
     let original_width = decoder.width();
     let original_height = decoder.height();
     let original_aspect = original_width as f64 / original_height as f64;
 
-    // Generate thumbnail with different aspect ratio target
     let target_width = 320;
     let target_height = 320; // Square - different from video aspect
 
@@ -361,7 +342,6 @@ fn test_thumbnail_aspect_ratio_preservation() {
         "Thumbnail height should be <= target height"
     );
 
-    // Verify aspect ratio is preserved
     let thumbnail_aspect = thumbnail.width() as f64 / thumbnail.height() as f64;
     let aspect_diff = (thumbnail_aspect - original_aspect).abs();
     assert!(
@@ -387,7 +367,6 @@ fn test_thumbnail_aspect_ratio_preservation() {
 fn test_thumbnail_small_dimensions() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Very small thumbnail
     let thumbnail = decoder
         .thumbnail_at(Duration::from_secs(1), 64, 36)
         .expect("Small thumbnail should succeed")
@@ -401,7 +380,6 @@ fn test_thumbnail_small_dimensions() {
 fn test_thumbnail_large_dimensions() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Large thumbnail (upscaling)
     let thumbnail = decoder
         .thumbnail_at(Duration::from_secs(1), 1920, 1080)
         .expect("Large thumbnail should succeed")
@@ -415,10 +393,8 @@ fn test_thumbnail_large_dimensions() {
 fn test_thumbnails_after_decode() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Decode some frames first
     let _frames: Vec<_> = decoder.by_ref().take(10).collect();
 
-    // Then generate thumbnails
     let thumbnails = decoder
         .thumbnails(5, 160, 90)
         .expect("thumbnails after decode should succeed");
@@ -430,12 +406,10 @@ fn test_thumbnails_after_decode() {
 fn test_thumbnail_at_after_seek() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Seek to middle of video
     decoder
         .seek(Duration::from_secs(5), SeekMode::Keyframe)
         .expect("Seek should succeed");
 
-    // Generate thumbnail at a different position
     let thumbnail = decoder
         .thumbnail_at(Duration::from_secs(2), 320, 180)
         .expect("thumbnail_at after seek should succeed")
@@ -449,7 +423,6 @@ fn test_thumbnail_at_after_seek() {
 fn test_multiple_thumbnail_calls() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Generate multiple thumbnails at different positions
     let positions = [
         Duration::from_secs(1),
         Duration::from_secs(3),

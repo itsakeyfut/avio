@@ -13,8 +13,6 @@ use std::time::Duration;
 use ff_decode::{DecodeError, VideoDecoder};
 use ff_format::NetworkOptions;
 
-// HTTP VOD: decode one frame
-
 #[test]
 fn open_url_http_should_decode_first_frame() {
     let server = TestHttpServer::serve(test_video_path());
@@ -34,8 +32,6 @@ fn open_url_http_should_decode_first_frame() {
         "expected at least one frame from HTTP source"
     );
 }
-
-// HTTP VOD: is_live must be false
 
 #[test]
 fn open_url_http_vod_should_not_be_live() {

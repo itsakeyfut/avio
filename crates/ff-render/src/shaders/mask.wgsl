@@ -20,8 +20,6 @@ fn vs_main(@builtin(vertex_index) vertex_idx: u32) -> VertexOutput {
     return out;
 }
 
-// Bindings
-
 @group(0) @binding(0) var tex_base:    texture_2d<f32>;  // base / foreground
 @group(0) @binding(1) var tex_mask:    texture_2d<f32>;  // mask / background
 @group(0) @binding(2) var tex_sampler: sampler;
@@ -38,8 +36,6 @@ struct MaskUniforms {
     // ShapeMask: x, y, x_end, y_end in source pixels (x_end / y_end exclusive).
     rect: vec4<f32>,
 }
-
-// Fragment
 
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {

@@ -48,8 +48,6 @@ fn main() {
     println!("Input: {in_name}");
     println!();
 
-    // Source info
-
     let probe = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {

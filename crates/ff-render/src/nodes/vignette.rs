@@ -1,15 +1,11 @@
 use super::RenderNodeCpu;
 
-// Pipeline cache
-
 #[cfg(feature = "wgpu")]
 struct VignettePipeline {
     render_pipeline: wgpu::RenderPipeline,
     bind_group_layout: wgpu::BindGroupLayout,
     uniform_buf: wgpu::Buffer,
 }
-
-// VignetteNode
 
 /// Position-based radial vignette: darkens toward the corners with a smooth
 /// falloff. A pixel's output depends only on its own colour and its normalised
@@ -49,8 +45,6 @@ impl Default for VignetteNode {
     }
 }
 
-// CPU path
-
 /// Smoothstep matching WGSL semantics; `edge1` is guarded against `feather == 0`
 /// by the caller.
 fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
@@ -86,12 +80,9 @@ impl RenderNodeCpu for VignetteNode {
             for c in &mut pixel[0..3] {
                 *c = (f32::from(*c) * factor).clamp(0.0, 255.0) as u8;
             }
-            // alpha unchanged
         }
     }
 }
-
-// GPU path
 
 #[cfg(feature = "wgpu")]
 impl VignetteNode {
@@ -272,7 +263,6 @@ mod tests {
         let (w, h) = (9u32, 9u32);
         let mut rgba = solid_frame(w, h, [200, 200, 200]);
         node.process_cpu(&mut rgba, w, h);
-        // Top-left corner pixel must be darker than the original.
         let corner = rgba[0];
         assert!(
             corner < 200,

@@ -69,8 +69,6 @@ pub(crate) unsafe fn add_format_step(
     unsafe { add_raw_filter_step(graph, prev_ctx, "format", pix_fmt, index, prefix) }
 }
 
-// Hardware acceleration helpers
-
 /// Map a [`HwAccel`] variant to the corresponding `AVHWDeviceType` constant.
 pub(super) fn hw_accel_to_device_type(hw: HwAccel) -> ff_sys::AVHWDeviceType {
     match hw {
@@ -145,8 +143,6 @@ pub(super) unsafe fn create_hw_filter(
 
     Ok(ctx)
 }
-
-// Shared graph-building helper
 
 /// Create an `AVFilterContext` for `step`, link it after `prev_ctx`, and return
 /// the new context pointer.
@@ -869,8 +865,6 @@ pub(super) unsafe fn add_fill_to_aspect_step(
     add_fill_to_aspect_crop(graph, scale_ctx, width, height, index)
 }
 
-// Speed (atempo chain)
-
 /// Decompose a speed `factor` into a chain of `atempo` values, each in [0.5, 100.0].
 ///
 /// `FFmpeg` 4.0+ (`YAE_ATEMPO_MAX = 100.0`) accepts up to 100.0 per instance.
@@ -894,8 +888,6 @@ pub(super) fn decompose_atempo(factor: f64) -> Vec<f64> {
     chain.push(remaining);
     chain
 }
-
-// Rubberband (high-quality, formant-preserving)
 
 /// `rubberband` filter args for a formant-preserving pitch shift of `semitones`.
 ///
@@ -1021,7 +1013,6 @@ pub(crate) unsafe fn add_asetrate_resample_chain(
 ) -> Result<*mut ff_sys::AVFilterContext, FilterError> {
     let mut ctx = prev_ctx;
 
-    // 1. asetrate=r={new_sr} (required)
     let asetrate_filter = ff_sys::avfilter_get_by_name(c"asetrate".as_ptr());
     if asetrate_filter.is_null() {
         log::warn!("filter not found name=asetrate (speed fallback)");
@@ -1050,7 +1041,7 @@ pub(crate) unsafe fn add_asetrate_resample_chain(
     }
     ctx = asetrate_ctx;
 
-    // 2. aresample={output_sr} (required)
+    // aresample={output_sr} (required)
     // aresample accepts the rate as a positional arg (just the number).
     // "r=" is not a valid option name in this FFmpeg version.
     let aresample_filter = ff_sys::avfilter_get_by_name(c"aresample".as_ptr());
@@ -1081,7 +1072,7 @@ pub(crate) unsafe fn add_asetrate_resample_chain(
     }
     ctx = aresample_ctx;
 
-    // 3. aeval NaN/Inf sanitizer (optional)
+    // aeval NaN/Inf sanitizer (optional)
     // Replaces any NaN or Inf samples that survive the resampler with 0.
     // One expression per channel, joined by `|`, so the output layout matches
     // the input layout exactly regardless of mono/stereo/surround.
@@ -1371,8 +1362,6 @@ mod tests {
     }
 }
 
-// Overlay image compound step
-
 /// Escapes a filesystem path for a `movie` / `amovie` filter `filename=`
 /// argument.
 ///
@@ -1415,7 +1404,7 @@ pub(super) unsafe fn add_overlay_image_step(
 ) -> Result<*mut ff_sys::AVFilterContext, FilterError> {
     use std::ffi::CString;
 
-    // 1. movie filter — self-contained PNG source, no buffersrc slot needed.
+    // movie filter — self-contained PNG source, no buffersrc slot needed.
     let movie_filter = ff_sys::avfilter_get_by_name(c"movie".as_ptr());
     if movie_filter.is_null() {
         log::warn!("filter not found name=movie (overlay_image)");
@@ -1442,7 +1431,7 @@ pub(super) unsafe fn add_overlay_image_step(
     }
     log::debug!("filter added name=movie args=filename={escaped_path} index={index}");
 
-    // 2. lut filter — scale the alpha channel: a = val * opacity.
+    // lut filter — scale the alpha channel: a = val * opacity.
     //    For 8-bit RGBA the `lut` filter operates per-channel; `val` is the
     //    current pixel value (0–255) and the expression is evaluated per sample.
     let lut_filter = ff_sys::avfilter_get_by_name(c"lut".as_ptr());
@@ -1497,7 +1486,6 @@ pub(super) unsafe fn add_overlay_image_step(
             return Err(FilterError::BuildFailed);
         }
         log::debug!("filter added name=scale args={scale_args_str} index={index} (overlay_image)");
-        // Link: movie → scale.
         let ret = ff_sys::avfilter_link(movie_ctx, 0, scale_ctx, 0);
         if ret < 0 {
             return Err(FilterError::BuildFailed);
@@ -1507,13 +1495,12 @@ pub(super) unsafe fn add_overlay_image_step(
         movie_ctx
     };
 
-    // Link: image source (movie, or movie → scale) → lut (alpha scaling).
     let ret = ff_sys::avfilter_link(image_src_ctx, 0, lut_ctx, 0);
     if ret < 0 {
         return Err(FilterError::BuildFailed);
     }
 
-    // 3. overlay filter — composite main stream (pad 0) with image (pad 1).
+    // overlay filter — composite main stream (pad 0) with image (pad 1).
     let overlay_filter = ff_sys::avfilter_get_by_name(c"overlay".as_ptr());
     if overlay_filter.is_null() {
         log::warn!("filter not found name=overlay (overlay_image)");
@@ -1539,13 +1526,11 @@ pub(super) unsafe fn add_overlay_image_step(
     }
     log::debug!("filter added name=overlay args={overlay_args_str} index={index}");
 
-    // Link: prev_ctx → overlay pad 0 (main video stream).
     let ret = ff_sys::avfilter_link(prev_ctx, 0, overlay_ctx, 0);
     if ret < 0 {
         return Err(FilterError::BuildFailed);
     }
 
-    // Link: lut → overlay pad 1 (image stream).
     let ret = ff_sys::avfilter_link(lut_ctx, 0, overlay_ctx, 1);
     if ret < 0 {
         return Err(FilterError::BuildFailed);
@@ -1553,8 +1538,6 @@ pub(super) unsafe fn add_overlay_image_step(
 
     Ok(overlay_ctx)
 }
-
-// Blend Normal mode compound step
 
 /// Overlay `:alpha=` suffix for `alpha`. `Straight` is the `overlay` default (no extra arg);
 /// `Premultiplied` selects premultiplied alpha. Verified `vf_overlay.c` (7.1/8.0).
@@ -1638,7 +1621,6 @@ pub(crate) unsafe fn add_blend_normal_step(
         alpha,
     } = *params;
 
-    // 1. Chain the top builder's steps starting from the in1 buffersrc.
     let mut top_ctx = top_src_ctx;
     for (j, step) in top_steps.iter().enumerate() {
         // Skip audio-only steps; they have no place in the video blend chain.
@@ -1669,7 +1651,7 @@ pub(crate) unsafe fn add_blend_normal_step(
         )?;
     }
 
-    // 2. Attenuate the top layer's alpha via colorchannelmixer when opacity < 1.0
+    // Attenuate the top layer's alpha via colorchannelmixer when opacity < 1.0
     //    OR an animation track is present. An animated track ALWAYS needs the node
     //    (even at initial opacity 1.0) so per-frame `send_command` has a target; the
     //    initial `aa` is the track's value at t=0. The node name `blend_ccm{index}`
@@ -1723,7 +1705,6 @@ pub(crate) unsafe fn add_blend_normal_step(
         }
     }
 
-    // 3. Create the overlay filter.
     let overlay_filter = ff_sys::avfilter_get_by_name(c"overlay".as_ptr());
     if overlay_filter.is_null() {
         log::warn!("filter not found name=overlay (blend_normal)");
@@ -1765,7 +1746,7 @@ pub(crate) unsafe fn add_blend_normal_step(
     }
     log::debug!("filter added name=overlay args={overlay_args_str} index={index} (blend_normal)");
 
-    // 4. Link: bottom → overlay[0], top → overlay[1].
+    // Link: bottom → overlay[0], top → overlay[1].
     // SAFETY: bottom_ctx, top_ctx, overlay_ctx are all in the same graph.
     let ret = ff_sys::avfilter_link(bottom_ctx, 0, overlay_ctx, 0);
     if ret < 0 {
@@ -1797,8 +1778,6 @@ pub(crate) unsafe fn add_blend_normal_step(
     log::debug!("filter blend_normal expanded opacity={opacity} index={index}");
     Ok(overlay_ctx)
 }
-
-// Blend photographic-mode compound step
 
 /// Insert a photographic-mode blend compound step (Multiply, Screen, etc.).
 ///
@@ -1850,7 +1829,6 @@ pub(crate) unsafe fn add_blend_photographic_step(
         out_fmt,
     } = *params;
 
-    // 1. Chain the top builder's steps starting from the in1 buffersrc.
     let mut top_ctx = top_src_ctx;
     for (j, step) in top_steps.iter().enumerate() {
         // Skip audio-only steps; they have no place in the video blend chain.
@@ -1882,7 +1860,6 @@ pub(crate) unsafe fn add_blend_photographic_step(
         )?;
     }
 
-    // 2. Create the blend filter.
     let blend_filter = ff_sys::avfilter_get_by_name(c"blend".as_ptr());
     if blend_filter.is_null() {
         log::warn!("filter not found name=blend (blend_photographic)");
@@ -1911,7 +1888,7 @@ pub(crate) unsafe fn add_blend_photographic_step(
     }
     log::debug!("filter added name=blend args={blend_args_str} index={index} (blend_photographic)");
 
-    // 3. Link: bottom → blend[0], top → blend[1], both through the blend working
+    // Link: bottom → blend[0], top → blend[1], both through the blend working
     // format so this route evaluates the same arithmetic as the export and the GPU
     // compositor (#1806). Left to libavfilter's negotiation the two inputs meet in
     // whatever it picks, which is not necessarily RGB at all.
@@ -1951,8 +1928,6 @@ pub(crate) unsafe fn add_blend_photographic_step(
     Ok(out_ctx)
 }
 
-// Blend Porter-Duff Under compound step
-
 /// Insert a Porter-Duff Under blend step.
 ///
 /// Equivalent to Over with inputs swapped: the top layer becomes the
@@ -1978,7 +1953,6 @@ pub(super) unsafe fn add_blend_under_step(
 ) -> Result<*mut ff_sys::AVFilterContext, FilterError> {
     use std::ffi::CString;
 
-    // 1. Chain the top builder's steps starting from the in1 buffersrc.
     let mut top_ctx = top_src_ctx;
     for (j, step) in top_steps.iter().enumerate() {
         if matches!(
@@ -2009,7 +1983,6 @@ pub(super) unsafe fn add_blend_under_step(
         )?;
     }
 
-    // 2. When opacity < 1.0, attenuate the bottom (background) layer's alpha channel.
     if opacity < 1.0 {
         let ccm_name = CString::new(format!("blend_under_ccm{index}"))
             .map_err(|_| FilterError::BuildFailed)?;
@@ -2042,7 +2015,6 @@ pub(super) unsafe fn add_blend_under_step(
         top_ctx = ccm_ctx;
     }
 
-    // 3. Create the overlay filter.
     let overlay_filter = ff_sys::avfilter_get_by_name(c"overlay".as_ptr());
     if overlay_filter.is_null() {
         log::warn!("filter not found name=overlay (blend_under)");
@@ -2068,7 +2040,7 @@ pub(super) unsafe fn add_blend_under_step(
     }
     log::debug!("filter added name=overlay args={overlay_args_str} index={index} (blend_under)");
 
-    // 4. Link (swapped vs. Normal): top → overlay[0], bottom → overlay[1].
+    // Link (swapped vs. Normal): top → overlay[0], bottom → overlay[1].
     // SAFETY: bottom_ctx, top_ctx, overlay_ctx are all in the same graph.
     let ret = ff_sys::avfilter_link(top_ctx, 0, overlay_ctx, 0);
     if ret < 0 {
@@ -2082,8 +2054,6 @@ pub(super) unsafe fn add_blend_under_step(
     log::debug!("filter blend_under expanded opacity={opacity} index={index}");
     Ok(overlay_ctx)
 }
-
-// Blend expression-based compound step
 
 /// Insert a Porter-Duff expression-based blend step (In / Out / Atop / Xor).
 ///
@@ -2111,7 +2081,6 @@ pub(super) unsafe fn add_blend_expr_step(
 ) -> Result<*mut ff_sys::AVFilterContext, FilterError> {
     use std::ffi::CString;
 
-    // 1. Chain the top builder's steps starting from the in1 buffersrc.
     let mut top_ctx = top_src_ctx;
     for (j, step) in top_steps.iter().enumerate() {
         if matches!(
@@ -2142,7 +2111,6 @@ pub(super) unsafe fn add_blend_expr_step(
         )?;
     }
 
-    // 2. Create the blend filter with the expression.
     let blend_filter = ff_sys::avfilter_get_by_name(c"blend".as_ptr());
     if blend_filter.is_null() {
         log::warn!("filter not found name=blend (blend_expr)");
@@ -2174,7 +2142,7 @@ pub(super) unsafe fn add_blend_expr_step(
     }
     log::debug!("filter added name=blend args={blend_args_str} index={index} (blend_expr)");
 
-    // 3. Link: bottom → blend[0], top → blend[1].
+    // Link: bottom → blend[0], top → blend[1].
     // SAFETY: bottom_ctx, top_ctx, blend_ctx are all in the same graph.
     let ret = ff_sys::avfilter_link(bottom_ctx, 0, blend_ctx, 0);
     if ret < 0 {
@@ -2188,8 +2156,6 @@ pub(super) unsafe fn add_blend_expr_step(
     log::debug!("filter blend_expr expanded expr={expr} index={index}");
     Ok(blend_ctx)
 }
-
-// FeatherMask compound step
 
 /// Insert the feather-mask compound step.
 ///
@@ -2207,7 +2173,6 @@ pub(super) unsafe fn add_blend_expr_step(
 ///
 /// `graph` and `prev_ctx` must be valid pointers owned by the same
 /// `AVFilterGraph`.
-// Composite compound step
 /// Builds a Porter-Duff composite step from a [`CompositeOp`], dispatching to the
 /// shared blend construction helpers (`overlay` for `Over`/`Under`, `blend` with
 /// a per-channel expression for the rest). Consumed by [`FilterStep::Composite`]
@@ -2272,7 +2237,6 @@ pub(crate) unsafe fn add_composite_step(
     }
 }
 
-// Glow compound step
 /// Insert the glow / bloom compound step.
 ///
 /// ```text
@@ -2299,7 +2263,7 @@ pub(super) unsafe fn add_glow_step(
     let r = radius.clamp(0.5, 50.0);
     let iv = intensity.clamp(0.0, 2.0);
 
-    // 1. split=2 — duplicate the stream into a base path and a highlights path.
+    // split=2 — duplicate the stream into a base path and a highlights path.
     let split_filter = ff_sys::avfilter_get_by_name(c"split".as_ptr());
     if split_filter.is_null() {
         log::warn!("filter not found name=split (glow)");
@@ -2330,7 +2294,7 @@ pub(super) unsafe fn add_glow_step(
         return Err(FilterError::BuildFailed);
     }
 
-    // 2. curves — extract highlights: below threshold → black; above → full.
+    // curves — extract highlights: below threshold → black; above → full.
     let curves_filter = ff_sys::avfilter_get_by_name(c"curves".as_ptr());
     if curves_filter.is_null() {
         log::warn!("filter not found name=curves (glow)");
@@ -2364,7 +2328,7 @@ pub(super) unsafe fn add_glow_step(
         return Err(FilterError::BuildFailed);
     }
 
-    // 3. gblur — blur the extracted highlights.
+    // gblur — blur the extracted highlights.
     let gblur_filter = ff_sys::avfilter_get_by_name(c"gblur".as_ptr());
     if gblur_filter.is_null() {
         log::warn!("filter not found name=gblur (glow)");
@@ -2389,13 +2353,12 @@ pub(super) unsafe fn add_glow_step(
     }
     log::debug!("filter added name=gblur args={gblur_args_str} index={index} (glow)");
 
-    // Link: curves → gblur.
     let ret = ff_sys::avfilter_link(curves_ctx, 0, gblur_ctx, 0);
     if ret < 0 {
         return Err(FilterError::BuildFailed);
     }
 
-    // 4. blend — additively blend blurred highlights back over the base image.
+    // blend — additively blend blurred highlights back over the base image.
     let blend_filter = ff_sys::avfilter_get_by_name(c"blend".as_ptr());
     if blend_filter.is_null() {
         log::warn!("filter not found name=blend (glow)");
@@ -2427,7 +2390,6 @@ pub(super) unsafe fn add_glow_step(
         return Err(FilterError::BuildFailed);
     }
 
-    // Link: gblur → blend[1] (blurred highlights — the top stream).
     let ret = ff_sys::avfilter_link(gblur_ctx, 0, blend_ctx, 1);
     if ret < 0 {
         return Err(FilterError::BuildFailed);
@@ -2447,7 +2409,7 @@ pub(super) unsafe fn add_feather_mask_step(
 ) -> Result<*mut ff_sys::AVFilterContext, FilterError> {
     use std::ffi::CString;
 
-    // 1. split=2 — duplicate the stream into a color copy and an alpha copy.
+    // split=2 — duplicate the stream into a color copy and an alpha copy.
     let split_filter = ff_sys::avfilter_get_by_name(c"split".as_ptr());
     if split_filter.is_null() {
         log::warn!("filter not found name=split (feather_mask)");
@@ -2478,7 +2440,7 @@ pub(super) unsafe fn add_feather_mask_step(
         return Err(FilterError::BuildFailed);
     }
 
-    // 2. alphaextract — convert the alpha plane from split output pad 1 into
+    // alphaextract — convert the alpha plane from split output pad 1 into
     //    a grayscale stream so it can be processed independently.
     let alphaextract_filter = ff_sys::avfilter_get_by_name(c"alphaextract".as_ptr());
     if alphaextract_filter.is_null() {
@@ -2509,7 +2471,7 @@ pub(super) unsafe fn add_feather_mask_step(
         return Err(FilterError::BuildFailed);
     }
 
-    // 3. gblur=sigma=<radius> — blur the extracted alpha plane.
+    // gblur=sigma=<radius> — blur the extracted alpha plane.
     let gblur_filter = ff_sys::avfilter_get_by_name(c"gblur".as_ptr());
     if gblur_filter.is_null() {
         log::warn!("filter not found name=gblur (feather_mask)");
@@ -2536,13 +2498,12 @@ pub(super) unsafe fn add_feather_mask_step(
     }
     log::debug!("filter added name=gblur args={gblur_args_str} index={index} (feather_mask)");
 
-    // Link: alphaextract → gblur.
     let ret = ff_sys::avfilter_link(alphaextract_ctx, 0, gblur_ctx, 0);
     if ret < 0 {
         return Err(FilterError::BuildFailed);
     }
 
-    // 4. alphamerge — re-merge color (split pad 0) with blurred alpha (gblur output).
+    // alphamerge — re-merge color (split pad 0) with blurred alpha (gblur output).
     let alphamerge_filter = ff_sys::avfilter_get_by_name(c"alphamerge".as_ptr());
     if alphamerge_filter.is_null() {
         log::warn!("filter not found name=alphamerge (feather_mask)");
@@ -2573,7 +2534,6 @@ pub(super) unsafe fn add_feather_mask_step(
         return Err(FilterError::BuildFailed);
     }
 
-    // Link: gblur → alphamerge[1] (blurred alpha path).
     let ret = ff_sys::avfilter_link(gblur_ctx, 0, alphamerge_ctx, 1);
     if ret < 0 {
         return Err(FilterError::BuildFailed);
@@ -2582,8 +2542,6 @@ pub(super) unsafe fn add_feather_mask_step(
     log::debug!("filter feather_mask expanded radius={radius} index={index}");
     Ok(alphamerge_ctx)
 }
-
-// AlphaMatte compound step
 
 /// Insert the alphamerge compound step.
 ///
@@ -2608,7 +2566,6 @@ pub(super) unsafe fn add_alphamerge_step(
 ) -> Result<*mut ff_sys::AVFilterContext, FilterError> {
     use std::ffi::CString;
 
-    // 1. Chain the matte builder's steps starting from the in1 buffersrc.
     let mut matte_ctx = matte_src_ctx;
     for (j, step) in matte_steps.iter().enumerate() {
         // Skip audio-only steps; they have no place in the matte chain.
@@ -2639,7 +2596,6 @@ pub(super) unsafe fn add_alphamerge_step(
         )?;
     }
 
-    // 2. Create the alphamerge filter.
     let alphamerge_filter = ff_sys::avfilter_get_by_name(c"alphamerge".as_ptr());
     if alphamerge_filter.is_null() {
         log::warn!("filter not found name=alphamerge");
@@ -2663,7 +2619,7 @@ pub(super) unsafe fn add_alphamerge_step(
     }
     log::debug!("filter added name=alphamerge index={index}");
 
-    // 3. Link: main video → alphamerge[0], matte → alphamerge[1].
+    // Link: main video → alphamerge[0], matte → alphamerge[1].
     // SAFETY: bottom_ctx, matte_ctx, alphamerge_ctx are all in the same graph.
     let ret = ff_sys::avfilter_link(bottom_ctx, 0, alphamerge_ctx, 0);
     if ret < 0 {
@@ -2677,8 +2633,6 @@ pub(super) unsafe fn add_alphamerge_step(
     log::debug!("filter alphamerge linked index={index}");
     Ok(alphamerge_ctx)
 }
-
-// buffersrc / buffersink arg-string helpers
 
 /// Build the `args` string passed to `avfilter_graph_create_filter` when
 /// creating a video `buffer` (buffersrc) context.
@@ -2766,8 +2720,6 @@ pub(super) fn audio_buffersrc_args(
     )
 }
 
-// Parametric EQ (multi-band chain)
-
 /// Insert a chain of filter nodes for a [`FilterStep::ParametricEq`] step.
 ///
 /// One node per band is created using the band's own filter name (e.g.,
@@ -2832,8 +2784,6 @@ pub(super) unsafe fn add_parametric_eq_chain(
     Ok(ctx)
 }
 
-// Graph orchestrators
-
 use super::FilterGraphInner;
 
 impl FilterGraphInner {
@@ -2856,7 +2806,7 @@ impl FilterGraphInner {
     ) -> VideoGraphResult {
         let graph = graph_nn.as_ptr();
 
-        // 0. When hardware acceleration is requested, create a device context
+        // When hardware acceleration is requested, create a device context
         //    and disable automatic pixel-format conversion so FFmpeg does not
         //    insert implicit hwupload/scale filters that would conflict with the
         //    explicit ones we add below.
@@ -2907,7 +2857,6 @@ impl FilterGraphInner {
         };
         let mut src_ctxs: FilterCtxVec = Vec::with_capacity(num_inputs);
 
-        // 1. Create in0 (always present).
         let mut raw_ctx0: *mut ff_sys::AVFilterContext = std::ptr::null_mut();
         let ret = ff_sys::avfilter_graph_create_filter(
             &raw mut raw_ctx0,
@@ -2924,7 +2873,6 @@ impl FilterGraphInner {
         // SAFETY: ret >= 0 guarantees non-null.
         src_ctxs.push(Some(NonNull::new_unchecked(raw_ctx0)));
 
-        // Create in1..inN-1 (for overlay etc.)
         for slot in 1..num_inputs {
             let Ok(ctx_name) = std::ffi::CString::new(format!("in{slot}")) else {
                 bail!(FilterError::BuildFailed)
@@ -2946,7 +2894,6 @@ impl FilterGraphInner {
             src_ctxs.push(Some(NonNull::new_unchecked(raw_ctx)));
         }
 
-        // 2. Create buffersink ("buffersink").
         let buffersink = ff_sys::avfilter_get_by_name(c"buffersink".as_ptr());
         if buffersink.is_null() {
             bail!(FilterError::BuildFailed);
@@ -2965,7 +2912,7 @@ impl FilterGraphInner {
             bail!(FilterError::BuildFailed);
         }
 
-        // 3. Insert hwupload/hwupload_cuda BEFORE the filter steps so that
+        // Insert hwupload/hwupload_cuda BEFORE the filter steps so that
         //    subsequent filters receive hardware (CUDA/VAAPI/VTB) frames.
         let mut prev_ctx: *mut ff_sys::AVFilterContext = raw_ctx0;
         if let (Some(hw_ctx), Some(hw_backend)) = (hw_device_ctx, hw) {
@@ -3165,7 +3112,6 @@ impl FilterGraphInner {
                 continue;
             }
 
-            // Composite — Porter-Duff alpha compositing via the shared construction.
             if let FilterStep::Composite {
                 op,
                 top,
@@ -3276,7 +3222,7 @@ impl FilterGraphInner {
             }
         }
 
-        // 6. Insert hwdownload AFTER all filter steps so output frames are
+        // Insert hwdownload AFTER all filter steps so output frames are
         //    downloaded back to system memory before reaching the buffersink.
         if let Some(hw_ctx) = hw_device_ctx {
             prev_ctx =
@@ -3286,13 +3232,11 @@ impl FilterGraphInner {
                 };
         }
 
-        // Link last filter to sink.
         let ret = ff_sys::avfilter_link(prev_ctx, 0, sink_ctx, 0);
         if ret < 0 {
             bail!(FilterError::BuildFailed);
         }
 
-        // 7. Configure the graph.
         let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
         if ret < 0 {
             log::warn!("avfilter_graph_config failed code={ret}");
@@ -3353,7 +3297,6 @@ impl FilterGraphInner {
         let graph = graph_nn.as_ptr();
         let mut src_ctxs = Vec::with_capacity(num_inputs);
 
-        // 1. Create abuffer sources, one per input slot.
         let abuffer = ff_sys::avfilter_get_by_name(c"abuffer".as_ptr());
         if abuffer.is_null() {
             return Err(FilterError::BuildFailed);
@@ -3361,7 +3304,6 @@ impl FilterGraphInner {
         let src_args =
             std::ffi::CString::new(buffersrc_args).map_err(|_| FilterError::BuildFailed)?;
 
-        // First input slot.
         let first_src_ctx = {
             let mut raw_ctx: *mut ff_sys::AVFilterContext = std::ptr::null_mut();
             let ret = ff_sys::avfilter_graph_create_filter(
@@ -3382,7 +3324,6 @@ impl FilterGraphInner {
             nn
         };
 
-        // Additional input slots for amix.
         for slot in 1..num_inputs {
             let ctx_name = std::ffi::CString::new(format!("in{slot}"))
                 .map_err(|_| FilterError::BuildFailed)?;
@@ -3403,7 +3344,6 @@ impl FilterGraphInner {
             src_ctxs.push(Some(NonNull::new_unchecked(raw_ctx)));
         }
 
-        // 2. Create abuffersink.
         let abuffersink = ff_sys::avfilter_get_by_name(c"abuffersink".as_ptr());
         if abuffersink.is_null() {
             return Err(FilterError::BuildFailed);
@@ -3422,7 +3362,6 @@ impl FilterGraphInner {
             return Err(FilterError::BuildFailed);
         }
 
-        // 3-5. Add each `FilterStep` (audio-relevant steps) and link.
         let mut prev_ctx = first_src_ctx.as_ptr();
         for (i, step) in steps.iter().enumerate() {
             // Video-only steps; skip them in the audio graph.
@@ -3632,13 +3571,11 @@ impl FilterGraphInner {
             }
         }
 
-        // Link last filter to sink.
         let ret = ff_sys::avfilter_link(prev_ctx, 0, sink_ctx, 0);
         if ret < 0 {
             return Err(FilterError::BuildFailed);
         }
 
-        // 6. Configure the graph.
         let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
         if ret < 0 {
             log::warn!("avfilter_graph_config failed code={ret}");
@@ -3651,7 +3588,6 @@ impl FilterGraphInner {
     }
 }
 
-// ReverbIr compound step
 /// Insert the convolution reverb compound step.
 ///
 /// ```text
@@ -3681,7 +3617,7 @@ pub(super) unsafe fn add_reverb_ir_step(
     let dry = dry.clamp(0.0, 1.0);
     let delay = pre_delay_ms.min(500);
 
-    // 1. amovie=filename={ir_path} — self-contained IR source.
+    // amovie=filename={ir_path} — self-contained IR source.
     let amovie_filter = ff_sys::avfilter_get_by_name(c"amovie".as_ptr());
     if amovie_filter.is_null() {
         log::warn!("filter not found name=amovie (reverb_ir)");
@@ -3712,7 +3648,7 @@ pub(super) unsafe fn add_reverb_ir_step(
     }
     log::debug!("filter added name=amovie args={amovie_args_str} index={index} (reverb_ir)");
 
-    // 2. [optional] adelay={delay}:all=1 — pre-delay on the IR path.
+    // [optional] adelay={delay}:all=1 — pre-delay on the IR path.
     let ir_out_ctx = if delay > 0 {
         let adelay_filter = ff_sys::avfilter_get_by_name(c"adelay".as_ptr());
         if adelay_filter.is_null() {
@@ -3750,7 +3686,7 @@ pub(super) unsafe fn add_reverb_ir_step(
         amovie_ctx
     };
 
-    // 3. afir=dry={dry}:wet={wet} — convolution reverb.
+    // afir=dry={dry}:wet={wet} — convolution reverb.
     let afir_filter = ff_sys::avfilter_get_by_name(c"afir".as_ptr());
     if afir_filter.is_null() {
         log::warn!("filter not found name=afir (reverb_ir)");
@@ -3782,7 +3718,6 @@ pub(super) unsafe fn add_reverb_ir_step(
         return Err(FilterError::BuildFailed);
     }
 
-    // Link: ir_out_ctx → afir[1] (impulse response input).
     let ret = ff_sys::avfilter_link(ir_out_ctx, 0, afir_ctx, 1);
     if ret < 0 {
         return Err(FilterError::BuildFailed);
@@ -3793,8 +3728,6 @@ pub(super) unsafe fn add_reverb_ir_step(
     );
     Ok(afir_ctx)
 }
-
-// SidechainCompress compound step
 
 /// Parameters for `add_sidechain_compress_step`.
 pub(super) struct DuckArgs {

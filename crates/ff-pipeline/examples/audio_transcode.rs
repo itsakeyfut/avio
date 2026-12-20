@@ -83,8 +83,6 @@ fn main() {
         }
     };
 
-    // Probe input for display info
-
     let dec = match AudioDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -123,8 +121,6 @@ fn main() {
     );
     println!();
     println!("Encoding...");
-
-    // Run pipeline
 
     if let Err(e) = AudioPipeline::new()
         .input(&input)

@@ -485,7 +485,6 @@ impl fmt::Display for Timestamp {
 
 impl PartialEq for Timestamp {
     fn eq(&self, other: &Self) -> bool {
-        // Compare by converting to common representation (seconds)
         (self.as_secs_f64() - other.as_secs_f64()).abs() < 1e-9
     }
 }
@@ -659,7 +658,6 @@ mod tests {
             let duration = ts.as_duration();
             assert_eq!(duration, Duration::from_secs(1));
 
-            // Negative timestamp clamps to zero
             let ts = Timestamp::new(-100, time_base_90k());
             assert_eq!(ts.as_duration(), Duration::ZERO);
         }
@@ -724,7 +722,6 @@ mod tests {
             assert_eq!(ts.as_frame_number(60.0), 60);
             assert_eq!(ts.as_frame_number(24.0), 24);
 
-            // Negative timestamp
             let ts = Timestamp::new(-90000, time_base_90k());
             assert_eq!(ts.as_frame_number(30.0), 0);
         }
@@ -826,11 +823,9 @@ mod tests {
             let frame_duration_pts = 90000 / 30;
             assert_eq!(frame_duration_pts, 3000);
 
-            // Frame 0
             let frame0 = Timestamp::new(0, time_base);
             assert_eq!(frame0.as_frame_number(30.0), 0);
 
-            // Frame 30 (1 second)
             let frame30 = Timestamp::new(90000, time_base);
             assert_eq!(frame30.as_frame_number(30.0), 30);
         }

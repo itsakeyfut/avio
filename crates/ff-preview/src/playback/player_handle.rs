@@ -12,8 +12,6 @@ use super::player::PlayerCommand;
 use crate::audio::AudioMixer;
 use crate::event::PlayerEvent;
 
-// PlayerHandle
-
 /// Shared, cloneable handle to a running [`PlayerRunner`](super::player_runner::PlayerRunner).
 ///
 /// All methods are non-blocking. Commands that cannot be queued immediately
@@ -222,14 +220,12 @@ impl PlayerHandle {
             }
             return Vec::new();
         }
-        // Mixer path (ScenePlayer) — System clock, no samples_consumed tracking.
         if let Some(mixer) = &self.audio_mixer {
             return mixer
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .mix(pop_n);
         }
-        // Ring-buffer path (PlayerRunner single-track audio).
         let Some(buf) = &self.audio_buf else {
             if let Some(sc) = &self.samples_consumed {
                 sc.fetch_add(clock_stereo_pairs, Ordering::Relaxed);

@@ -16,12 +16,8 @@ use ff_format::VideoFrame;
 
 use crate::error::PreviewError;
 
-// Constants
-
 /// Default ring buffer capacity for [`DecodeBuffer`] (frames).
 const DEFAULT_DECODE_BUFFER_CAPACITY: usize = 8;
-
-// FrameResult
 
 /// The result of a [`DecodeBuffer::pop_frame`] call.
 ///
@@ -41,8 +37,6 @@ pub enum FrameResult {
     Eof,
 }
 
-// SeekEvent
-
 /// An event emitted by [`DecodeBuffer`] after a
 /// [`seek_async`](DecodeBuffer::seek_async) completes.
 ///
@@ -56,8 +50,6 @@ pub enum SeekEvent {
     /// the seek. Events are typically delivered within ~200 ms for local files.
     Completed { pts: Duration },
 }
-
-// DecodeBufferBuilder
 
 /// Builder for [`DecodeBuffer`].
 ///
@@ -152,8 +144,6 @@ impl DecodeBufferBuilder {
         })
     }
 }
-
-// DecodeBuffer
 
 /// Pre-decodes frames from a video file into a ring buffer on a background thread.
 ///
@@ -324,7 +314,6 @@ impl DecodeBuffer {
                             }
                             break; // target frame sent; switch to normal loop
                         }
-                        // Frame is before target — discard and continue.
                     }
                     Ok(None) => return decoder, // EOF before target
                     Err(e) => {
@@ -335,7 +324,6 @@ impl DecodeBuffer {
                 }
             }
 
-            // Normal decode loop after the discard phase.
             decode_loop(
                 &mut decoder,
                 &tx,
@@ -481,7 +469,6 @@ impl DecodeBuffer {
                             }
                             break;
                         }
-                        // Frame before target — discard.
                     }
                     Ok(None) => return decoder, // EOF before target
                     Err(e) => {
@@ -511,17 +498,16 @@ impl DecodeBuffer {
         &mut self,
         target_pts: Duration,
     ) -> Result<(VideoDecoder, SyncSender<VideoFrame>), PreviewError> {
-        // 1. Signal the background thread to exit its decode loop.
         self.cancel.store(true, Ordering::Release);
 
-        // 2. Drain the channel so the background thread is not blocked on send().
+        // Drain the channel so the background thread is not blocked on send().
         if let Some(rx) = &self.rx {
             while rx.try_recv().is_ok() {
                 self.buffered.fetch_sub(1, Ordering::Relaxed);
             }
         }
 
-        // 3. Join the thread to recover the decoder. A failed join means the
+        // Join the thread to recover the decoder. A failed join means the
         //    decode thread panicked and cannot be recovered.
         let mut decoder = self
             .handle
@@ -529,9 +515,6 @@ impl DecodeBuffer {
             .and_then(|h| h.join().ok())
             .ok_or(PreviewError::DecodeThreadPoisoned)?;
 
-        // 4. Seek to the nearest I-frame at or before target_pts.
-        //    avformat_seek_file with AVSEEK_FLAG_BACKWARD and avcodec_flush_buffers
-        //    are handled inside VideoDecoder::seek (ff-decode/video/decoder_inner/seeking.rs).
         decoder
             .seek(target_pts, SeekMode::Backward)
             .map_err(|e| PreviewError::SeekFailed {
@@ -539,7 +522,6 @@ impl DecodeBuffer {
                 reason: e.to_string(),
             })?;
 
-        // 5. Reset counter, create a fresh channel, clear the cancel flag.
         self.buffered.store(0, Ordering::Relaxed);
         let (tx, rx) = sync_channel(self.capacity);
         self.rx = Some(rx);
@@ -556,14 +538,11 @@ impl Drop for DecodeBuffer {
         // Drop the receiver so SyncSender::send() returns Err, unblocking the
         // thread if it is waiting for space in a full channel.
         drop(self.rx.take());
-        // Join (ignoring the returned decoder).
         if let Some(h) = self.handle.take() {
             let _ = h.join();
         }
     }
 }
-
-// decode_loop
 
 /// Normal decode loop body shared between `build()` and the post-seek thread.
 ///
@@ -628,7 +607,6 @@ mod tests {
                 return;
             }
         };
-        // Buffer starts empty; frames arrive asynchronously.
         assert_eq!(
             buf.buffered_frames(),
             0,
@@ -646,7 +624,6 @@ mod tests {
                 return;
             }
         };
-        // Pop at least one frame to confirm the decoder is running.
         assert!(
             matches!(buf.pop_frame(), FrameResult::Frame(_)),
             "pop_frame() must return Frame for a valid video file"
@@ -664,7 +641,6 @@ mod tests {
             }
         };
 
-        // Consume a few frames to advance past the start.
         for _ in 0..5 {
             if matches!(buf.pop_frame(), FrameResult::Eof) {
                 println!("skipping: EOF before seek target");
@@ -681,7 +657,6 @@ mod tests {
             }
         }
 
-        // After seek, the first frame's PTS must be at or near the target.
         let frame = match buf.pop_frame() {
             FrameResult::Frame(f) => f,
             FrameResult::Eof | FrameResult::Seeking(_) => {
@@ -702,8 +677,6 @@ mod tests {
 
     #[test]
     fn seek_should_fail_for_stopped_buffer() {
-        // Build with non-existent file → build() fails.
-        // This confirms seek errors are propagated correctly.
         let result = DecodeBuffer::open(Path::new("nonexistent.mp4")).build();
         assert!(
             result.is_err(),
@@ -722,7 +695,6 @@ mod tests {
             }
         };
 
-        // Pop one frame to establish last_good_frame.
         match buf.pop_frame() {
             FrameResult::Frame(_) => {}
             _ => {
@@ -735,7 +707,6 @@ mod tests {
         buf.seek_async(seek_target)
             .expect("seek_async on a healthy buffer must return Ok");
 
-        // Drive the seek to completion by polling pop_frame.
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         loop {
             assert!(
@@ -752,7 +723,6 @@ mod tests {
             }
         }
 
-        // After pop_frame returned Frame, SeekEvent::Completed must be in the channel.
         let event = buf.seek_events().try_recv();
         assert!(
             event.is_ok(),
@@ -777,7 +747,6 @@ mod tests {
             }
         };
 
-        // Pop one frame to establish last_good_frame.
         match buf.pop_frame() {
             FrameResult::Frame(_) => {}
             _ => {
@@ -790,7 +759,6 @@ mod tests {
         buf.seek_async(seek_target)
             .expect("seek_async on a healthy buffer must return Ok");
 
-        // Poll until a Frame arrives (seek complete) or we time out.
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         loop {
             match buf.pop_frame() {
@@ -846,7 +814,6 @@ mod tests {
             return;
         }
 
-        // Frame-accurate seek → must recover and deliver a frame.
         if buf.seek(Duration::from_millis(500)).is_err() {
             println!("skipping: seek failed on fixture");
             return;
@@ -856,7 +823,6 @@ mod tests {
             return;
         }
 
-        // Coarse seek → recovers the decoder from the previous seek's worker.
         if buf.seek_coarse(Duration::from_secs(1)).is_err() {
             println!("skipping: seek_coarse failed on fixture");
             return;
@@ -866,8 +832,6 @@ mod tests {
             return;
         }
 
-        // Async seek → also recovers the decoder; must return Ok on a healthy
-        // buffer and eventually deliver a frame (or hit EOF).
         buf.seek_async(Duration::from_millis(250))
             .expect("seek_async on a healthy buffer must return Ok");
         let _ = drain_async_seek(&mut buf);

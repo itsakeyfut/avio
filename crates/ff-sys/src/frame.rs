@@ -439,13 +439,11 @@ impl Frame {
         let bytes = bytes as usize;
         let nb_samples = nb_samples as usize;
         if crate::swresample::sample_format::is_planar(format) {
-            // Planar: one plane per channel.
             if i >= channels as usize {
                 return None;
             }
             Some(nb_samples * bytes)
         } else {
-            // Packed: a single interleaved plane 0.
             if i != 0 {
                 return None;
             }

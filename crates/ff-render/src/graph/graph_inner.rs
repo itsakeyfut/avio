@@ -137,7 +137,6 @@ pub(super) fn run_gpu(
         (tex.width(), tex.height())
     };
 
-    // Copy the final texture to a CPU-readable staging buffer.
     let bytes_per_row_padded = align_up(out_w * bpp, wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let buffer_size = u64::from(bytes_per_row_padded) * u64::from(out_h);
 
@@ -176,7 +175,6 @@ pub(super) fn run_gpu(
     );
     ctx.queue.submit(std::iter::once(encoder.finish()));
 
-    // Map the staging buffer synchronously.
     let staging_slice = staging_buf.slice(..);
     let (sender, receiver) = std::sync::mpsc::channel();
     staging_slice.map_async(wgpu::MapMode::Read, move |result| {
@@ -193,7 +191,6 @@ pub(super) fn run_gpu(
             message: format!("staging buffer map failed: {e}"),
         })?;
 
-    // Strip row padding from the staged data.
     let raw = staging_slice
         .get_mapped_range()
         .map_err(|e| RenderError::Composite {

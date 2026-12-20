@@ -64,7 +64,6 @@ impl HardwareEncoder {
         AVAILABLE.get_or_init(|| {
             let mut result = Vec::new();
 
-            // Check each concrete hardware encoder type.
             // Auto and None are control variants, not hardware backends — excluded.
             if Self::Nvenc.is_available() {
                 result.push(Self::Nvenc);
@@ -106,7 +105,6 @@ impl HardwareEncoder {
             // Auto and None are always available
             Self::Auto | Self::None => true,
 
-            // Check hardware encoder availability
             Self::Nvenc => is_encoder_available("h264_nvenc") || is_encoder_available("hevc_nvenc"),
             Self::Qsv => is_encoder_available("h264_qsv") || is_encoder_available("hevc_qsv"),
             Self::Amf => is_encoder_available("h264_amf") || is_encoder_available("hevc_amf"),
@@ -144,7 +142,6 @@ mod tests {
 
     #[test]
     fn test_auto_and_none_always_available() {
-        // Auto and None should always be available
         assert!(HardwareEncoder::Auto.is_available());
         assert!(HardwareEncoder::None.is_available());
     }

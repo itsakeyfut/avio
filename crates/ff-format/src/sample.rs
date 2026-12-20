@@ -42,7 +42,6 @@ use std::fmt;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum SampleFormat {
-    // Packed (interleaved) formats
     /// 8-bit unsigned integer (0-255)
     U8,
     /// 16-bit signed integer - CD quality audio
@@ -54,7 +53,6 @@ pub enum SampleFormat {
     /// 64-bit floating point - highest precision
     F64,
 
-    // Planar formats
     /// 8-bit unsigned integer, planar
     U8p,
     /// 16-bit signed integer, planar
@@ -66,7 +64,6 @@ pub enum SampleFormat {
     /// 64-bit floating point, planar
     F64p,
 
-    // Extensibility
     /// Unknown or unsupported format with `FFmpeg`'s `AVSampleFormat` value
     Other(u32),
 }
@@ -341,21 +338,17 @@ mod tests {
 
     #[test]
     fn test_bytes_per_sample() {
-        // 1 byte formats
         assert_eq!(SampleFormat::U8.bytes_per_sample(), 1);
         assert_eq!(SampleFormat::U8p.bytes_per_sample(), 1);
 
-        // 2 byte formats
         assert_eq!(SampleFormat::I16.bytes_per_sample(), 2);
         assert_eq!(SampleFormat::I16p.bytes_per_sample(), 2);
 
-        // 4 byte formats
         assert_eq!(SampleFormat::I32.bytes_per_sample(), 4);
         assert_eq!(SampleFormat::I32p.bytes_per_sample(), 4);
         assert_eq!(SampleFormat::F32.bytes_per_sample(), 4);
         assert_eq!(SampleFormat::F32p.bytes_per_sample(), 4);
 
-        // 8 byte formats
         assert_eq!(SampleFormat::F64.bytes_per_sample(), 8);
         assert_eq!(SampleFormat::F64p.bytes_per_sample(), 8);
 
@@ -365,7 +358,6 @@ mod tests {
 
     #[test]
     fn test_is_planar() {
-        // Packed formats
         assert!(!SampleFormat::U8.is_planar());
         assert!(!SampleFormat::I16.is_planar());
         assert!(!SampleFormat::I32.is_planar());
@@ -373,7 +365,6 @@ mod tests {
         assert!(!SampleFormat::F64.is_planar());
         assert!(!SampleFormat::Other(0).is_planar());
 
-        // Planar formats
         assert!(SampleFormat::U8p.is_planar());
         assert!(SampleFormat::I16p.is_planar());
         assert!(SampleFormat::I32p.is_planar());
@@ -383,14 +374,12 @@ mod tests {
 
     #[test]
     fn test_is_packed() {
-        // Packed formats
         assert!(SampleFormat::U8.is_packed());
         assert!(SampleFormat::I16.is_packed());
         assert!(SampleFormat::I32.is_packed());
         assert!(SampleFormat::F32.is_packed());
         assert!(SampleFormat::F64.is_packed());
 
-        // Planar formats
         assert!(!SampleFormat::U8p.is_packed());
         assert!(!SampleFormat::I16p.is_packed());
         assert!(!SampleFormat::I32p.is_packed());
@@ -400,13 +389,11 @@ mod tests {
 
     #[test]
     fn test_is_float() {
-        // Float formats
         assert!(SampleFormat::F32.is_float());
         assert!(SampleFormat::F64.is_float());
         assert!(SampleFormat::F32p.is_float());
         assert!(SampleFormat::F64p.is_float());
 
-        // Integer formats
         assert!(!SampleFormat::U8.is_float());
         assert!(!SampleFormat::I16.is_float());
         assert!(!SampleFormat::I32.is_float());
@@ -418,7 +405,6 @@ mod tests {
 
     #[test]
     fn test_is_integer() {
-        // Integer formats
         assert!(SampleFormat::U8.is_integer());
         assert!(SampleFormat::I16.is_integer());
         assert!(SampleFormat::I32.is_integer());
@@ -426,7 +412,6 @@ mod tests {
         assert!(SampleFormat::I16p.is_integer());
         assert!(SampleFormat::I32p.is_integer());
 
-        // Float formats
         assert!(!SampleFormat::F32.is_integer());
         assert!(!SampleFormat::F64.is_integer());
         assert!(!SampleFormat::F32p.is_integer());
@@ -436,7 +421,6 @@ mod tests {
 
     #[test]
     fn test_is_signed() {
-        // Signed formats
         assert!(SampleFormat::I16.is_signed());
         assert!(SampleFormat::I32.is_signed());
         assert!(SampleFormat::F32.is_signed());
@@ -446,7 +430,6 @@ mod tests {
         assert!(SampleFormat::F32p.is_signed());
         assert!(SampleFormat::F64p.is_signed());
 
-        // Unsigned formats
         assert!(!SampleFormat::U8.is_signed());
         assert!(!SampleFormat::U8p.is_signed());
         assert!(!SampleFormat::Other(0).is_signed());
@@ -454,19 +437,16 @@ mod tests {
 
     #[test]
     fn test_packed_equivalent() {
-        // Planar to packed
         assert_eq!(SampleFormat::U8p.packed_equivalent(), SampleFormat::U8);
         assert_eq!(SampleFormat::I16p.packed_equivalent(), SampleFormat::I16);
         assert_eq!(SampleFormat::I32p.packed_equivalent(), SampleFormat::I32);
         assert_eq!(SampleFormat::F32p.packed_equivalent(), SampleFormat::F32);
         assert_eq!(SampleFormat::F64p.packed_equivalent(), SampleFormat::F64);
 
-        // Already packed - returns itself
         assert_eq!(SampleFormat::U8.packed_equivalent(), SampleFormat::U8);
         assert_eq!(SampleFormat::I16.packed_equivalent(), SampleFormat::I16);
         assert_eq!(SampleFormat::F32.packed_equivalent(), SampleFormat::F32);
 
-        // Unknown returns itself
         assert_eq!(
             SampleFormat::Other(42).packed_equivalent(),
             SampleFormat::Other(42)
@@ -475,19 +455,16 @@ mod tests {
 
     #[test]
     fn test_planar_equivalent() {
-        // Packed to planar
         assert_eq!(SampleFormat::U8.planar_equivalent(), SampleFormat::U8p);
         assert_eq!(SampleFormat::I16.planar_equivalent(), SampleFormat::I16p);
         assert_eq!(SampleFormat::I32.planar_equivalent(), SampleFormat::I32p);
         assert_eq!(SampleFormat::F32.planar_equivalent(), SampleFormat::F32p);
         assert_eq!(SampleFormat::F64.planar_equivalent(), SampleFormat::F64p);
 
-        // Already planar - returns itself
         assert_eq!(SampleFormat::U8p.planar_equivalent(), SampleFormat::U8p);
         assert_eq!(SampleFormat::I16p.planar_equivalent(), SampleFormat::I16p);
         assert_eq!(SampleFormat::F32p.planar_equivalent(), SampleFormat::F32p);
 
-        // Unknown returns itself
         assert_eq!(
             SampleFormat::Other(42).planar_equivalent(),
             SampleFormat::Other(42)
@@ -535,7 +512,6 @@ mod tests {
         assert_eq!(SampleFormat::Other(1), SampleFormat::Other(1));
         assert_ne!(SampleFormat::Other(1), SampleFormat::Other(2));
 
-        // Test Hash implementation
         let mut set = HashSet::new();
         set.insert(SampleFormat::F32);
         set.insert(SampleFormat::I16);
@@ -547,14 +523,12 @@ mod tests {
     fn test_copy() {
         let format = SampleFormat::F32;
         let copied = format;
-        // Both original and copy are still usable (Copy semantics)
         assert_eq!(format, copied);
         assert_eq!(format.name(), copied.name());
     }
 
     #[test]
     fn test_round_trip_equivalents() {
-        // Packed -> planar -> packed should return original
         let packed_formats = [
             SampleFormat::U8,
             SampleFormat::I16,
@@ -566,7 +540,6 @@ mod tests {
             assert_eq!(format.planar_equivalent().packed_equivalent(), format);
         }
 
-        // Planar -> packed -> planar should return original
         let planar_formats = [
             SampleFormat::U8p,
             SampleFormat::I16p,

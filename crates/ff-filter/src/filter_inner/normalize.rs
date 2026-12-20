@@ -90,7 +90,6 @@ pub(super) unsafe fn run_ebur128_graph(
     );
     let src_args = std::ffi::CString::new(src_args_str).map_err(|_| FilterError::BuildFailed)?;
 
-    // 1. abuffersrc
     let abuffer = ff_sys::avfilter_get_by_name(c"abuffer".as_ptr());
     if abuffer.is_null() {
         return Err(FilterError::BuildFailed);
@@ -108,7 +107,6 @@ pub(super) unsafe fn run_ebur128_graph(
         return Err(FilterError::BuildFailed);
     }
 
-    // 2. ebur128=peak=true:metadata=1
     let ebur128_filt = ff_sys::avfilter_get_by_name(c"ebur128".as_ptr());
     if ebur128_filt.is_null() {
         return Err(FilterError::BuildFailed);
@@ -126,7 +124,6 @@ pub(super) unsafe fn run_ebur128_graph(
         return Err(FilterError::BuildFailed);
     }
 
-    // 3. abuffersink
     let abuffersink = ff_sys::avfilter_get_by_name(c"abuffersink".as_ptr());
     if abuffersink.is_null() {
         return Err(FilterError::BuildFailed);
@@ -144,7 +141,6 @@ pub(super) unsafe fn run_ebur128_graph(
         return Err(FilterError::BuildFailed);
     }
 
-    // Link: src → ebur128 → sink
     let ret = ff_sys::avfilter_link(src_ctx, 0, meas_ctx, 0);
     if ret < 0 {
         return Err(FilterError::BuildFailed);
@@ -154,13 +150,11 @@ pub(super) unsafe fn run_ebur128_graph(
         return Err(FilterError::BuildFailed);
     }
 
-    // Configure
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         return Err(ffmpeg_err(ret));
     }
 
-    // Feed all frames
     for frame in frames {
         let raw_frame = ff_sys::av_frame_alloc();
         if raw_frame.is_null() {
@@ -279,7 +273,6 @@ pub(super) unsafe fn run_volume_graph(
     );
     let src_args = std::ffi::CString::new(src_args_str).map_err(|_| FilterError::BuildFailed)?;
 
-    // 1. abuffersrc
     let abuffer = ff_sys::avfilter_get_by_name(c"abuffer".as_ptr());
     if abuffer.is_null() {
         return Err(FilterError::BuildFailed);
@@ -297,7 +290,6 @@ pub(super) unsafe fn run_volume_graph(
         return Err(FilterError::BuildFailed);
     }
 
-    // 2. volume={gain_db}dB
     let volume_filt = ff_sys::avfilter_get_by_name(c"volume".as_ptr());
     if volume_filt.is_null() {
         return Err(FilterError::BuildFailed);
@@ -317,7 +309,6 @@ pub(super) unsafe fn run_volume_graph(
         return Err(FilterError::BuildFailed);
     }
 
-    // 3. abuffersink
     let abuffersink = ff_sys::avfilter_get_by_name(c"abuffersink".as_ptr());
     if abuffersink.is_null() {
         return Err(FilterError::BuildFailed);
@@ -335,7 +326,6 @@ pub(super) unsafe fn run_volume_graph(
         return Err(FilterError::BuildFailed);
     }
 
-    // Link: src → volume → sink
     let ret = ff_sys::avfilter_link(src_ctx, 0, vol_ctx, 0);
     if ret < 0 {
         return Err(FilterError::BuildFailed);
@@ -345,13 +335,11 @@ pub(super) unsafe fn run_volume_graph(
         return Err(FilterError::BuildFailed);
     }
 
-    // Configure
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         return Err(ffmpeg_err(ret));
     }
 
-    // Feed all frames
     for frame in frames {
         let raw_frame = ff_sys::av_frame_alloc();
         if raw_frame.is_null() {
@@ -381,7 +369,6 @@ pub(super) unsafe fn run_volume_graph(
         }
     }
 
-    // Signal EOF
     ff_sys::av_buffersrc_close(src_ctx, ff_sys::AV_NOPTS_VALUE, 0u32);
 
     // Drain all corrected output frames. The owned frame frees itself each
@@ -404,8 +391,6 @@ pub(super) unsafe fn run_volume_graph(
 
     Ok(output)
 }
-
-// Peak normalization helper
 
 /// Build a temporary `abuffer → astats=metadata=1 → abuffersink` graph,
 /// feed all `frames` through it, drain the output, and return the maximum
@@ -431,7 +416,6 @@ pub(super) unsafe fn run_astats_graph(
     );
     let src_args = std::ffi::CString::new(src_args_str).map_err(|_| FilterError::BuildFailed)?;
 
-    // 1. abuffersrc
     let abuffer = ff_sys::avfilter_get_by_name(c"abuffer".as_ptr());
     if abuffer.is_null() {
         return Err(FilterError::BuildFailed);
@@ -449,7 +433,6 @@ pub(super) unsafe fn run_astats_graph(
         return Err(FilterError::BuildFailed);
     }
 
-    // 2. astats=metadata=1
     let astats_filt = ff_sys::avfilter_get_by_name(c"astats".as_ptr());
     if astats_filt.is_null() {
         return Err(FilterError::BuildFailed);
@@ -467,7 +450,6 @@ pub(super) unsafe fn run_astats_graph(
         return Err(FilterError::BuildFailed);
     }
 
-    // 3. abuffersink
     let abuffersink = ff_sys::avfilter_get_by_name(c"abuffersink".as_ptr());
     if abuffersink.is_null() {
         return Err(FilterError::BuildFailed);
@@ -485,7 +467,6 @@ pub(super) unsafe fn run_astats_graph(
         return Err(FilterError::BuildFailed);
     }
 
-    // Link: src → astats → sink
     let ret = ff_sys::avfilter_link(src_ctx, 0, meas_ctx, 0);
     if ret < 0 {
         return Err(FilterError::BuildFailed);
@@ -495,13 +476,11 @@ pub(super) unsafe fn run_astats_graph(
         return Err(FilterError::BuildFailed);
     }
 
-    // Configure
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         return Err(ffmpeg_err(ret));
     }
 
-    // Feed all frames
     for frame in frames {
         let raw_frame = ff_sys::av_frame_alloc();
         if raw_frame.is_null() {

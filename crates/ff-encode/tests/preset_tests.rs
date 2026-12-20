@@ -16,16 +16,12 @@ use std::path::Path;
 use ff_encode::{AudioEncoderConfig, BitrateMode, ExportPreset, VideoEncoder, VideoEncoderConfig};
 use ff_format::{AudioCodec, AudioFrame, SampleFormat, VideoCodec};
 
-// Constants
-
 /// Small frame dimensions used in all video tests to keep encode time short.
 const W: u32 = 160;
 const H: u32 = 90;
 
 /// Number of video frames to push per test (≈ 0.5 s at 30 fps).
 const VIDEO_FRAMES: usize = 15;
-
-// Shared helper
 
 /// Encodes a short synthetic clip using `preset` and writes it to `output`.
 ///
@@ -64,7 +60,6 @@ fn run_preset_test(preset: &ExportPreset, output: &Path, expect_video: bool) {
         }
     };
 
-    // Push video frames for video presets.
     if expect_video {
         let frame = fixtures::create_black_frame(W, H);
         for _ in 0..VIDEO_FRAMES {
@@ -127,8 +122,6 @@ fn run_preset_test(preset: &ExportPreset, output: &Path, expect_video: bool) {
         );
     }
 }
-
-// Per-preset tests
 
 #[test]
 fn export_preset_youtube_1080p_should_produce_ffprobe_valid_output() {
@@ -195,8 +188,6 @@ fn export_preset_web_h264_should_produce_ffprobe_valid_output() {
     let _guard = fixtures::FileGuard::new(output.clone());
     run_preset_test(&ExportPreset::web_h264(), &output, true);
 }
-
-// Custom preset test
 
 #[test]
 fn custom_export_preset_should_produce_ffprobe_valid_output() {

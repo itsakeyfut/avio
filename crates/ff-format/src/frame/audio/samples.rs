@@ -5,10 +5,6 @@ use crate::SampleFormat;
 use super::AudioFrame;
 
 impl AudioFrame {
-    // ==========================================================================
-    // Utility Methods
-    // ==========================================================================
-
     /// Returns the total size in bytes of all sample data.
     ///
     /// # Examples
@@ -58,10 +54,6 @@ impl AudioFrame {
     pub fn sample_count(&self) -> usize {
         self.samples * self.channels as usize
     }
-
-    // ==========================================================================
-    // PCM Conversion
-    // ==========================================================================
 
     /// Converts the audio frame to interleaved 32-bit float PCM.
     ///
@@ -357,10 +349,6 @@ mod tests {
     use super::*;
     use crate::{Rational, Timestamp};
 
-    // ==========================================================================
-    // Utility Tests
-    // ==========================================================================
-
     #[test]
     fn total_size_packed_should_equal_samples_times_channels_times_bytes() {
         // Packed stereo F32: 1024 samples * 2 channels * 4 bytes
@@ -408,10 +396,6 @@ mod tests {
         let mono = AudioFrame::empty(512, 1, 44100, SampleFormat::I16).unwrap();
         assert_eq!(mono.sample_count(), 512);
     }
-
-    // ==========================================================================
-    // PCM Conversion Tests
-    // ==========================================================================
 
     #[test]
     fn to_f32_interleaved_f32p_should_transpose_to_interleaved() {
@@ -539,7 +523,6 @@ mod tests {
         assert_eq!(pcm.len(), 4);
         assert_eq!(pcm[0], i16::MAX);
         assert_eq!(pcm[1], -i16::MAX);
-        // Clamped values
         assert_eq!(pcm[2], i16::MAX);
         assert_eq!(pcm[3], -i16::MAX);
     }

@@ -14,10 +14,6 @@ use fixtures::{FileGuard, assert_valid_output_file, create_black_frame, test_out
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-// ============================================================================
-// Simple Progress Callback Tests
-// ============================================================================
-
 #[test]
 fn test_progress_callback_closure() {
     let output_path = test_output_path("test_progress_closure.mp4");
@@ -46,7 +42,6 @@ fn test_progress_callback_closure() {
         }
     };
 
-    // Encode 30 frames
     for _ in 0..30 {
         let frame = create_black_frame(640, 480);
         encoder.push_video(&frame).expect("Failed to push frame");
@@ -54,17 +49,12 @@ fn test_progress_callback_closure() {
 
     encoder.finish().expect("Failed to finish encoding");
 
-    // Verify callback was called
     let calls = progress_count.load(Ordering::Relaxed);
     assert!(calls > 0, "Progress callback should have been called");
     println!("Progress callback called {} times", calls);
 
     assert_valid_output_file(&output_path);
 }
-
-// ============================================================================
-// Struct-based Callback with Cancellation
-// ============================================================================
 
 struct TestProgressCallback {
     frames_seen: Arc<AtomicU64>,
@@ -82,7 +72,6 @@ impl EncodeProgressCallback for TestProgressCallback {
     }
 
     fn should_cancel(&self) -> bool {
-        // Cancel if we've seen too many frames
         self.frames_seen.load(Ordering::Relaxed) >= self.max_frames
     }
 }
@@ -113,7 +102,6 @@ fn test_progress_callback_struct() {
         }
     };
 
-    // Encode 20 frames
     for _ in 0..20 {
         let frame = create_black_frame(640, 480);
         encoder.push_video(&frame).expect("Failed to push frame");
@@ -121,16 +109,11 @@ fn test_progress_callback_struct() {
 
     encoder.finish().expect("Failed to finish encoding");
 
-    // Verify callback saw the frames
     let seen = frames_seen.load(Ordering::Relaxed);
     assert_eq!(seen, 20, "Callback should have seen all 20 frames");
 
     assert_valid_output_file(&output_path);
 }
-
-// ============================================================================
-// Cancellation Tests
-// ============================================================================
 
 struct CancellableCallback {
     cancelled: Arc<AtomicBool>,
@@ -171,7 +154,6 @@ fn test_progress_callback_cancellation() {
         }
     };
 
-    // Cancel after 10 frames
     for i in 0..100 {
         if i == 10 {
             cancelled.store(true, Ordering::Relaxed);
@@ -189,10 +171,6 @@ fn test_progress_callback_cancellation() {
     // Note: We don't call finish() because encoding was cancelled
     println!("Test completed (encoding was cancelled as expected)");
 }
-
-// ============================================================================
-// Progress Information Accuracy Tests
-// ============================================================================
 
 #[test]
 fn test_progress_information_accuracy() {
@@ -219,7 +197,6 @@ fn test_progress_information_accuracy() {
         }
     };
 
-    // Encode 50 frames
     let total_frames = 50;
     for _ in 0..total_frames {
         let frame = create_black_frame(640, 480);
@@ -228,7 +205,6 @@ fn test_progress_information_accuracy() {
 
     encoder.finish().expect("Failed to finish encoding");
 
-    // Check progress information
     let last = last_progress.lock().unwrap();
     if let Some(ref progress) = *last {
         println!("Final progress:");
@@ -237,7 +213,6 @@ fn test_progress_information_accuracy() {
         println!("  Current FPS: {:.1}", progress.current_fps);
         println!("  Elapsed: {:?}", progress.elapsed);
 
-        // Verify progress information
         assert_eq!(
             progress.frames_encoded, total_frames,
             "Should have encoded all frames"

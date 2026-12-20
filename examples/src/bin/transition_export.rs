@@ -28,8 +28,6 @@ fn main() -> BoxResult<()> {
     // The ratio drives the timeline; the decimal is only for the messages below.
     let fps = rate.as_f64();
 
-    // ── Two 1s clips back to back, with a 0.5s crossfade into the second ──────
-    //
     // The clips tile the timeline: a transition does not overlap them and does not
     // shorten the result. It is fed by the first clip's *handle* -- the
     // frames past its out-point -- which this input has, being longer than the 1s
@@ -54,7 +52,6 @@ fn main() -> BoxResult<()> {
     );
     timeline.render(&output, EncoderConfig::builder().build())?;
 
-    // ── Verify the rendered output ────────────────────────────────────────────
     let size = std::fs::metadata(&output).map(|m| m.len()).unwrap_or(0);
     let mut report = Report::new("transition_export");
     report.check("output file is non-empty", size > 0);

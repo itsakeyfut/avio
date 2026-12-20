@@ -78,7 +78,6 @@ impl LutNode {
     fn sample(&self, r: f32, g: f32, b: f32) -> [f32; 3] {
         let n = self.size as usize;
         let last = (n - 1) as f32;
-        // Returns (lo index, hi index, fraction) for one axis.
         let axis = |v: f32| {
             let c = v.clamp(0.0, 1.0) * last;
             let lo = c.floor();
@@ -241,8 +240,6 @@ fn normalise_denominator(max: u32) -> u32 {
         .unwrap_or((1u32 << 16) - 1)
 }
 
-// CPU path
-
 impl RenderNodeCpu for LutNode {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn process_cpu(&self, rgba: &mut [u8], _w: u32, _h: u32) {
@@ -255,12 +252,9 @@ impl RenderNodeCpu for LutNode {
             px[0] = (r * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
             px[1] = (g * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
             px[2] = (b * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
-            // alpha unchanged
         }
     }
 }
-
-// GPU path
 
 #[cfg(feature = "wgpu")]
 struct LutPipeline {

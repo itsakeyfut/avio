@@ -229,10 +229,6 @@ fn mp4_round_trip_should_return_every_frame_with_its_marker() {
     }
 }
 
-// ============================================================================
-// Audio
-// ============================================================================
-
 const SAMPLE_RATE: u32 = 48_000;
 /// AAC's fixed frame size, so the expected duration can be stated exactly.
 const SAMPLES_PER_FRAME: usize = 1024;

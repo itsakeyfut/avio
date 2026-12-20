@@ -16,8 +16,6 @@ use crate::filter_inner::{FilterGraphInner, MIN_INPUT_FRAME_RATE};
 mod audio;
 mod video;
 
-// FilterGraphBuilder
-
 /// Builder for constructing a [`FilterGraph`].
 ///
 /// Create one with [`FilterGraph::builder()`], chain the desired filter
@@ -172,8 +170,6 @@ impl FilterGraphBuilder {
         self.hw = Some(hw);
         self
     }
-
-    // Build
 
     /// Build the [`FilterGraph`].
     ///
@@ -990,8 +986,6 @@ mod tests {
         assert_eq!(Rgb::NEUTRAL.g, 1.0);
         assert_eq!(Rgb::NEUTRAL.b, 1.0);
     }
-
-    // blend()
 
     #[test]
     fn blend_normal_full_opacity_should_use_overlay_filter() {

@@ -53,7 +53,6 @@
 #![warn(clippy::all)]
 #![warn(clippy::pedantic)]
 
-// Module declarations
 pub mod channel;
 pub mod chapter;
 pub mod codec;
@@ -115,7 +114,6 @@ mod tests {
 
     #[test]
     fn test_prelude_exports() {
-        // Verify prelude exports all expected types
         let _pixel: PixelFormat = PixelFormat::default();
         let _sample: SampleFormat = SampleFormat::default();
         let _rational: Rational = Rational::default();
@@ -123,7 +121,6 @@ mod tests {
         let _video_frame: VideoFrame = VideoFrame::default();
         let _audio_frame: AudioFrame = AudioFrame::default();
 
-        // New types
         let _color_space: ColorSpace = ColorSpace::default();
         let _color_range: ColorRange = ColorRange::default();
         let _color_primaries: ColorPrimaries = ColorPrimaries::default();
@@ -138,7 +135,6 @@ mod tests {
 
     #[test]
     fn test_stream_info_builder() {
-        // Test VideoStreamInfo builder
         let video = VideoStreamInfo::builder()
             .index(0)
             .codec(VideoCodec::H264)
@@ -154,7 +150,6 @@ mod tests {
         assert_eq!(video.codec(), VideoCodec::H264);
         assert_eq!(video.color_space(), ColorSpace::Bt709);
 
-        // Test AudioStreamInfo builder
         let audio = AudioStreamInfo::builder()
             .index(1)
             .codec(AudioCodec::Aac)
@@ -173,7 +168,6 @@ mod tests {
     fn test_media_info_builder() {
         use std::time::Duration;
 
-        // Create streams
         let video = VideoStreamInfo::builder()
             .index(0)
             .codec(VideoCodec::H264)
@@ -189,7 +183,6 @@ mod tests {
             .channels(2)
             .build();
 
-        // Create media info
         let media = MediaInfo::builder()
             .path("/path/to/video.mp4")
             .format("mp4")

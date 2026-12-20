@@ -63,8 +63,6 @@ fn main() {
         process::exit(1);
     });
 
-    // Parse OutputContainer variant
-
     let container = container_str
         .as_deref()
         .map(|s| match s.to_lowercase().as_str() {
@@ -78,8 +76,6 @@ fn main() {
                 process::exit(1);
             }
         });
-
-    // Probe source
 
     let probe = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
@@ -117,8 +113,6 @@ fn main() {
     println!("Output: {out_name}");
     println!();
 
-    // Build encoder with explicit container
-    //
     // .container() overrides the muxer selection.
     // When omitted, FFmpeg infers the container from the output path extension.
 
@@ -139,8 +133,6 @@ fn main() {
     };
 
     println!("Encoding...");
-
-    // Decode + encode loop
 
     let mut decoder = match VideoDecoder::open(&input).build() {
         Ok(d) => d,

@@ -146,7 +146,6 @@ impl VideoEncoderInner {
             den: (fps * 1000.0) as i32,
         });
 
-        // Select encoder based on codec and availability
         let encoder_name =
             self.select_video_encoder(codec, hardware_encoder, allow_codec_substitution)?;
         self.actual_video_codec.clone_from(&encoder_name);
@@ -160,11 +159,9 @@ impl VideoEncoderInner {
             })?;
         let codec_ptr = selected_codec.as_ptr();
 
-        // Allocate codec context
         let mut codec_ctx = ff_sys::CodecContext::new(Some(selected_codec))
             .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
 
-        // Configure codec context.
         // Use the encoder's own codec_id rather than codec_to_id(codec): when a
         // fallback encoder is selected (e.g. libvpx-vp9 instead of libx264 for
         // H.264), the codec_id must match the actual encoder, not the requested
@@ -174,7 +171,7 @@ impl VideoEncoderInner {
         codec_ctx.set_height(height as i32);
         codec_ctx.set_time_base(ff_sys::AVRational {
             num: 1,
-            den: (fps * 1000.0) as i32, // Use millisecond precision
+            den: (fps * 1000.0) as i32,
         });
         codec_ctx.set_framerate(ff_sys::AVRational {
             num: fps as i32,
@@ -190,7 +187,6 @@ impl VideoEncoderInner {
             codec_ctx.set_flags(codec_ctx.flags() | AV_CODEC_FLAG_GLOBAL_HEADER);
         }
 
-        // Set bitrate control mode
         match bitrate_mode {
             Some(BitrateMode::Cbr(bps)) => {
                 codec_ctx.set_bit_rate(*bps as i64);
@@ -210,12 +206,10 @@ impl VideoEncoderInner {
                 }
             }
             None => {
-                // Default 2 Mbps
                 codec_ctx.set_bit_rate(2_000_000);
             }
         }
 
-        // Set preset for x264/x265
         if (encoder_name.contains("264") || encoder_name.contains("265"))
             && codec_ctx.set_opt("preset", preset).is_err()
         {
@@ -225,7 +219,6 @@ impl VideoEncoderInner {
             );
         }
 
-        // Apply per-codec options before opening the codec context.
         if let Some(opts) = codec_options {
             // Options are applied before avcodec_open2 so they take effect during
             // codec initialisation.
@@ -242,7 +235,6 @@ impl VideoEncoderInner {
             codec_ctx.set_pix_fmt(pixel_format_to_av(*fmt));
         }
 
-        // Apply HDR10 color context: BT.2020 primaries, PQ transfer, BT.2020 NCL colorspace.
         if self.hdr10_metadata.is_some() {
             codec_ctx.set_color_primaries(ff_sys::AVColorPrimaries_AVCOL_PRI_BT2020);
             codec_ctx.set_color_trc(ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_SMPTEST2084);
@@ -272,7 +264,6 @@ impl VideoEncoderInner {
             codec_ctx.set_flags(codec_ctx.flags() | AV_CODEC_FLAG_PASS1);
         }
 
-        // Open codec
         codec_ctx
             .open_codec(selected_codec)
             .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
@@ -297,7 +288,6 @@ impl VideoEncoderInner {
                 .set_stream_sample_aspect_ratio(stream_idx, sar);
         }
 
-        // Copy all codec parameters (including extradata) to the stream.
         self.format_ctx
             .apply_stream_params_from_context(stream_idx, &codec_ctx)
             .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
@@ -326,7 +316,6 @@ impl VideoEncoderInner {
         codec: AudioCodec,
         bitrate: Option<u64>,
     ) -> Result<(), EncodeError> {
-        // Select encoder based on codec and availability
         let encoder_name = self.select_audio_encoder(codec)?;
         self.actual_audio_codec.clone_from(&encoder_name);
 
@@ -339,15 +328,12 @@ impl VideoEncoderInner {
             })?;
         let codec_ptr = selected_codec.as_ptr();
 
-        // Allocate codec context
         let mut codec_ctx = ff_sys::CodecContext::new(Some(selected_codec))
             .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
 
-        // Configure codec context
         codec_ctx.set_codec_id(audio_codec_to_id(codec));
         codec_ctx.set_sample_rate(sample_rate as i32);
 
-        // Set channel layout using FFmpeg 7.x API
         codec_ctx.set_ch_layout_default(channels as i32);
 
         // Use the first sample format the codec actually declares; fall back to
@@ -363,11 +349,9 @@ impl VideoEncoderInner {
         };
         codec_ctx.set_sample_fmt(target_fmt);
 
-        // Set bitrate
         if let Some(br) = bitrate {
             codec_ctx.set_bit_rate(br as i64);
         } else {
-            // Default bitrate based on codec
             codec_ctx.set_bit_rate(match codec {
                 AudioCodec::Aac => 192_000,
                 AudioCodec::Opus => 128_000,
@@ -385,13 +369,11 @@ impl VideoEncoderInner {
             });
         }
 
-        // Set time base
         codec_ctx.set_time_base(ff_sys::AVRational {
             num: 1,
             den: sample_rate as i32,
         });
 
-        // Open codec
         codec_ctx
             .open_codec(selected_codec)
             .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
@@ -423,7 +405,6 @@ impl VideoEncoderInner {
         self.audio_stream_index = stream_idx as i32;
         self.audio_codec_ctx = Some(codec_ctx);
 
-        // Allocate sample FIFO for codecs that require a fixed frame_size (AAC, FLAC, ALAC …).
         // Leave audio_fifo as None for variable-frame-size codecs (frame_size == 0).
         if frame_size > 0 {
             let fifo = ff_sys::swresample::audio_fifo::alloc(
@@ -456,7 +437,6 @@ impl VideoEncoderInner {
             _ => vec![],
         };
 
-        // Try each candidate
         for &name in &candidates {
             if ff_sys::Codec::find_encoder_by_name(name).is_some() {
                 return Ok(name.to_string());
@@ -556,7 +536,6 @@ impl VideoEncoderInner {
             return;
         }
 
-        // Record the output stream index before adding the new stream.
         let out_stream_index = self.format_ctx.nb_streams() as i32;
         // A null codec means the muxer selects a default for the copied stream.
         let Ok(new_idx) = self.format_ctx.new_stream(None) else {
@@ -659,13 +638,11 @@ impl VideoEncoderInner {
                 Ok(()) => {}
             }
 
-            // Skip packets from other streams.
             if pkt.stream_index() != source_stream_index as i32 {
                 pkt.unref();
                 continue;
             }
 
-            // Rescale timestamps from the source stream's time base to the output stream's.
             pkt.rescale_ts(in_time_base, out_time_base);
             pkt.set_stream_index(out_stream_index);
 
@@ -686,7 +663,6 @@ impl VideoEncoderInner {
             pkt.unref();
         }
 
-        // `pkt` and the owned `src_ctx` drop at end of scope, freeing them.
         Ok(())
     }
 
@@ -698,19 +674,14 @@ impl VideoEncoderInner {
         // is sufficient.
         self.video_codec_ctx = None;
 
-        // Free pass-1 codec context (only set in two-pass mode); drops on assignment.
         self.pass1_codec_ctx = None;
 
-        // Free audio codec context; drops on assignment.
         self.audio_codec_ctx = None;
 
-        // Free scaling context (owned ScaleContext drops on assignment).
         self.sws_ctx = None;
 
-        // Free resampling context (owned ResampleContext drops on assignment).
         self.swr_ctx = None;
 
-        // Free audio FIFO
         if let Some(fifo) = self.audio_fifo.take() {
             ff_sys::swresample::audio_fifo::free(fifo);
         }

@@ -67,8 +67,6 @@ fn main() {
         .and_then(|n| n.to_str())
         .unwrap_or(&output);
 
-    // Probe source
-
     let vprobe = VideoDecoder::open(&input).build().ok();
     let (src_w, src_h, fps) = vprobe.as_ref().map_or((1280, 720, 25.0_f64), |d| {
         (d.width(), d.height(), d.frame_rate())
@@ -141,8 +139,6 @@ fn main() {
     println!("Output:  {out_name}");
     println!();
 
-    // Build encoder
-
     let audio_probe = AudioDecoder::open(&input).build().ok();
     let (sample_rate, channels) = audio_probe
         .as_ref()
@@ -170,8 +166,6 @@ fn main() {
 
     println!("Encoding...");
 
-    // Video pass-through
-
     let mut video_frames: u64 = 0;
 
     if let Ok(mut vdec) = VideoDecoder::open(&input).build() {
@@ -186,8 +180,6 @@ fn main() {
             }
         }
     }
-
-    // Audio loop: decode → filter → encode
 
     let mut audio_frames: u64 = 0;
 
@@ -241,8 +233,6 @@ fn main() {
             }
         }
     }
-
-    // Finalise
 
     if let Err(e) = encoder.finish() {
         eprintln!("Error finalising output: {e}");

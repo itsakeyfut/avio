@@ -16,10 +16,6 @@ use ff_stream::{AbrRendition, LiveAbrLadder, StreamError, StreamOutput};
 use fixtures::{DirGuard, tmp_dir};
 use std::time::Duration;
 
-// ============================================================================
-// Helpers
-// ============================================================================
-
 /// Create a minimal synthetic YUV420p frame (4×4 pixels, black).
 fn make_frame() -> VideoFrame {
     let y_size = 4 * 4;
@@ -104,10 +100,6 @@ fn run_hls_ladder(test_name: &str, frame_count: usize) -> Option<(std::path::Pat
 
     Some((out_dir, guard))
 }
-
-// ============================================================================
-// Tests
-// ============================================================================
 
 #[test]
 fn hls_should_produce_master_playlist_after_finish() {

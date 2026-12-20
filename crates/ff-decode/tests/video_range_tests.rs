@@ -10,10 +10,6 @@ use fixtures::*;
 use ff_decode::{HardwareAccel, VideoDecoder};
 use ff_format::PixelFormat;
 
-// ============================================================================
-// decode_range() Tests
-// ============================================================================
-
 #[test]
 fn test_decode_range_basic() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
@@ -27,7 +23,6 @@ fn test_decode_range_basic() {
 
     assert!(!frames.is_empty(), "Should decode at least some frames");
 
-    // All frames should be within the range
     for (i, frame) in frames.iter().enumerate() {
         let frame_time = frame.timestamp().as_duration();
         assert!(
@@ -54,7 +49,6 @@ fn test_decode_range_timestamps_ordered() {
 
     assert!(!frames.is_empty(), "Should decode at least some frames");
 
-    // Timestamps should be in ascending order
     let mut last_time = None;
     for (i, frame) in frames.iter().enumerate() {
         let frame_time = frame.timestamp().as_duration();
@@ -77,7 +71,6 @@ fn test_decode_range_timestamps_ordered() {
 fn test_decode_range_short_duration() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Decode a very short range (0.5 seconds)
     let start = Duration::from_millis(1000);
     let end = Duration::from_millis(1500);
 
@@ -85,11 +78,9 @@ fn test_decode_range_short_duration() {
         .decode_range(start, end)
         .expect("decode_range should succeed");
 
-    // Should get some frames even for short range
     // At 30fps, 0.5s = ~15 frames
     assert!(!frames.is_empty(), "Should decode frames in short range");
 
-    // All frames should be within the range
     for frame in &frames {
         let frame_time = frame.timestamp().as_duration();
         assert!(
@@ -106,7 +97,6 @@ fn test_decode_range_short_duration() {
 fn test_decode_range_invalid_range() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // start >= end should fail
     let start = Duration::from_secs(5);
     let end = Duration::from_secs(2);
 
@@ -127,7 +117,6 @@ fn test_decode_range_invalid_range() {
 fn test_decode_range_equal_start_end() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // start == end should fail
     let time = Duration::from_secs(3);
 
     let result = decoder.decode_range(time, time);
@@ -147,7 +136,6 @@ fn test_decode_range_from_beginning() {
 
     assert!(!frames.is_empty(), "Should decode frames from beginning");
 
-    // First frame should be near the start
     let first_time = frames[0].timestamp().as_duration();
     assert!(
         first_time < Duration::from_millis(500),
@@ -160,7 +148,6 @@ fn test_decode_range_from_beginning() {
 fn test_decode_range_multiple_calls() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Decode multiple ranges in sequence
     let ranges = [
         (Duration::from_secs(1), Duration::from_secs(2)),
         (Duration::from_secs(3), Duration::from_secs(4)),
@@ -174,7 +161,6 @@ fn test_decode_range_multiple_calls() {
 
         assert!(!frames.is_empty(), "Range {} should have frames", i);
 
-        // Verify all frames are in range
         for frame in frames {
             let frame_time = frame.timestamp().as_duration();
             assert!(
@@ -197,7 +183,6 @@ fn test_decode_range_position_updates() {
         .decode_range(start, end)
         .expect("decode_range should succeed");
 
-    // After decode_range, position should be at or past end
     let position = decoder.position();
     assert!(
         position >= end || (position >= start && position < end + Duration::from_secs(1)),
@@ -225,7 +210,6 @@ fn test_decode_range_with_rgba_output() {
 
     assert!(!frames.is_empty(), "Should decode frames");
 
-    // All frames should be RGBA
     for frame in frames {
         assert_eq!(
             frame.format(),

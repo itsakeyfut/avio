@@ -77,7 +77,7 @@ unsafe fn measure_loudness_unsafe(path: &Path) -> Result<LoudnessResult, FilterE
         });
     }
 
-    // 1. amovie source — reads the file directly, no external decoder needed.
+    // amovie source — reads the file directly, no external decoder needed.
     let amovie_filt = ff_sys::avfilter_get_by_name(c"amovie".as_ptr());
     if amovie_filt.is_null() {
         bail!(graph, "filter not found: amovie");
@@ -95,7 +95,7 @@ unsafe fn measure_loudness_unsafe(path: &Path) -> Result<LoudnessResult, FilterE
         bail!(graph, format!("amovie create_filter failed code={ret}"));
     }
 
-    // 2. ebur128=metadata=1:peak=true — writes R128 stats to AVFrame::metadata.
+    // ebur128=metadata=1:peak=true — writes R128 stats to AVFrame::metadata.
     let ebur128_filt = ff_sys::avfilter_get_by_name(c"ebur128".as_ptr());
     if ebur128_filt.is_null() {
         bail!(graph, "filter not found: ebur128");
@@ -113,7 +113,6 @@ unsafe fn measure_loudness_unsafe(path: &Path) -> Result<LoudnessResult, FilterE
         bail!(graph, format!("ebur128 create_filter failed code={ret}"));
     }
 
-    // 3. abuffersink
     let abuffersink_filt = ff_sys::avfilter_get_by_name(c"abuffersink".as_ptr());
     if abuffersink_filt.is_null() {
         bail!(graph, "filter not found: abuffersink");
@@ -134,7 +133,6 @@ unsafe fn measure_loudness_unsafe(path: &Path) -> Result<LoudnessResult, FilterE
         );
     }
 
-    // Link: src → ebur128 → sink
     let ret = ff_sys::avfilter_link(src_ctx, 0, meas_ctx, 0);
     if ret < 0 {
         bail!(
@@ -150,7 +148,6 @@ unsafe fn measure_loudness_unsafe(path: &Path) -> Result<LoudnessResult, FilterE
         );
     }
 
-    // Configure the graph.
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         bail!(graph, format!("avfilter_graph_config failed code={ret}"));
@@ -227,8 +224,6 @@ unsafe fn read_f32_meta(
     }
 }
 
-// QualityMetrics inner
-
 /// Safe entry point for [`compute_ssim_unsafe`].
 ///
 /// # Safety argument
@@ -267,7 +262,6 @@ pub(super) fn compute_ssim(reference: &Path, distorted: &Path) -> Result<f32, Fi
 /// - Frame metadata is read via `av_dict_get`; the returned pointer is valid
 ///   for the lifetime of the frame.
 unsafe fn compute_ssim_unsafe(reference: &Path, distorted: &Path) -> Result<f32, FilterError> {
-    // Pre-flight: reject inputs with different frame counts
     let ref_count = probe_video_frame_count(reference);
     let dist_count = probe_video_frame_count(distorted);
     if let (Some(r), Some(d)) = (ref_count, dist_count)
@@ -315,7 +309,7 @@ unsafe fn compute_ssim_unsafe(reference: &Path, distorted: &Path) -> Result<f32,
         });
     }
 
-    // 1. movie source — reference video.
+    // movie source — reference video.
     let movie_filt = ff_sys::avfilter_get_by_name(c"movie".as_ptr());
     if movie_filt.is_null() {
         bail!(graph, "filter not found: movie");
@@ -336,7 +330,7 @@ unsafe fn compute_ssim_unsafe(reference: &Path, distorted: &Path) -> Result<f32,
         );
     }
 
-    // 2. movie source — distorted video.
+    // movie source — distorted video.
     let mut dist_ctx: *mut ff_sys::AVFilterContext = std::ptr::null_mut();
     let ret = ff_sys::avfilter_graph_create_filter(
         &raw mut dist_ctx,
@@ -353,7 +347,7 @@ unsafe fn compute_ssim_unsafe(reference: &Path, distorted: &Path) -> Result<f32,
         );
     }
 
-    // 3. ssim=eof_action=endall — annotates output frames with lavfi.ssim.* metadata.
+    // ssim=eof_action=endall — annotates output frames with lavfi.ssim.* metadata.
     let ssim_filt = ff_sys::avfilter_get_by_name(c"ssim".as_ptr());
     if ssim_filt.is_null() {
         bail!(graph, "filter not found: ssim");
@@ -371,7 +365,7 @@ unsafe fn compute_ssim_unsafe(reference: &Path, distorted: &Path) -> Result<f32,
         bail!(graph, format!("ssim create_filter failed code={ret}"));
     }
 
-    // 4. buffersink — drains ssim output frames so we can read their metadata.
+    // buffersink — drains ssim output frames so we can read their metadata.
     let buffersink_filt = ff_sys::avfilter_get_by_name(c"buffersink".as_ptr());
     if buffersink_filt.is_null() {
         bail!(graph, "filter not found: buffersink");
@@ -389,7 +383,6 @@ unsafe fn compute_ssim_unsafe(reference: &Path, distorted: &Path) -> Result<f32,
         bail!(graph, format!("buffersink create_filter failed code={ret}"));
     }
 
-    // Link: ref_ctx[0] → ssim[0], dist_ctx[0] → ssim[1], ssim[0] → sink
     let ret = ff_sys::avfilter_link(ref_ctx, 0, ssim_ctx, 0);
     if ret < 0 {
         bail!(
@@ -409,13 +402,11 @@ unsafe fn compute_ssim_unsafe(reference: &Path, distorted: &Path) -> Result<f32,
         bail!(graph, format!("avfilter_link ssim→sink failed code={ret}"));
     }
 
-    // Configure the graph.
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         bail!(graph, format!("avfilter_graph_config failed code={ret}"));
     }
 
-    // Drain all frames; collect per-frame lavfi.ssim.All values.
     let mut ssim_sum: f64 = 0.0;
     let mut frame_count: u64 = 0;
 
@@ -500,7 +491,6 @@ pub(super) fn compute_psnr(reference: &Path, distorted: &Path) -> Result<f32, Fi
 /// - Frame metadata is read via `av_dict_get`; the returned pointer is valid
 ///   for the lifetime of the frame.
 unsafe fn compute_psnr_unsafe(reference: &Path, distorted: &Path) -> Result<f32, FilterError> {
-    // Pre-flight: reject inputs with different frame counts
     let ref_count = probe_video_frame_count(reference);
     let dist_count = probe_video_frame_count(distorted);
     if let (Some(r), Some(d)) = (ref_count, dist_count)
@@ -548,7 +538,7 @@ unsafe fn compute_psnr_unsafe(reference: &Path, distorted: &Path) -> Result<f32,
         });
     }
 
-    // 1. movie source — reference video.
+    // movie source — reference video.
     let movie_filt = ff_sys::avfilter_get_by_name(c"movie".as_ptr());
     if movie_filt.is_null() {
         bail!(graph, "filter not found: movie");
@@ -569,7 +559,7 @@ unsafe fn compute_psnr_unsafe(reference: &Path, distorted: &Path) -> Result<f32,
         );
     }
 
-    // 2. movie source — distorted video.
+    // movie source — distorted video.
     let mut dist_ctx: *mut ff_sys::AVFilterContext = std::ptr::null_mut();
     let ret = ff_sys::avfilter_graph_create_filter(
         &raw mut dist_ctx,
@@ -586,7 +576,7 @@ unsafe fn compute_psnr_unsafe(reference: &Path, distorted: &Path) -> Result<f32,
         );
     }
 
-    // 3. psnr=eof_action=endall — annotates output frames with lavfi.psnr.* metadata.
+    // psnr=eof_action=endall — annotates output frames with lavfi.psnr.* metadata.
     let psnr_filt = ff_sys::avfilter_get_by_name(c"psnr".as_ptr());
     if psnr_filt.is_null() {
         bail!(graph, "filter not found: psnr");
@@ -604,7 +594,7 @@ unsafe fn compute_psnr_unsafe(reference: &Path, distorted: &Path) -> Result<f32,
         bail!(graph, format!("psnr create_filter failed code={ret}"));
     }
 
-    // 4. buffersink — drains psnr output frames so we can read their metadata.
+    // buffersink — drains psnr output frames so we can read their metadata.
     let buffersink_filt = ff_sys::avfilter_get_by_name(c"buffersink".as_ptr());
     if buffersink_filt.is_null() {
         bail!(graph, "filter not found: buffersink");
@@ -622,7 +612,6 @@ unsafe fn compute_psnr_unsafe(reference: &Path, distorted: &Path) -> Result<f32,
         bail!(graph, format!("buffersink create_filter failed code={ret}"));
     }
 
-    // Link: ref_ctx[0] → psnr[0], dist_ctx[0] → psnr[1], psnr[0] → sink
     let ret = ff_sys::avfilter_link(ref_ctx, 0, psnr_ctx, 0);
     if ret < 0 {
         bail!(
@@ -642,7 +631,6 @@ unsafe fn compute_psnr_unsafe(reference: &Path, distorted: &Path) -> Result<f32,
         bail!(graph, format!("avfilter_link psnr→sink failed code={ret}"));
     }
 
-    // Configure the graph.
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         bail!(graph, format!("avfilter_graph_config failed code={ret}"));

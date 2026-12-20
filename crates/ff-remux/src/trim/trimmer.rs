@@ -113,8 +113,6 @@ impl StreamCopyTrimmer {
     }
 }
 
-// StreamCopyTrim
-
 /// Trim a media file to a time range using stream copy (no re-encode).
 ///
 /// Equivalent to [`StreamCopyTrimmer`] but accepts [`Duration`] for `start` and

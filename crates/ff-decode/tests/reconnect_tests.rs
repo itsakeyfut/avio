@@ -9,8 +9,6 @@ use fixtures::*;
 use ff_decode::{DecodeError, VideoDecoder};
 use ff_format::NetworkOptions;
 
-// File-backed decoders are not subject to reconnect
-
 #[test]
 fn file_decoder_should_decode_all_frames_without_reconnect() {
     // Regression guard: reconnect logic must not interfere with file decoders.
@@ -53,8 +51,6 @@ fn file_decoder_with_reconnect_enabled_should_reach_eof() {
     assert!(frame_count > 0, "Expected at least one frame");
 }
 
-// NetworkOptions defaults
-
 #[test]
 fn network_options_should_default_reconnect_on_error_to_false() {
     let opts = NetworkOptions::default();
@@ -73,8 +69,6 @@ fn network_options_should_default_max_reconnect_attempts_to_three() {
     );
 }
 
-// Backoff formula
-
 #[test]
 fn backoff_ms_should_double_each_attempt_up_to_cap() {
     // Formula: 100 * 2^min(attempt-1, 10)
@@ -88,8 +82,6 @@ fn backoff_ms_should_double_each_attempt_up_to_cap() {
     assert_eq!(backoff(11), 102400); // capped at 2^10
     assert_eq!(backoff(12), 102400); // still capped
 }
-
-// Unreachable network URL: reconnect_on_error=false propagates error
 
 #[test]
 fn http_url_with_reconnect_disabled_should_not_reconnect() {

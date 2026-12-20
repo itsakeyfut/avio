@@ -10,8 +10,6 @@ use super::player_handle::PlayerHandle;
 use crate::error::PreviewError;
 use crate::event::PlayerEvent;
 
-// AsyncPreviewPlayer
-
 /// Async wrapper around [`PlayerHandle`].
 ///
 /// On creation, a `spawn_blocking` thread opens the file, splits the player,

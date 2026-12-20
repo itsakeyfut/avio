@@ -781,7 +781,6 @@ mod tests {
         let stats = CString::new("frame stats data").expect("no interior NUL");
         let mut ctx = CodecContext::new(None).expect("alloc should succeed");
         ctx.set_stats_in(&stats);
-        // stats_out is null on a fresh generic context.
         assert!(ctx.stats_out().is_none());
         ctx.clear_stats_in();
         ctx.set_stats_in(&stats);

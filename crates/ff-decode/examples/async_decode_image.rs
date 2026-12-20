@@ -48,8 +48,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         process::exit(1);
     }
 
-    // 1. Single async decode
-    //
     // open() runs file I/O and codec initialisation on a spawn_blocking thread.
     // decode() runs the pixel conversion on a spawn_blocking thread and consumes
     // the decoder, returning a VideoFrame with the full pixel data.
@@ -96,8 +94,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    // 2. Parallel decode with join_all
-    //
     // Each AsyncImageDecoder::open().decode() chain is an independent future.
     // Because the futures are Send, join_all can poll them concurrently on the
     // multi-threaded Tokio runtime.

@@ -2046,7 +2046,6 @@ mod tests {
         assert!(track.id.is_set());
         let ids: Vec<ClipId> = track.clips.iter().map(|c| c.id).collect();
         assert!(ids.iter().all(|id| id.is_set()));
-        // Unique.
         let mut sorted = ids.clone();
         sorted.sort();
         sorted.dedup();
@@ -3429,8 +3428,6 @@ mod tests {
         assert_eq!(err, EditError::ClipNotFound { id: ClipId::UNSET });
     }
 
-    // markers
-
     #[test]
     fn apply_add_marker_should_append_with_fresh_id() {
         let t = timeline_with(1);
@@ -3561,8 +3558,6 @@ mod tests {
         let after: Vec<_> = out.video_tracks()[0].clips.iter().map(|c| c.id).collect();
         assert_eq!(before, after, "adding a marker does not touch clips");
     }
-
-    // clip linking / groups (#1456)
 
     #[test]
     fn apply_group_clips_should_link_members_with_one_fresh_group() {
@@ -4158,8 +4153,6 @@ mod tests {
         );
     }
 
-    // --- a locked track refuses edits (#1805) ---
-
     /// A locked video track holding one clip, plus an unlocked audio track holding
     /// one, so a grouped edit can cross the boundary.
     fn locked_and_unlocked() -> (Timeline, ClipId, ClipId, TrackId) {
@@ -4405,8 +4398,6 @@ mod tests {
         .unwrap();
         assert_eq!(out.video_tracks().len(), 2);
     }
-
-    // --- typed effect commands (#1458) ---
 
     fn color_correct(brightness: f64) -> EffectKind {
         use crate::effect::Param;
@@ -4851,7 +4842,6 @@ mod tests {
         .unwrap_err();
         assert!(matches!(err, EditError::EffectNotFound { .. }));
     }
-    // --- a clip may not sit on a track its source cannot serve (#1927) ---
 
     /// One video track and one audio track, each holding a file-backed clip.
     fn video_and_audio() -> (Timeline, ClipId, TrackId, TrackId) {
@@ -5060,7 +5050,6 @@ mod tests {
             "the batch should be refused for the audio sub-command, got {err:?}"
         );
     }
-    // --- removing a time range (#1880) ---
 
     fn secs(v: f64) -> Duration {
         Duration::from_secs_f64(v)
@@ -5270,7 +5259,6 @@ mod tests {
             "the neighbour is untouched apart from its move"
         );
     }
-    // --- insert and overwrite (#1825) ---
 
     /// Video track: `a` 0..4 and `b` 4..8. Audio track: `d` 0..8. A marker at 5 s.
     fn two_tracks() -> (Timeline, ClipId, ClipId, ClipId) {

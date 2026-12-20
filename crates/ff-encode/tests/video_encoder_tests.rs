@@ -23,10 +23,6 @@ use fixtures::{
     FileGuard, assert_valid_output_file, create_black_frame, get_file_size, test_output_path,
 };
 
-// ============================================================================
-// Basic Encoding Tests
-// ============================================================================
-
 #[test]
 fn test_encode_black_frames_mpeg4() {
     let output_path = test_output_path("test_black_frames.mp4");
@@ -34,7 +30,7 @@ fn test_encode_black_frames_mpeg4() {
 
     let result = VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
-        .video_codec(VideoCodec::Mpeg4) // Use MPEG-4 (always available)
+        .video_codec(VideoCodec::Mpeg4)
         .preset(Preset::Ultrafast)
         .build();
 
@@ -42,18 +38,16 @@ fn test_encode_black_frames_mpeg4() {
         Ok(enc) => enc,
         Err(e) => {
             println!("Encoder creation failed (no suitable codec): {}", e);
-            return; // Skip test
+            return;
         }
     };
 
-    // Verify codec selection
     assert!(
         !encoder.actual_video_codec().is_empty(),
         "Video codec should be set"
     );
     println!("Using video codec: {}", encoder.actual_video_codec());
 
-    // Encode 30 frames (1 second at 30fps)
     for _ in 0..30 {
         let frame = create_black_frame(640, 480);
         encoder
@@ -61,10 +55,8 @@ fn test_encode_black_frames_mpeg4() {
             .expect("Failed to push video frame");
     }
 
-    // Finish encoding
     encoder.finish().expect("Failed to finish encoding");
 
-    // Verify output file
     assert_valid_output_file(&output_path);
     let file_size = get_file_size(&output_path);
     println!("Output file size: {} bytes", file_size);
@@ -90,7 +82,6 @@ fn test_encode_different_resolutions() {
             .build()
             .expect("Failed to build encoder");
 
-        // Encode 10 frames
         for _ in 0..10 {
             let frame = create_black_frame(width, height);
             encoder
@@ -130,7 +121,7 @@ fn test_scaler_should_rebuild_when_source_dimensions_change() {
         Ok(enc) => enc,
         Err(e) => {
             println!("Encoder creation failed (no suitable codec): {}", e);
-            return; // Skip test
+            return;
         }
     };
 
@@ -165,7 +156,6 @@ fn test_encode_different_framerates() {
             .build()
             .expect("Failed to build encoder");
 
-        // Encode frames for 0.5 seconds
         let frame_count = (fps * 0.5) as usize;
         for _ in 0..frame_count {
             let frame = create_black_frame(640, 480);
@@ -180,10 +170,6 @@ fn test_encode_different_framerates() {
         println!("{}fps: {} bytes", fps, get_file_size(&output_path));
     }
 }
-
-// ============================================================================
-// Codec Tests
-// ============================================================================
 
 #[test]
 fn test_encode_with_mpeg4() {
@@ -249,20 +235,15 @@ fn test_encode_with_av1() {
     }
 }
 
-// ============================================================================
-// Builder Pattern Tests
-// ============================================================================
-
 #[test]
 fn test_builder_pattern() {
     let output_path = test_output_path("test_builder.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    // Test builder chaining
     let mut encoder = VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Mpeg4)
-        .bitrate_mode(BitrateMode::Cbr(1_000_000)) // 1 Mbps
+        .bitrate_mode(BitrateMode::Cbr(1_000_000))
         .preset(Preset::Medium)
         .build()
         .expect("Failed to build encoder");
@@ -283,11 +264,10 @@ fn test_builder_with_quality() {
     let output_path = test_output_path("test_quality.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    // Test CRF-based quality control
     let mut encoder = VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Mpeg4)
-        .bitrate_mode(BitrateMode::Crf(30)) // CRF 30
+        .bitrate_mode(BitrateMode::Crf(30))
         .preset(Preset::Fast)
         .build()
         .expect("Failed to build encoder");
@@ -399,8 +379,6 @@ fn crf_h265_should_produce_valid_output() {
     encoder.finish().expect("Failed to finish encoding");
     assert_valid_output_file(&output_path);
 }
-
-// H265Options integration tests
 
 #[test]
 fn h265_main_profile_should_produce_valid_output() {
@@ -638,10 +616,6 @@ fn h265_x265_params_log_level_none_should_not_crash() {
     println!("h265_x265_params: codec={codec_name}");
 }
 
-// ============================================================================
-// AV1 codec_options Tests
-// ============================================================================
-
 #[test]
 fn av1_cpu_used_8_should_produce_valid_output() {
     let output_path = test_output_path("av1_cpu_used_8.mp4");
@@ -733,10 +707,6 @@ fn av1_cpu_used_9_should_return_invalid_option_error() {
     );
 }
 
-// ============================================================================
-// SVT-AV1 codec_options Tests
-// ============================================================================
-
 #[test]
 fn svtav1_preset_8_should_produce_valid_output() {
     let output_path = test_output_path("svtav1_preset_8.mp4");
@@ -826,10 +796,6 @@ fn svtav1_preset_14_should_return_invalid_option_error() {
         "Expected InvalidOption error"
     );
 }
-
-// ============================================================================
-// VP9 codec_options Tests
-// ============================================================================
 
 #[test]
 fn vp9_cpu_used_4_should_produce_valid_output() {
@@ -921,10 +887,6 @@ fn vp9_cpu_used_out_of_range_should_return_invalid_option_error() {
         "Expected InvalidOption error"
     );
 }
-
-// ============================================================================
-// ProRes Tests
-// ============================================================================
 
 #[test]
 fn prores_hq_should_produce_valid_output() {
@@ -1034,10 +996,6 @@ fn prores_vendor_tag_should_not_crash() {
     );
 }
 
-// ============================================================================
-// DNxHD / DNxHR Tests
-// ============================================================================
-
 #[test]
 fn dnxhd_145_1080p_should_produce_valid_output() {
     let output_path = test_output_path("dnxhd_145.mov");
@@ -1127,10 +1085,6 @@ fn dnxhd_invalid_resolution_should_return_error() {
     );
 }
 
-// ============================================================================
-// 10-bit Pixel Format Tests
-// ============================================================================
-
 #[test]
 fn h265_main10_with_explicit_yuv420p10le_should_produce_valid_output() {
     let output_path = test_output_path("h265_main10_yuv420p10le.mp4");
@@ -1205,10 +1159,6 @@ fn pixel_format_yuv420p10le_on_h264_should_be_accepted() {
     assert_valid_output_file(&output_path);
 }
 
-// ============================================================================
-// Preset Tests
-// ============================================================================
-
 #[test]
 fn test_different_presets() {
     let presets = [
@@ -1244,10 +1194,6 @@ fn test_different_presets() {
     }
 }
 
-// ============================================================================
-// Edge Cases
-// ============================================================================
-
 #[test]
 fn test_encode_single_frame() {
     let output_path = test_output_path("test_single_frame.mp4");
@@ -1260,7 +1206,6 @@ fn test_encode_single_frame() {
         .build()
         .expect("Failed to build encoder");
 
-    // Encode just one frame
     let frame = create_black_frame(640, 480);
     encoder
         .push_video(&frame)
@@ -1282,7 +1227,6 @@ fn test_encode_many_frames() {
         .build()
         .expect("Failed to build encoder");
 
-    // Encode 300 frames (10 seconds)
     for _ in 0..300 {
         let frame = create_black_frame(640, 480);
         encoder
@@ -1296,10 +1240,6 @@ fn test_encode_many_frames() {
     let file_size = get_file_size(&output_path);
     println!("300 frames: {} bytes", file_size);
 }
-
-// ============================================================================
-// Codec-Private Option Escape Hatch (#1604)
-// ============================================================================
 
 /// Build the reference encoder used by the escape-hatch tests, with no
 /// `codec_opt` applied.
@@ -1447,10 +1387,6 @@ fn codec_opt_should_survive_a_full_two_pass_encode() {
     assert_valid_output_file(&output_path);
 }
 
-// ============================================================================
-// Two-Pass Tests
-// ============================================================================
-
 #[test]
 fn two_pass_encode_should_produce_valid_output() {
     let output_path = test_output_path("two_pass_mpeg4.mp4");
@@ -1523,7 +1459,6 @@ fn metadata_mpeg4_should_produce_valid_output() {
 
 #[test]
 fn subtitle_passthrough_mkv_should_produce_valid_output() {
-    // Create a minimal SRT subtitle file as the passthrough source.
     let srt_path = test_output_path("subtitle_passthrough_source.srt");
     let _srt_guard = FileGuard::new(srt_path.clone());
     let srt_content = "1\n00:00:00,000 --> 00:00:05,000\nHello, world!\n\n\
@@ -1566,7 +1501,6 @@ fn subtitle_passthrough_mkv_should_produce_valid_output() {
 fn subtitle_passthrough_should_preserve_subtitle_stream_in_output() {
     use ff_probe::SubtitleCodec;
 
-    // Write a minimal SRT file as the subtitle source.
     let srt_path = test_output_path("subtitle_roundtrip_source.srt");
     let _srt_guard = FileGuard::new(srt_path.clone());
     let srt_content = "1\n00:00:00,000 --> 00:00:05,000\nHello subtitle!\n\n\
@@ -1603,7 +1537,6 @@ fn subtitle_passthrough_should_preserve_subtitle_stream_in_output() {
     encoder.finish().expect("Failed to finish encoding");
     assert_valid_output_file(&output_path);
 
-    // Re-probe the output and verify the subtitle stream is present with correct codec.
     let info = ff_probe::open(&output_path).expect("Failed to probe output file");
 
     assert!(
@@ -1681,7 +1614,6 @@ fn chapter_round_trip_should_preserve_count_titles_and_timestamps() {
     let output_path = test_output_path("chapter_round_trip.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    // Known chapters with explicit titles and timestamps.
     let chapters = vec![
         ChapterInfo::builder()
             .id(0)
@@ -1703,7 +1635,6 @@ fn chapter_round_trip_should_preserve_count_titles_and_timestamps() {
             .build(),
     ];
 
-    // Encode a short black-frame video with the chapters written.
     let mut builder = VideoEncoder::create(&output_path)
         .video(320, 240, 30.0)
         .video_codec(VideoCodec::Mpeg4)
@@ -1719,7 +1650,6 @@ fn chapter_round_trip_should_preserve_count_titles_and_timestamps() {
         }
     };
 
-    // Encode 20 seconds worth of frames at 30 fps (600 frames).
     for _ in 0..600 {
         let frame = create_black_frame(320, 240);
         encoder
@@ -1729,7 +1659,6 @@ fn chapter_round_trip_should_preserve_count_titles_and_timestamps() {
     encoder.finish().expect("Failed to finish encoding");
     assert_valid_output_file(&output_path);
 
-    // Re-probe the output and verify the chapter round-trip.
     let info = ff_probe::open(&output_path).expect("Failed to probe output file");
 
     assert_eq!(
@@ -1779,10 +1708,6 @@ fn chapter_round_trip_should_preserve_count_titles_and_timestamps() {
         );
     }
 }
-
-// ============================================================================
-// Codec Options Tests
-// ============================================================================
 
 #[test]
 fn h264_high_profile_level41_should_produce_valid_output() {
@@ -1953,10 +1878,6 @@ fn h264_zerolatency_tune_should_produce_valid_output() {
     );
 }
 
-// ============================================================================
-// HDR10 Metadata Tests
-// ============================================================================
-
 #[test]
 fn hdr10_metadata_on_h265_main10_should_produce_valid_output() {
     use ff_format::hdr::{Hdr10Metadata, MasteringDisplay};
@@ -2064,10 +1985,6 @@ fn hdr10_metadata_on_h264_should_produce_valid_output() {
     println!("HDR10 H264: codec={codec_name}");
 }
 
-// ============================================================================
-// Color Tagging Tests
-// ============================================================================
-
 #[test]
 fn hlg_color_transfer_on_h265_should_produce_valid_output() {
     use ff_format::{ColorPrimaries, ColorSpace, ColorTransfer};
@@ -2139,10 +2056,6 @@ fn color_transfer_bt709_on_h264_should_produce_valid_output() {
     assert_valid_output_file(&output_path);
     println!("BT.709 H264: codec={codec_name}");
 }
-
-// ============================================================================
-// Attachment Tests
-// ============================================================================
 
 #[test]
 fn attachment_embedding_mkv_should_produce_valid_output() {
@@ -2218,10 +2131,6 @@ fn attachment_builder_setter_should_not_panic() {
         .add_attachment(vec![1, 2, 3], "application/octet-stream", "data.bin")
         .add_attachment(vec![4, 5, 6], "image/png", "icon.png");
 }
-
-// ============================================================================
-// WebM OutputContainer Tests
-// ============================================================================
 
 #[test]
 fn webm_vp9_should_produce_valid_output() {
@@ -2320,10 +2229,6 @@ fn container_enum_webm_with_incompatible_codec_should_return_error() {
     ));
 }
 
-// ============================================================================
-// AVI OutputContainer Tests
-// ============================================================================
-
 #[test]
 fn avi_h264_mp3_should_produce_valid_output() {
     let output_path = test_output_path("avi_h264_mp3.avi");
@@ -2407,10 +2312,6 @@ fn avi_with_incompatible_audio_codec_should_return_error() {
         Err(EncodeError::UnsupportedContainerCodecCombination { .. })
     ));
 }
-
-// ============================================================================
-// MOV OutputContainer Tests
-// ============================================================================
 
 #[test]
 fn mov_h264_aac_should_produce_valid_output() {

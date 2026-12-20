@@ -9,8 +9,6 @@ use fixtures::*;
 use ff_decode::{DecodeError, VideoDecoder};
 use ff_format::NetworkOptions;
 
-// File-backed decoder is not an SRT source
-
 #[test]
 fn file_video_decoder_should_not_be_live_srt() {
     // Regression guard: the SRT check must not affect file decoders.
@@ -22,8 +20,6 @@ fn file_video_decoder_should_not_be_live_srt() {
         "File-backed VideoDecoder must report is_live=false (SRT regression guard)"
     );
 }
-
-// Without the srt feature, srt:// returns ConnectionFailed
 
 #[cfg(not(feature = "srt"))]
 #[test]
@@ -43,8 +39,6 @@ fn srt_url_without_feature_should_return_connection_failed() {
     }
 }
 
-// With the srt feature, srt:// bypasses file-existence check
-
 #[cfg(feature = "srt")]
 #[test]
 fn srt_url_open_should_not_return_file_not_found() {
@@ -57,8 +51,6 @@ fn srt_url_open_should_not_return_file_not_found() {
         panic!("srt:// URL must not produce FileNotFound; path={path:?}");
     }
 }
-
-// Non-SRT URLs are not affected by the SRT check
 
 #[test]
 fn http_url_open_should_not_be_affected_by_srt_check() {

@@ -427,8 +427,6 @@ pub enum SubtitleError {
 mod tests {
     use super::*;
 
-    // === FormatError Tests ===
-
     #[test]
     fn test_format_error_invalid_pixel_format() {
         let err = FormatError::InvalidPixelFormat {
@@ -438,7 +436,6 @@ mod tests {
         assert!(msg.contains("Invalid pixel format"));
         assert!(msg.contains("unknown_xyz"));
 
-        // Test helper function
         let err = FormatError::invalid_pixel_format("bad_format");
         let msg = format!("{err}");
         assert!(msg.contains("bad_format"));
@@ -453,7 +450,6 @@ mod tests {
         assert!(msg.contains("Invalid sample format"));
         assert!(msg.contains("unknown_audio"));
 
-        // Test helper function
         let err = FormatError::invalid_sample_format("bad_audio");
         let msg = format!("{err}");
         assert!(msg.contains("bad_audio"));
@@ -471,7 +467,6 @@ mod tests {
         assert!(msg.contains("pts=-100"));
         assert!(msg.contains("time_base"));
 
-        // Test helper function
         let err = FormatError::invalid_timestamp(-50, Rational::new(1, 1000));
         let msg = format!("{err}");
         assert!(msg.contains("-50"));
@@ -485,7 +480,6 @@ mod tests {
         assert!(msg.contains("out of bounds"));
         assert!(msg.contains("max: 3"));
 
-        // Test helper function
         let err = FormatError::plane_out_of_bounds(10, 2);
         let msg = format!("{err}");
         assert!(msg.contains("10"));
@@ -503,7 +497,6 @@ mod tests {
         assert!(msg.contains("Yuv420p"));
         assert!(msg.contains("Rgba"));
 
-        // Test helper function
         let err = FormatError::conversion_failed(PixelFormat::Nv12, PixelFormat::Bgra);
         let msg = format!("{err}");
         assert!(msg.contains("Nv12"));
@@ -521,7 +514,6 @@ mod tests {
         assert!(msg.contains("I16"));
         assert!(msg.contains("F32"));
 
-        // Test helper function
         let err = FormatError::audio_conversion_failed(SampleFormat::U8, SampleFormat::F64);
         let msg = format!("{err}");
         assert!(msg.contains("U8"));
@@ -535,7 +527,6 @@ mod tests {
         assert!(msg.contains("Invalid frame data"));
         assert!(msg.contains("buffer too small"));
 
-        // Test helper function
         let err = FormatError::invalid_frame_data("corrupted header");
         let msg = format!("{err}");
         assert!(msg.contains("corrupted header"));
@@ -546,7 +537,6 @@ mod tests {
         let err: Box<dyn std::error::Error> = Box::new(FormatError::InvalidPixelFormat {
             format: "test".to_string(),
         });
-        // Verify it implements std::error::Error
         assert!(err.to_string().contains("test"));
     }
 
@@ -584,8 +574,6 @@ mod tests {
         assert!(debug_str.contains("index"));
         assert!(debug_str.contains("max"));
     }
-
-    // === FrameError Tests ===
 
     #[test]
     fn test_frame_error_display() {

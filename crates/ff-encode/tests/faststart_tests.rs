@@ -106,7 +106,6 @@ fn faststart_should_place_moov_before_mdat() {
         "faststart should place moov before mdat (moov={moov}, mdat={mdat})"
     );
 
-    // Media content is intact: probe reports the frames we wrote.
     let info = ff_probe::open(&output_path).expect("Failed to probe output");
     let video = info.primary_video().expect("No video stream in output");
     assert!(

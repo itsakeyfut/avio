@@ -416,7 +416,6 @@ fn push_video_through_crop_should_return_cropped_frame() {
 
 #[test]
 fn push_1080p_frame_through_crop_100_100_1720_880_should_return_cropped_frame() {
-    // Crop a 1920×1080 frame to a 1720×880 rectangle starting at (100, 100).
     let mut graph = match FilterGraph::builder().crop(100, 100, 1720, 880).build() {
         Ok(g) => g,
         Err(e) => {
@@ -457,7 +456,6 @@ fn push_video_through_overlay_should_return_composited_frame() {
             return;
         }
     }
-    // Push overlay video to slot 1.
     match graph.push_video(1, &overlay) {
         Ok(()) => {}
         Err(e) => {
@@ -1798,8 +1796,6 @@ fn push_audio_through_concat_audio_should_produce_output() {
     assert_eq!(out.channels(), 2, "channel count should be unchanged");
 }
 
-// Blend: Multiply and Screen
-
 /// YUV420p frame filled with a solid luma value; U/V neutral at 128.
 /// Black and white as an untagged `yuv420p` frame comes back from a colour
 /// conversion.
@@ -2551,8 +2547,6 @@ fn composite_under_should_not_be_rejected_at_build() {
     );
 }
 
-// Color key
-
 #[test]
 fn colorkey_solid_color_background_should_become_transparent() {
     // Neutral gray (Y=128, U=128, V=128) ≈ 0x808080 in RGB.
@@ -2598,8 +2592,6 @@ fn colorkey_solid_color_background_should_become_transparent() {
         }
     }
 }
-
-// Alpha matte
 
 #[test]
 fn alpha_matte_white_region_should_be_opaque() {
@@ -2697,8 +2689,6 @@ fn alpha_matte_black_region_should_be_transparent() {
     }
 }
 
-// Spill suppress
-
 #[test]
 fn spill_suppress_should_reduce_green_cast_on_subject_edges() {
     // A frame with green chroma (Y=128, U=44, V=21) fed through
@@ -2740,8 +2730,6 @@ fn spill_suppress_should_reduce_green_cast_on_subject_edges() {
         );
     }
 }
-
-// Chroma key
 
 #[test]
 fn chromakey_green_screen_should_produce_transparent_green_area() {
@@ -2785,8 +2773,6 @@ fn chromakey_green_screen_should_produce_transparent_green_area() {
         );
     }
 }
-
-// Luma key
 
 #[test]
 fn lumakey_white_background_should_be_transparent_at_threshold_1() {
@@ -2871,8 +2857,6 @@ fn lumakey_invert_should_key_out_dark_regions() {
     }
 }
 
-// Feather mask
-
 #[test]
 fn feather_mask_should_produce_smooth_alpha_edges() {
     // Apply a sharp rect_mask (left 32 columns opaque) then feather it.
@@ -2916,8 +2900,6 @@ fn feather_mask_should_produce_smooth_alpha_edges() {
         );
     }
 }
-
-// Polygon matte
 
 #[test]
 fn polygon_matte_triangle_should_isolate_triangular_region() {
@@ -2963,8 +2945,6 @@ fn polygon_matte_triangle_should_isolate_triangular_region() {
         }
     }
 }
-
-// Rect mask
 
 #[test]
 fn rect_mask_100x100_makes_outside_transparent() {

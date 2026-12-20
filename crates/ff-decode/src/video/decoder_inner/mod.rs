@@ -197,7 +197,6 @@ impl VideoDecoderInner {
             open_input_ctx(path)?
         };
 
-        // Read stream information
         ctx.find_stream_info().map_err(|e| DecodeError::Ffmpeg {
             code: e.code(),
             message: format!(
@@ -209,13 +208,11 @@ impl VideoDecoderInner {
         // Detect live/streaming source via the AVFMT_TS_DISCONT flag on AVInputFormat.
         let is_live = (ctx.iformat_flags() & ff_sys::AVFMT_TS_DISCONT) != 0;
 
-        // Find the video stream
         let (stream_index, codec_id) =
             Self::find_video_stream(&ctx).ok_or_else(|| DecodeError::NoVideoStream {
                 path: path.to_path_buf(),
             })?;
 
-        // Find the decoder for this codec
         // SAFETY: codec_id is valid from FFmpeg
         let codec_name = unsafe { Self::extract_codec_name(codec_id) };
         let codec = ff_sys::Codec::find_decoder(codec_id).ok_or_else(|| {
@@ -245,7 +242,6 @@ impl VideoDecoderInner {
                 ),
             })?;
 
-        // Copy codec parameters from stream to context
         let codecpar = ctx
             .stream(stream_index)
             .ok_or_else(|| DecodeError::NoVideoStream {
@@ -262,7 +258,6 @@ impl VideoDecoderInner {
                 ),
             })?;
 
-        // Set thread count
         if thread_count > 0 {
             codec_ctx.set_thread_count(thread_count as i32);
         }
@@ -287,8 +282,6 @@ impl VideoDecoderInner {
                 ),
             })?;
 
-        // Extract stream and container information through the borrowed
-        // stream / codec-context accessors.
         // The container's duration, which `extract_stream_info` uses only as the
         // fallback for a stream that does not carry its own (#1861).
         let container_micros = ctx.duration();
@@ -299,7 +292,6 @@ impl VideoDecoderInner {
             })?;
         let stream_info = Self::extract_stream_info(stream, &codec_ctx, container_micros)?;
 
-        // Extract container information
         let container_info = Self::extract_container_info(&ctx);
 
         // Allocate packet and frame (owned; free on drop, including on an early
@@ -319,7 +311,6 @@ impl VideoDecoderInner {
             ),
         })?;
 
-        // All initialization successful - transfer ownership to VideoDecoderInner
         Ok((
             Self {
                 format_ctx: ctx,
@@ -371,10 +362,6 @@ mod tests {
     use crate::HardwareAccel;
 
     use super::VideoDecoderInner;
-
-    // -------------------------------------------------------------------------
-    // convert_pixel_format
-    // -------------------------------------------------------------------------
 
     #[test]
     fn pixel_format_yuv420p() {
@@ -496,10 +483,6 @@ mod tests {
         );
     }
 
-    // -------------------------------------------------------------------------
-    // convert_color_space
-    // -------------------------------------------------------------------------
-
     #[test]
     fn color_space_bt709() {
         assert_eq!(
@@ -540,10 +523,6 @@ mod tests {
         );
     }
 
-    // -------------------------------------------------------------------------
-    // convert_color_range
-    // -------------------------------------------------------------------------
-
     #[test]
     fn color_range_jpeg_yields_full() {
         assert_eq!(
@@ -567,10 +546,6 @@ mod tests {
             ColorRange::Limited
         );
     }
-
-    // -------------------------------------------------------------------------
-    // convert_color_primaries
-    // -------------------------------------------------------------------------
 
     #[test]
     fn color_primaries_bt709() {
@@ -615,10 +590,6 @@ mod tests {
             ColorPrimaries::Bt709
         );
     }
-
-    // -------------------------------------------------------------------------
-    // convert_codec
-    // -------------------------------------------------------------------------
 
     #[test]
     fn codec_h264() {
@@ -684,10 +655,6 @@ mod tests {
         );
     }
 
-    // -------------------------------------------------------------------------
-    // hw_accel_to_device_type
-    // -------------------------------------------------------------------------
-
     #[test]
     fn hw_accel_auto_yields_none() {
         assert_eq!(
@@ -743,10 +710,6 @@ mod tests {
             Some(ff_sys::AVHWDeviceType_AV_HWDEVICE_TYPE_VAAPI)
         );
     }
-
-    // -------------------------------------------------------------------------
-    // pixel_format_to_av — round-trip
-    // -------------------------------------------------------------------------
 
     #[test]
     fn pixel_format_to_av_round_trip_yuv420p() {
@@ -846,10 +809,6 @@ mod tests {
             ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P
         );
     }
-
-    // -------------------------------------------------------------------------
-    // extract_codec_name
-    // -------------------------------------------------------------------------
 
     #[test]
     fn codec_name_should_return_h264_for_h264_codec_id() {

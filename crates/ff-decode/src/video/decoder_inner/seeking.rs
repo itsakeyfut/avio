@@ -112,7 +112,7 @@ impl VideoDecoderInner {
         // The difference between modes is in the post-seek processing below.
         let flags = ff_sys::avformat::seek_flags::BACKWARD;
 
-        // 1. Clear any pending packet and frame to avoid reading stale data after seek
+        // Drop buffered data so nothing stale is read after the seek.
         // SAFETY:
         // - packet is valid: allocated in constructor, owned by VideoDecoderInner
         // - frame is valid: allocated in constructor, owned by VideoDecoderInner
@@ -123,8 +123,6 @@ impl VideoDecoderInner {
         // slot exists to fix, so it goes before the seek rather than after it.
         self.pending = None;
 
-        // 2. Seek in the format context (file is NOT reopened)
-        // Use av_seek_frame with the stream index and timestamp in stream time_base units
         self.format_ctx
             .seek_frame(self.stream_index as i32, timestamp, flags)
             .map_err(|e| DecodeError::SeekFailed {
@@ -132,11 +130,9 @@ impl VideoDecoderInner {
                 reason: ff_sys::av_error_string(e.code()),
             })?;
 
-        // 3. Flush decoder buffers to clear any cached frames
         // SAFETY: the codec context was opened during construction.
         unsafe { self.codec_ctx.flush_buffers() };
 
-        // 4. Drain any remaining frames from the decoder after flush
         // This ensures no stale frames are returned after the seek
         // SAFETY: frame is valid: allocated in constructor, owned by VideoDecoderInner
         // Drain while frames are produced. NeedInput / Drained / any error all stop
@@ -146,14 +142,11 @@ impl VideoDecoderInner {
             self.frame.unref();
         }
 
-        // 5. Reset internal state
         self.demuxer_eof = false;
         self.drained = false;
         // Note: We don't update self.position here because it will be updated
         // when the next frame is decoded. This ensures position reflects actual decoded position.
 
-        // 6. Skip forward to the target position
-        //
         // Context: av_seek_frame with BACKWARD flag seeks to the nearest keyframe *at or before*
         // the target timestamp. For videos with sparse keyframes (large GOP size), this may
         // land far from the target (e.g., at the first keyframe for GOP=entire video).
@@ -167,7 +160,6 @@ impl VideoDecoderInner {
         // - Large GOP (5-10s): 150-300 frames to skip, ~20-50ms overhead
         // - Worst case (single keyframe): May decode entire video, ~100ms-1s
         if mode == SeekMode::Exact {
-            // For exact mode, decode until we reach or pass the exact target
             self.skip_to_exact(position)?;
         } else {
             // For keyframe/backward modes, decode until we're reasonably close to the target
@@ -178,10 +170,8 @@ impl VideoDecoderInner {
             while let Some(frame) = self.decode_one()? {
                 let frame_time = frame.timestamp().as_duration();
                 if frame_time >= min_position {
-                    // We're close enough to the target
                     break;
                 }
-                // Continue decoding to get closer (frames are automatically dropped)
             }
         }
 
@@ -222,7 +212,6 @@ impl VideoDecoderInner {
                         // Position was updated by the decode_one() that produced it.
                         break;
                     }
-                    // Continue decoding (frame is automatically dropped)
                 }
                 None => {
                     // Reached EOF before finding target frame
@@ -298,24 +287,19 @@ impl VideoDecoderInner {
         let src_height = frame.height();
         let src_format = frame.format();
 
-        // Calculate scaled dimensions to preserve aspect ratio (fit within target)
         let src_aspect = src_width as f64 / src_height as f64;
         let target_aspect = target_width as f64 / target_height as f64;
 
         let (scaled_width, scaled_height) = if src_aspect > target_aspect {
-            // Source is wider - fit to width
             let height = (target_width as f64 / src_aspect).round() as u32;
             (target_width, height)
         } else {
-            // Source is taller or equal - fit to height
             let width = (target_height as f64 * src_aspect).round() as u32;
             (width, target_height)
         };
 
-        // Convert pixel format to FFmpeg format
         let av_format = Self::pixel_format_to_av(src_format);
 
-        // Cache key: (src_width, src_height, scaled_width, scaled_height, format)
         let cache_key = (
             src_width,
             src_height,
@@ -333,7 +317,6 @@ impl VideoDecoderInner {
             self.thumbnail_cache_key == Some(cache_key) && self.thumbnail_sws_ctx.is_some();
 
         if !is_cached {
-            // Drop any stale cached context, then build the replacement.
             self.thumbnail_sws_ctx = None;
             self.thumbnail_cache_key = None;
 
@@ -379,7 +362,6 @@ impl VideoDecoderInner {
         dst_frame.set_height(scaled_height as i32);
         dst_frame.set_format(av_format);
 
-        // Allocate buffer for destination frame
         if let Err(e) = dst_frame.get_buffer(0) {
             // On a rebuild the freshly built context stays in the cache slot but
             // keyless (thumbnail_cache_key was cleared above), so it is
@@ -393,7 +375,6 @@ impl VideoDecoderInner {
             });
         }
 
-        // Perform scaling from the borrowed source planes into the owned frame.
         // SAFETY: `src_planes`/`src_strides` are the source frame's own planes and
         // positive strides sized for `src_height`; `dst_frame` was allocated via
         // `get_buffer` with the context's output geometry.
@@ -414,17 +395,13 @@ impl VideoDecoderInner {
             self.thumbnail_cache_key = Some(cache_key);
         }
 
-        // Copy timestamp
         dst_frame.set_pts(frame.timestamp().pts());
 
-        // Convert destination frame to VideoFrame.
         // SAFETY: `dst_frame` holds valid scaled image data in `av_format`.
         let video_frame = unsafe { self.av_frame_to_video_frame(&dst_frame)? };
 
         Ok(video_frame)
     }
-
-    // Reconnect helpers
 
     /// Attempts to reconnect to the stream URL using exponential backoff.
     ///
@@ -473,7 +450,6 @@ impl VideoDecoderInner {
         // context drops the previous one, which closes and frees it.
         self.format_ctx = open_url_ctx(url, &self.network_opts)?;
 
-        // Re-read stream information.
         self.format_ctx
             .find_stream_info()
             .map_err(|e| DecodeError::Ffmpeg {
