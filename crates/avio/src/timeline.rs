@@ -987,8 +987,26 @@ pub(crate) fn clip_display_size(clip: &Clip) -> Option<(u32, u32)> {
     };
     let video = info.video_streams().first()?;
     let sar = video.sample_aspect_ratio()?;
-    (sar != ff_format::Rational::new(1, 1)).then(|| (video.display_width(), video.height()))
+    if sar == ff_format::Rational::new(1, 1) {
+        return None;
+    }
+    // The ratio comes from the file, so a corrupt or hostile one could ask for a frame
+    // of any width. Past the largest frame a codec is expected to handle, render at the
+    // coded size instead of allocating it.
+    let width = video.display_width();
+    if width > MAX_DISPLAY_WIDTH {
+        log::warn!(
+            "sample aspect ratio ignored: display width out of range \
+             path={} sar={sar} width={width}",
+            src.display()
+        );
+        return None;
+    }
+    Some((width, video.height()))
 }
+
+/// The widest picture a non-square-pixel source may be stretched to (#1976).
+const MAX_DISPLAY_WIDTH: u32 = 16_384;
 
 /// Whether a probed source is one image rather than a moving picture.
 ///
