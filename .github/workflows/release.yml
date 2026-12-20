@@ -1,143 +1,199 @@
-name: Release-plz
-
-# Lockstep release for the workspace: every crate shares `[workspace.package].version`.
+# Releases the workspace from a release branch, run by hand by the owner
+# (docs/specs/release.md):
 #
-# The release runs ONLY when `[workspace.package].version` is raised. The
-# `check-version` job (no environment, no approval) compares the version in
-# `Cargo.toml` against the last released `v*` tag and:
-#   - version unchanged (== last release) -> does nothing (the `release-plz-release`
-#     job is skipped, so no "pending approval" appears);
-#   - version raised (> last release, or no tag yet) -> runs `release-plz-release`;
-#   - version LOWER than the last release -> fails the workflow (a mistaken/downgraded
-#     bump stops safely instead of publishing).
+#   gh workflow run release.yml --ref release-<x.y.z>
 #
-# `release-plz-release` publishes any crate whose version is not yet on crates.io
-# (in dependency order), then cuts a SINGLE `v<version>` tag and a SINGLE GitHub
-# Release whose body is the matching section of `CHANGELOG.md`. It is idempotent:
-# nothing is published once the version is on crates.io, and the tag/release step is
-# skipped once `v<version>` exists.
+# 1. `check-version` refuses a run the repository owner did not start, then
+#    reads `[workspace.package].version` and decides what it is released as
+#    (.github/scripts/release-version.sh): a release candidate `x.y.z-rc.n`,
+#    or a final release that is or is not the latest. Anything the spec
+#    refuses stops here, before anything is built: a branch not named
+#    release-<x.y.z>, a version not of the branch, a candidate number out of
+#    order, a final with no candidate or with changes beyond its last
+#    candidate, or no CHANGELOG.md section.
+# 2. `verify` packages and builds every crate for a final release, holding no
+#    credential, so nothing is published unless it passes.
+# 3. `release`, in the `crates-io` environment (which asks the owner to
+#    approve), publishes a final release's crates to crates.io without
+#    building them, with release-plz's own release binary checked against its
+#    SHA-256, then tags `v<version>` and creates the GitHub release with the
+#    changelog section as its notes: a candidate as a pre-release and never
+#    on crates.io, an older line's final as not the latest. A re-run on the
+#    same commit finishes what is not done: a version already tagged here
+#    whose GitHub release is not published (.github/scripts/release-unfinished.sh)
+#    is released again, release-plz publishes only what crates.io lacks, and
+#    a release is completed and published rather than taken for done.
 #
-# There is no version-bump PR job: versions and the changelog are curated by hand.
-# To release, merge a PR that bumps `[workspace.package].version` (and the matching
-# internal versions in `[workspace.dependencies]`) and moves the CHANGELOG's
-# `[Unreleased]` section to `[<version>]`.
-#
-# Publishing uses crates.io Trusted Publishing (OIDC) NATIVELY: release-plz performs
-# the token exchange itself, so there is NO long-lived `CARGO_REGISTRY_TOKEN`. Each
-# crate must have a Trusted Publisher configured on crates.io (workflow `release.yml`,
-# environment `crates-io`). release-plz creates no tags or GitHub Releases itself
-# (`git_tag_enable` / `git_release_enable` are false in release-plz.toml); this
-# workflow owns the single tag + Release.
-#
-# The release job runs in the `crates-io` GitHub environment: it scopes the OIDC
-# token and (if the environment has required reviewers) gates publishing behind
-# manual approval. Because it is gated on a genuine version increase, the pending
-# approval only appears when a version-bump PR has been merged.
-#
-# Third-party actions are pinned to a full commit SHA (release-plz holds the OIDC
-# token and contents:write), matching how the other workflows pin actions.
+# Every action in this file is pinned to a full commit SHA
+# (.github/scripts/check-pinned-actions.sh, run by CI).
+name: Release
 
 on:
-  push:
-    branches:
-      - main
-    # Only start the workflow when the version (or this workflow) could have changed.
-    # The version lives in `Cargo.toml`, so a downgrade always touches it and is still
-    # caught by `check-version`.
-    paths:
-      - Cargo.toml
-      - .github/workflows/release.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   check-version:
-    name: Check version bump
     runs-on: ubuntu-latest
+    # Only the repository owner releases. A run anyone else starts, or
+    # re-runs, stops here before anything is built or published.
     if: ${{ github.repository_owner == 'itsakeyfut' }}
     outputs:
-      should_release: ${{ steps.check.outputs.should_release }}
       version: ${{ steps.check.outputs.version }}
+      kind: ${{ steps.check.outputs.kind }}
     steps:
+      - name: Only the owner releases
+        env:
+          ACTOR: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          [ "$ACTOR" = "$OWNER" ] || { echo "only $OWNER releases; this run was started by $ACTOR" >&2; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          fetch-tags: true # need the release tags to find the last released version
+          fetch-tags: true
           persist-credentials: false
-
-      - name: Compare the workspace version against the last released tag
+      - name: Decide what the version is released as
         id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
         run: |
-          set -euo pipefail
-          new="$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml','rb'))['workspace']['package']['version'])")"
-          latest_tag="$(git tag -l 'v*' --sort=-v:refname | head -1)"
-          latest="${latest_tag#v}"
-          echo "version=${new}" >> "$GITHUB_OUTPUT"
-
-          if [ -z "${latest}" ]; then
-            echo "No release tag yet; ${new} is the first release."
-            echo "should_release=true" >> "$GITHUB_OUTPUT"
-          elif [ "${new}" = "${latest}" ]; then
-            echo "Version ${new} equals the last release; nothing to release."
-            echo "should_release=false" >> "$GITHUB_OUTPUT"
-          elif [ "$(printf '%s\n%s\n' "${latest}" "${new}" | sort -V | tail -1)" = "${new}" ]; then
-            echo "Version raised ${latest} -> ${new}; releasing."
-            echo "should_release=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::version ${new} is lower than the last released ${latest} - refusing to release (downgrade)"
-            exit 1
+          [ "$GITHUB_REF_TYPE" = branch ] || { echo "run this on a release branch, not the $GITHUB_REF_TYPE $BRANCH" >&2; exit 1; }
+          version="$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml','rb'))['workspace']['package']['version'])")"
+          unfinished="$(bash .github/scripts/release-unfinished.sh "v$version" "$GITHUB_SHA" "$GITHUB_REPOSITORY")"
+          kind="$(git tag -l | bash .github/scripts/release-version.sh "$BRANCH" "$version" "$unfinished")"
+          echo "$version on $BRANCH (unfinished here: $unfinished): $kind"
+          if [ "$kind" != candidate ]; then
+            last="$(bash .github/scripts/release-same-as-candidate.sh "$version" "$GITHUB_SHA")"
+            published="$(gh release view "$last" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)"
+            [ "$published" = false ] || { echo "$last is not published: release it before its final" >&2; exit 1; }
           fi
+          bash .github/scripts/changelog-section.sh "$version" CHANGELOG.md > /dev/null
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
 
-  release-plz-release:
-    name: Release-plz release
+  # Every crate packaged and built as crates.io would receive it, here, with
+  # no credential, so the publishing job never runs dependency build code
+  # while it holds one. A candidate goes nowhere near crates.io, so it is
+  # not packaged.
+  verify:
     runs-on: ubuntu-latest
     needs: check-version
-    if: ${{ github.repository_owner == 'itsakeyfut' && needs.check-version.outputs.should_release == 'true' }}
-    # Scopes the crates.io OIDC token to this environment (matching each crate's
-    # Trusted Publisher config) and gates publishing behind manual approval.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup FFmpeg
+        if: needs.check-version.outputs.kind != 'candidate'
+        uses: ./.github/actions/setup-ffmpeg
+      - name: Install toolchain
+        if: needs.check-version.outputs.kind != 'candidate'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - if: needs.check-version.outputs.kind != 'candidate'
+        run: cargo package --workspace --exclude avio-examples
+
+  release:
+    runs-on: ubuntu-latest
+    needs: [check-version, verify]
+    # check-version already refuses any other branch and any other person;
+    # said again where the credentials are, so a change there cannot open
+    # publishing to either.
+    if: ${{ startsWith(github.ref, 'refs/heads/release-') && github.repository_owner == 'itsakeyfut' && github.triggering_actor == github.repository_owner }}
     environment: crates-io
-    # Serialize releasing so two pushes to main cannot run concurrently (a race
-    # could double-publish or clash on tag/GitHub-Release creation). Never cancel
-    # an in-flight publish: it has non-idempotent side effects.
+    # Never two at once, and a running one never cancelled: publishing
+    # cannot be undone. A run still waiting here is replaced by a newer one
+    # (GitHub keeps one pending per group); the replaced one published
+    # nothing and is dispatched again.
     concurrency:
-      group: release-plz-release
+      group: release
       cancel-in-progress: false
     permissions:
-      contents: write # publish crates, create the tag and the GitHub Release
-      id-token: write # crates.io Trusted Publishing (OIDC); release-plz exchanges it
+      contents: write
+      id-token: write
+    env:
+      VERSION: ${{ needs.check-version.outputs.version }}
+      KIND: ${{ needs.check-version.outputs.kind }}
+      # A crate's first version is published with a token, before crates.io
+      # knows the crate and can trust this workflow; later ones use Trusted
+      # Publishing (docs/specs/release.md).
+      HAS_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
-
-      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
-        with:
-          toolchain: "1.93.0"
-
-      - name: Publish changed crates
-        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
-        with:
-          command: release
+      # Checked again under the lock, against the tags as they are when the
+      # job starts (after approval): a release approved after another one
+      # took its place is refused, not published.
+      - name: The version is still to be released, as the same kind
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # NO CARGO_REGISTRY_TOKEN: release-plz performs the OIDC exchange itself.
-
-      - name: Cut the single v<version> tag and GitHub Release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ needs.check-version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
         run: |
-          set -euo pipefail
-          if gh release view "v${VERSION}" >/dev/null 2>&1; then
-            echo "Release v${VERSION} already exists; skipping."
-            exit 0
+          unfinished="$(bash .github/scripts/release-unfinished.sh "v$VERSION" "$GITHUB_SHA" "$GITHUB_REPOSITORY")"
+          kind="$(git tag -l | bash .github/scripts/release-version.sh "$BRANCH" "$VERSION" "$unfinished")"
+          if [ "$kind" != "$KIND" ]; then
+            echo "$VERSION is now to be released as $kind, not $KIND: another release came first" >&2
+            exit 1
           fi
-          # Fails loudly if the curated CHANGELOG section is missing, so a release
-          # is never cut with empty notes.
-          bash .github/scripts/changelog-section.sh "${VERSION}" > "${RUNNER_TEMP}/notes.md"
-          gh release create "v${VERSION}" \
-            --title "v${VERSION}" \
-            --notes-file "${RUNNER_TEMP}/notes.md" \
-            --target "${GITHUB_SHA}"
+          if [ "$KIND" != candidate ]; then
+            last="$(bash .github/scripts/release-same-as-candidate.sh "$VERSION" "$GITHUB_SHA")"
+            published="$(gh release view "$last" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)"
+            [ "$published" = false ] || { echo "$last is not published: release it before its final" >&2; exit 1; }
+          fi
+          bash .github/scripts/changelog-section.sh "$VERSION" CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+      - name: Install toolchain
+        if: env.KIND != 'candidate'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      # release-plz's own prebuilt binary, checked against the SHA-256 below,
+      # never built here: this job holds the credentials, and a build from
+      # source would run its dependencies' build scripts with them. No token
+      # is given to this step. The SHA-256 is the release asset's own, as the
+      # release API records it.
+      - name: Install release-plz
+        if: env.KIND != 'candidate'
+        env:
+          RELEASE_PLZ_VERSION: 0.4.3
+          RELEASE_PLZ_SHA256: 4a4cfa92ea2abaee02b40daa596a95ca2725816a6a32cb03a8f48ddead287681
+        run: |
+          asset=release-plz-x86_64-unknown-linux-musl.tar.gz
+          url="https://github.com/release-plz/release-plz/releases/download/release-plz-v$RELEASE_PLZ_VERSION/$asset"
+          dir="$RUNNER_TEMP/release-plz"
+          mkdir -p "$dir"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 -o "$dir/$asset" "$url"
+          echo "$RELEASE_PLZ_SHA256  $dir/$asset" | sha256sum --check --strict
+          tar -xzf "$dir/$asset" -C "$dir" release-plz
+          echo "$dir" >> "$GITHUB_PATH"
+      # release-plz.toml sets publish_no_verify: the crates were built by
+      # `verify`, without this job's credentials.
+      - name: Publish the crates (token)
+        if: ${{ env.KIND != 'candidate' && env.HAS_TOKEN == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: release-plz release --git-token "$GITHUB_TOKEN" --forge github
+      - name: Publish the crates (Trusted Publishing)
+        if: ${{ env.KIND != 'candidate' && env.HAS_TOKEN != 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: release-plz release --git-token "$GITHUB_TOKEN" --forge github
+      # The tag, then the release, each finished rather than redone on a
+      # re-run; see the script's header.
+      - name: Tag and create the GitHub release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          bash .github/scripts/publish-release.sh "v$VERSION" "$GITHUB_SHA"
+          "$GITHUB_REPOSITORY" "$RUNNER_TEMP/notes.md" "$KIND"
