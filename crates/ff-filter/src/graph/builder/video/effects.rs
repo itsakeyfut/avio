@@ -449,6 +449,21 @@ mod tests {
     }
 
     #[test]
+    fn filter_step_set_field_should_name_setfield_and_its_mode() {
+        // The names are `setfield`'s own constants (`libavfilter/vf_setparams.c`).
+        use ff_format::FieldOrder;
+        for (order, args) in [
+            (FieldOrder::TopFieldFirst, "mode=tff"),
+            (FieldOrder::BottomFieldFirst, "mode=bff"),
+            (FieldOrder::Progressive, "mode=prog"),
+        ] {
+            let step = FilterStep::SetField { order };
+            assert_eq!(step.filter_name(), "setfield");
+            assert_eq!(step.args(), args);
+        }
+    }
+
+    #[test]
     fn filter_step_yadif_should_produce_correct_filter_name() {
         let step = FilterStep::Yadif {
             mode: YadifMode::Frame,

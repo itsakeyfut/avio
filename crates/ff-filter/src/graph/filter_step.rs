@@ -11,7 +11,9 @@ use super::types::{
 use crate::animation::{AnimatedValue, AnimationEntry, AnimationTrack, Keyframe};
 use crate::blend::BlendMode;
 use crate::composite::CompositeOp;
-use ff_format::{AlphaMode, ColorPrimaries, ColorRange, ColorSpace, ColorTransfer, PixelFormat};
+use ff_format::{
+    AlphaMode, ColorPrimaries, ColorRange, ColorSpace, ColorTransfer, FieldOrder, PixelFormat,
+};
 
 /// Escapes a filesystem path for use as a value inside an `FFmpeg` filter
 /// argument string (e.g. `lut3d`'s `file=` option).
@@ -435,6 +437,14 @@ pub enum FilterStep {
     Yadif {
         /// Deinterlacing mode controlling output frame rate and spatial checks.
         mode: YadifMode,
+    },
+    /// Mark every frame with a field order (`setfield`), without changing a pixel.
+    ///
+    /// `yadif` reads the order from each frame, so placing this before it corrects a
+    /// source whose file records the wrong order.
+    SetField {
+        /// The order to mark the frames with.
+        order: FieldOrder,
     },
     /// Cross-dissolve transition between two video streams (`xfade`).
     ///
@@ -1314,6 +1324,16 @@ fn kelvin_to_rgb(temp_k: u32) -> (f64, f64, f64) {
     (r, g, b)
 }
 
+/// The `setfield` filter's name for a field order.
+fn set_field_mode(order: FieldOrder) -> &'static str {
+    match order {
+        FieldOrder::Progressive => "prog",
+        FieldOrder::TopFieldFirst => "tff",
+        FieldOrder::BottomFieldFirst => "bff",
+        _ => "auto",
+    }
+}
+
 impl FilterStep {
     /// Returns the libavfilter filter name for this step.
     pub(crate) fn filter_name(&self) -> &str {
@@ -1381,6 +1401,7 @@ impl FilterStep {
             Self::Hqdn3d { .. } => "hqdn3d",
             Self::Nlmeans { .. } => "nlmeans",
             Self::Yadif { .. } => "yadif",
+            Self::SetField { .. } => "setfield",
             Self::XFade { .. } => "xfade",
             Self::DrawText { .. } | Self::Ticker { .. } => "drawtext",
             // "setpts" is checked at build-time; the audio path uses "atempo"
@@ -1708,6 +1729,7 @@ impl FilterStep {
             } => format!("{luma_spatial}:{chroma_spatial}:{luma_tmp}:{chroma_tmp}"),
             Self::Nlmeans { strength } => format!("s={strength}"),
             Self::Yadif { mode } => format!("mode={}", *mode as i32),
+            Self::SetField { order } => format!("mode={}", set_field_mode(*order)),
             Self::XFade {
                 transition,
                 duration,
