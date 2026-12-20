@@ -133,6 +133,10 @@ pub struct VideoLayer {
     /// Typical use: `FilterStep::Eq { brightness, contrast, saturation }` for per-clip
     /// color correction. An empty `Vec` (the default) is a no-op.
     pub effects: Vec<crate::graph::filter_step::FilterStep>,
+    /// The colour range to read a file or image source as, in place of what its frames
+    /// record; `None` reads their own. Whichever it is, the layer is converted to the
+    /// limited range the composition works in before anything else touches it.
+    pub source_range: Option<ff_format::ColorRange>,
 }
 
 /// Composes multiple video layers onto a solid-colour canvas.
@@ -342,6 +346,7 @@ mod tests {
     fn composer_zero_canvas_size_should_err() {
         let result = MultiTrackComposer::new(0, 1080)
             .add_layer(VideoLayer {
+                source_range: None,
                 source: LayerSource::File("clip.mp4".into()),
                 proxy: None,
                 x: AnimatedValue::Static(0.0),
@@ -362,6 +367,7 @@ mod tests {
 
         let result = MultiTrackComposer::new(1920, 0)
             .add_layer(VideoLayer {
+                source_range: None,
                 source: LayerSource::File("clip.mp4".into()),
                 proxy: None,
                 x: AnimatedValue::Static(0.0),
@@ -391,6 +397,7 @@ mod tests {
         // not found), not because of canvas size.
         let result = MultiTrackComposer::new(1920, 1080)
             .add_layer(VideoLayer {
+                source_range: None,
                 source: LayerSource::File("nonexistent_640x480.mp4".into()),
                 proxy: None,
                 x: AnimatedValue::Static(100.0),
@@ -429,6 +436,7 @@ mod tests {
         // file) but must NOT fail at "filter not found: scale".
         let result = MultiTrackComposer::new(1920, 1080)
             .add_layer(VideoLayer {
+                source_range: None,
                 source: LayerSource::File("nonexistent.mp4".into()),
                 proxy: Some(ProxySource {
                     path: "nonexistent_proxy_quarter.mp4".into(),
@@ -462,6 +470,7 @@ mod tests {
         // "filter not found: setpts".
         let result = MultiTrackComposer::new(1920, 1080)
             .add_layer(VideoLayer {
+                source_range: None,
                 source: LayerSource::File("nonexistent.mp4".into()),
                 proxy: None,
                 x: AnimatedValue::Static(0.0),
@@ -489,6 +498,7 @@ mod tests {
         // A layer whose effects carry no Trim/OffsetPts inserts no `setpts` node.
         let result = MultiTrackComposer::new(1920, 1080)
             .add_layer(VideoLayer {
+                source_range: None,
                 source: LayerSource::File("nonexistent.mp4".into()),
                 proxy: None,
                 x: AnimatedValue::Static(0.0),

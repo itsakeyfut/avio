@@ -60,6 +60,7 @@ pub struct DecodeBufferBuilder {
     pub(super) path: PathBuf,
     pub(super) capacity: usize,
     pub(super) hw_accel: HardwareAccel,
+    pub(super) color_range: Option<ff_format::ColorRange>,
 }
 
 impl DecodeBufferBuilder {
@@ -90,6 +91,17 @@ impl DecodeBufferBuilder {
         }
     }
 
+    /// Read the source as recorded in `range`, in place of the range its frames carry,
+    /// for a file whose tag is wrong. Each frame is tagged with it, which is what the
+    /// RGBA conversion reads.
+    #[must_use]
+    pub fn color_range(self, range: Option<ff_format::ColorRange>) -> Self {
+        Self {
+            color_range: range,
+            ..self
+        }
+    }
+
     /// Build and start the background decode thread.
     ///
     /// The thread pre-fills the ring buffer; frames are delivered in
@@ -103,9 +115,11 @@ impl DecodeBufferBuilder {
     pub fn build(self) -> Result<DecodeBuffer, PreviewError> {
         // Open decoder on the calling thread for early validation.
         // Propagates FileNotFound / NoVideoStream / Ffmpeg errors immediately.
-        let mut decoder = VideoDecoder::open(&self.path)
-            .hardware_accel(self.hw_accel)
-            .build()?;
+        let mut builder = VideoDecoder::open(&self.path).hardware_accel(self.hw_accel);
+        if let Some(range) = self.color_range {
+            builder = builder.color_range(range);
+        }
+        let mut decoder = builder.build()?;
 
         let (tx, rx) = sync_channel(self.capacity);
         let buffered = Arc::new(AtomicUsize::new(0));
@@ -210,6 +224,7 @@ impl DecodeBuffer {
             path: path.to_path_buf(),
             capacity: DEFAULT_DECODE_BUFFER_CAPACITY,
             hw_accel: HardwareAccel::Auto,
+            color_range: None,
         }
     }
 

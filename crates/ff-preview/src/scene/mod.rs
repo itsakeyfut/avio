@@ -131,10 +131,11 @@ fn open_clip_video_source(
     cw: u32,
     ch: u32,
     fps: f64,
+    source_range: Option<ff_format::ColorRange>,
 ) -> Result<ClipVideoSource, PreviewError> {
     match source.as_file() {
         Some(path) => {
-            let mut buf = DecodeBuffer::open(path).build()?;
+            let mut buf = DecodeBuffer::open(path).color_range(source_range).build()?;
             if in_pt > Duration::ZERO {
                 buf.seek(in_pt)?;
             }
@@ -234,6 +235,7 @@ impl ScenePlayer {
             video_h: u32,
             speed: f64,
             opacity: f32,
+            source_range: Option<ff_format::ColorRange>,
         }
 
         let v_tracks = &scene.video_tracks;
@@ -310,6 +312,7 @@ impl ScenePlayer {
                 video_h,
                 speed,
                 opacity: p.opacity,
+                source_range: p.source_range,
             });
         }
 
@@ -338,7 +341,14 @@ impl ScenePlayer {
             let timeline_start = p.offset;
             let timeline_end = timeline_start + p.clip_dur;
 
-            let decode_buf = open_clip_video_source(&p.source, p.in_pt, p.video_w, p.video_h, fps)?;
+            let decode_buf = open_clip_video_source(
+                &p.source,
+                p.in_pt,
+                p.video_w,
+                p.video_h,
+                fps,
+                p.source_range,
+            )?;
 
             // Apply a static V1 audio gain once at open; an animated gain is driven
             // per-tick by the runner.
@@ -416,7 +426,14 @@ impl ScenePlayer {
                 };
                 let timeline_start = p.offset;
                 let timeline_end = timeline_start + clip_dur;
-                let decode_buf = open_clip_video_source(&p.source, in_pt, canvas.0, canvas.1, fps)?;
+                let decode_buf = open_clip_video_source(
+                    &p.source,
+                    in_pt,
+                    canvas.0,
+                    canvas.1,
+                    fps,
+                    p.source_range,
+                )?;
                 if has_audio {
                     let mixer_ref = mixer_arc
                         .get_or_insert_with(|| Arc::new(Mutex::new(AudioMixer::new(48_000))));
