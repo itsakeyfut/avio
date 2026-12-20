@@ -1407,7 +1407,7 @@ mod tests {
 
     #[test]
     fn input_open_valid_file_should_allocate_and_drop_cleanly() {
-        // ADR-0003 Confirmation (drop-once): a successfully opened container is an
+        // Drop-once: a successfully opened container is an
         // owned `InputFormatContext` that frees exactly once on drop via
         // `avformat_close_input` — no manual close, no double free. Skip gracefully
         // when the fixture or its demuxer is unavailable (e.g. CI's minimal FFmpeg

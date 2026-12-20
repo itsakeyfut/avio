@@ -14,9 +14,8 @@
 //! want UUIDs; that is deferred to the interchange work. `serde` derives arrive
 //! with the persistence work (#1426).
 //!
-//! The decision, and the alternatives weighed (a `slotmap` arena, UUIDs, or
-//! positional addressing), are recorded in ADR-0001
-//! (`docs/adr/0001-clip-and-track-identity.md`).
+//! Chosen over a `slotmap` arena, UUIDs, or positional addressing: a document-scoped,
+//! monotonic `u64` id is assigned to each clip and track and never reused.
 
 /// Stable identity of a [`Clip`](crate::Clip) within a [`Timeline`](crate::Timeline).
 ///

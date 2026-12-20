@@ -383,7 +383,7 @@ fn a_clip_contributing_a_fraction_of_a_frame_should_keep_all_of_them() {
 ///
 /// Two clips of 13.5 frames each meet half way through frame 13. They used to occupy
 /// 14 + 14 = 28 frames, each rounding its own fraction up, which counted the shared frame
-/// twice and made the programme a frame longer than its 0.9 s (#1972, ADR-0030). A clip
+/// twice and made the programme a frame longer than its 0.9 s (#1972). A clip
 /// now occupies the frames between its rounded start and its rounded end, so the two
 /// tile to 14 + 13 = 27: the length of the timeline, with every slot filled.
 #[test]

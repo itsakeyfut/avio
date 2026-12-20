@@ -1,7 +1,7 @@
 //! Mapping from the derived scene to an `ff-render` GPU plan (bridge Br2, #1625).
 //!
-//! This is the pure, device-free half of the GPU compositing bridge (ADR-0007,
-//! `docs/specs/gpu-compositing-bridge.md`): it translates avio's derived per-frame
+//! This is the pure, device-free half of the GPU compositing bridge
+//! (`docs/specs/gpu-compositing-bridge.md`): it translates avio's derived per-frame
 //! layer set into a [`GpuScenePlan`] describing how to composite the frame on the
 //! GPU, or reports a [`GpuMapping::Fallback`] when the frame contains anything the
 //! `ff-render` node set does not cover. It does **not** touch a GPU: building the
@@ -440,7 +440,7 @@ pub fn map_scene<L: GpuLayerSource>(layers: &[L], canvas: (u32, u32), t: Duratio
         // **added** to the layer scalar rather than replacing it: on the CPU both
         // apply — the compositor rotates the layer from `layer.rotation` and the
         // effect chain rotates again — and where `derive` neutralized the scalar
-        // (ADR-0005) the sum degrades to the step's own angle.
+        // the sum degrades to the step's own angle.
         let mut step_rotation = 0.0_f32;
         for step in layer.effects() {
             match classify_step(step, t) {
@@ -551,7 +551,7 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
             algorithm: map_scale_algo(*algorithm),
         }),
         // `ScaleAnimated` is the same resize step as `Scale` with a track for each
-        // dimension (`derive` emits it under ADR-0005 with the layer scalar
+        // dimension (`derive` emits it with the layer scalar
         // neutralized, sized as `canvas * factor`), so it maps to the same node
         // evaluated at the frame time. `map_scene` runs per frame, which is what
         // makes that sound — the same reason the animated blur/sharpen/vignette
@@ -569,8 +569,8 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
             height: round_u32(height.value_at(t)),
             algorithm: map_scale_algo(*algorithm),
         }),
-        // `RotateAnimated` is the rotation `derive` lifted off the layer scalar
-        // (ADR-0005), so it goes back onto the transform rather than into the
+        // `RotateAnimated` is the rotation `derive` lifted off the layer scalar,
+        // so it goes back onto the transform rather than into the
         // effect list — there is no GPU rotate *node*, rotation is a layer property.
         FilterStep::RotateAnimated { angle, fill_color } => {
             rotate_animated_step(angle.value_at(t), fill_color)
@@ -1332,8 +1332,8 @@ mod tests {
 
     #[test]
     fn map_scene_should_fold_rotate_animated_into_the_layer_rotation() {
-        // #1630. `derive` lifts an animated rotation off the layer scalar
-        // (ADR-0005); the mapping puts it back, per frame. Two times again, so a
+        // #1630. `derive` lifts an animated rotation off the layer scalar;
+        // the mapping puts it back, per frame. Two times again, so a
         // mapping that ignored the track cannot pass.
         let step = FilterStep::RotateAnimated {
             angle: AnimatedValue::Track(

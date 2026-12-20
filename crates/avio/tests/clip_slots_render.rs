@@ -1,4 +1,4 @@
-//! A clip renders exactly the frames it occupies, on both routes (#1972, ADR-0030).
+//! A clip renders exactly the frames it occupies, on both routes (#1972).
 //!
 //! A clip occupies the frames between its rounded start and its rounded end on the
 //! timeline. Before this, what a layer delivered was left to the filters, and #1974

@@ -2,7 +2,7 @@
 //!
 //! The safe wrapper layer currently returns bare `c_int` error codes; migrating
 //! those signatures to [`AvError`] and updating the downstream consumers is
-//! tracked in #1488 (ADR-0003). This module introduces the type: it wraps the
+//! tracked in #1488. This module introduces the type: it wraps the
 //! negative `c_int` FFmpeg returns, renders it through `av_strerror`, and exposes
 //! the `EAGAIN` / `EOF` drain states as predicates so the send/receive loop can
 //! read them without comparing raw codes.

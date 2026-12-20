@@ -723,7 +723,7 @@ impl SceneRunner {
                     let clip_tl_end = self.clips[active].timeline_end;
                     let clip_speed = self.clips[active].speed;
                     // Frames past `out_point` that feed the crossfade into the next
-                    // clip (ADR-0009). Without it this clip ends exactly where the next
+                    // clip. Without it this clip ends exactly where the next
                     // one starts, the branch below advances, and the transition-entry
                     // check further down is never reached — which is why an
                     // engine-derived scene never blended (#1737).

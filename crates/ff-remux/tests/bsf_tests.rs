@@ -9,7 +9,7 @@
 //!    Copying H.264 from MP4 into MPEG-TS therefore already yields Annex B. No code
 //!    in this crate makes that happen, so the test here is a **regression guard**: it
 //!    fails if the packet path ever stops going through `av_interleaved_write_frame`,
-//!    or if the flag is cleared. See ADR-0011.
+//!    or if the flag is cleared.
 //! 2. **What a caller has to ask for.** `extract_extradata`, `dump_extra` and the
 //!    `*_metadata` family are never inserted automatically, and reaching them is what
 //!    [`StreamCopyTrimmer::video_bsf`] exists for.

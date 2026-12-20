@@ -70,8 +70,7 @@ fn from_micros(micros: i64) -> Option<Duration> {
 }
 
 /// `Duration::try_from_secs_f64`, so a reading that cannot be represented reports no
-/// duration instead of aborting the process the way the panicking constructor does
-/// (ADR-0017).
+/// duration instead of aborting the process the way the panicking constructor does.
 fn seconds_to_duration(seconds: f64) -> Option<Duration> {
     Duration::try_from_secs_f64(seconds).ok()
 }

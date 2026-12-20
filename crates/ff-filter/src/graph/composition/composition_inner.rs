@@ -101,7 +101,7 @@ pub(super) fn build_video_composition(
     composition_duration: Option<Duration>,
 ) -> Result<FilterGraph, FilterError> {
     // Refused before any FFmpeg allocation: the filter path cannot build these
-    // operators correctly (#1753, ADR-0014; the implementation is #1784).
+    // operators correctly (#1753; the implementation is #1784).
     if let Some(layer) = layers
         .iter()
         .find(|l| !l.composite_op.is_filter_path_supported())
@@ -1245,7 +1245,7 @@ pub(super) fn build_realtime_composition(
     canvas: Option<(u32, u32)>,
 ) -> Result<(FilterGraph, Option<usize>), FilterError> {
     // Refused before any FFmpeg allocation: the filter path cannot build these
-    // operators correctly (#1753, ADR-0014; the implementation is #1784).
+    // operators correctly (#1753; the implementation is #1784).
     if let Some(layer) = layers
         .iter()
         .find(|l| !l.composite_op.is_filter_path_supported())
@@ -1263,7 +1263,7 @@ pub(super) fn build_realtime_composition(
 /// Unlike [`build_video_composition`] (which decodes internally via `movie`
 /// sources and is pulled to completion), this creates one `buffersrc` per layer
 /// so a host feeds externally-decoded frames per layer per tick. Every layer is
-/// placed in canvas pixels (ADR-0016): layer 0 is overlaid onto a hidden black
+/// placed in canvas pixels: layer 0 is overlaid onto a hidden black
 /// canvas `buffersrc` (the returned slot) unless placing it would be a per-frame
 /// copy, in which case it is the accumulator itself; layers 1.. are composited on
 /// top via the **same** `add_blend_normal_step` / `add_blend_photographic_step`
@@ -1347,7 +1347,7 @@ unsafe fn build_realtime_composition_unsafe(
     // (V1) effect animations (e.g. Ken Burns `CropAnimated`) are collected too.
     let mut animations: Vec<AnimationEntry> = Vec::new();
 
-    // The canvas every layer is placed on, in pixels (ADR-0016). `None` is a
+    // The canvas every layer is placed on, in pixels. `None` is a
     // standalone caller with no project canvas: the base layer's own size.
     let (canvas_w, canvas_h) = canvas.unwrap_or((layers[0].width, layers[0].height));
 
@@ -1958,7 +1958,7 @@ unsafe fn build_audio_mix_unsafe(
             // `add_atempo_chain` preserves it. So `speed` sounds different depending on
             // which builder a clip went through, and that difference is not settled:
             // making them agree would change what `speed` means in the editing model,
-            // which wants an ADR rather than a quiet choice here (#1863 records it and
+            // which wants a decision rather than a quiet choice here (#1863 records it and
             // does not decide).
             let result = if let crate::FilterStep::Speed { factor } = step {
                 // For small ratios (e.g. 1.5x) the SWR FIR is only ~48 taps, so the

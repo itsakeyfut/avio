@@ -14,6 +14,5 @@ This directory collects the conventions to follow when writing code across the a
 | [gpu.md](./gpu.md) | wgpu resource lifecycle, bytemuck, color (`ff-render`) |
 | [wgsl.md](./wgsl.md) | Shader naming, struct alignment, bindings (`ff-render`) |
 
-Design specs live in [`../specs/`](../specs/), and the rationale behind significant design and
-architecture decisions in [`../adr/`](../adr/) (Architecture Decision Records; see
-[when to write one](../adr/README.md#when-to-write-one)).
+Design specs live in [`../specs/`](../specs/). The reason behind a design decision is written as a
+short comment where the decision is implemented.

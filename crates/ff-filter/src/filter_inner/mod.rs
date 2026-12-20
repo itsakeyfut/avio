@@ -122,7 +122,7 @@ pub(crate) fn validate_filter_steps(steps: &[FilterStep]) -> Result<(), FilterEr
 /// `In`/`Out`/`Atop`/`Xor` need the backdrop's alpha, which the filter chain
 /// does not carry (#1784); building them would compute per-channel arithmetic
 /// and present it as Porter-Duff. So `build()` returns
-/// [`FilterError::UnsupportedCompositeOp`] instead (#1753, ADR-0014). This is
+/// [`FilterError::UnsupportedCompositeOp`] instead (#1753). This is
 /// the second step kind checked eagerly at `build()` (the first is
 /// `ParseDesc`), and unlike that one it is pure: no filter registry is consulted,
 /// so it reports the same way on a minimal `FFmpeg` build.

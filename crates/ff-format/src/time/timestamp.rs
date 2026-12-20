@@ -215,7 +215,7 @@ impl Timestamp {
         }
         // Decoders call this once per frame, so a negative value stays silent:
         // it is a codec delay such as Opus's pre-skip, which is ordinary media
-        // (ADR-0017) and not worth a line. A non-finite or overflowing value
+        // and not worth a line. A non-finite or overflowing value
         // means the container's own time base is unusable, which is.
         if !secs.is_finite() || secs > 0.0 {
             log::warn!(

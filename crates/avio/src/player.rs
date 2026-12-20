@@ -113,8 +113,8 @@ impl TimelinePlayer {
 
 /// Why the CPU compositor would refuse `timeline`, if it would.
 ///
-/// The filter path refuses `In`/`Out`/`Atop`/`Xor` when its graph is built (#1753,
-/// ADR-0014), and the runner then shows the base frame with that layer missing. So a
+/// The filter path refuses `In`/`Out`/`Atop`/`Xor` when its graph is built (#1753),
+/// and the runner then shows the base frame with that layer missing. So a
 /// timeline that needs one of them is refused here, before any decoding starts,
 /// whenever no GPU compositor is attached. Checked on the model rather than the
 /// derived scene so the message can name the track and clip, but with the same

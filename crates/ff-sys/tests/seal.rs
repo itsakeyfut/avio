@@ -1,4 +1,4 @@
-//! Regression guard for the ff-sys safe-layer seal (#1506 / #1473, ADR-0003).
+//! Regression guard for the ff-sys safe-layer seal (#1506 / #1473).
 //!
 //! The sealed part of the hand-written safe layer must expose **no** raw pointer
 //! in a public signature: every `*const` / `*mut` lives behind an owned RAII type

@@ -154,12 +154,13 @@ const TOL_SHAPEMASK_MEAN: f64 = 4.0;
 // two frames; a single frame is unblended on both paths and would be vacuous (RK-015).
 // The margin covers GPU-driver rounding on other machines.
 const TOL_MOTIONBLUR_MEAN: f64 = 15.0;
-// Placement (ADR-0016): the GPU places a layer via `LayerTransform` (bilinear sampling in
+// Placement: the GPU places a layer via `LayerTransform` (bilinear sampling in
 // `transform.wgsl`) where the CPU builds `scale=canvas*s` + `overlay` (sws). The geometry
 // is identical on both, so only the resampling of a scaled layer differs; a native-size
 // or canvas-sized layer is not resampled at all and measures bit-exact. The name is
-// historical (it certified the letterbox fit before ADR-0016); the tolerance covers
-// GPU-driver rounding elsewhere for the placement, clipping and native-size tests.
+// historical (it certified the letterbox fit before layers were placed in canvas space);
+// the tolerance covers GPU-driver rounding
+// elsewhere for the placement, clipping and native-size tests.
 const TOL_LETTERBOX_MEAN: f64 = 12.0;
 
 /// A deterministic non-uniform pattern: R ramps in x, G in y, B in x+y. A stretch,
@@ -498,7 +499,7 @@ fn overlay_placement_gpu_should_match_cpu_within_tolerance() {
 
 #[test]
 fn overlay_over_a_smaller_base_gpu_should_match_cpu_within_tolerance() {
-    // The fixture that pins the multiplier against the **canvas** (ADR-0016): a
+    // The fixture that pins the multiplier against the **canvas**: a
     // 0.5-scaled overlay over a 64x32 base in a 64x64 canvas is 32x32 at (0, 0), on both
     // routes. The base itself sits at its native size in the top half; nothing is
     // letterboxed.
@@ -581,7 +582,7 @@ fn offset_overlay_over_a_smaller_base_gpu_should_match_cpu_within_tolerance() {
 
 #[test]
 fn an_overlay_hanging_off_the_canvas_should_clip_like_the_cpu() {
-    // The canvas is the clipping bound on both paths (ADR-0016): `overlay` clips to its
+    // The canvas is the clipping bound on both paths: `overlay` clips to its
     // canvas-sized accumulator, the GPU to its target. An overhang used to fall back
     // (RK-020, when the base's letterbox band was the CPU's bound); now it is drawn and
     // clipped identically. 40 + 0.5 * 64 = 72 > 64, so the visible part is (40, 0)..(63, 31).
@@ -614,7 +615,7 @@ fn an_overlay_hanging_off_the_canvas_should_clip_like_the_cpu() {
 #[test]
 fn a_positioned_single_layer_gpu_should_match_cpu_within_tolerance() {
     // A lone layer is the compositor's base, and its transform renders in canvas space on
-    // every route (ADR-0016): (10, 4) scaled 0.5 on a 64x64 canvas lights
+    // every route: (10, 4) scaled 0.5 on a 64x64 canvas lights
     // (10, 4)..(41, 35) inclusive. This used to pin "ignored", which the CPU export never
     // was; the four-route check lives in `base_transform_tests`.
     let canvas = (64, 64);
@@ -724,7 +725,7 @@ fn passthrough_gpu_should_match_cpu_within_tolerance() {
 #[test]
 fn a_base_smaller_than_the_canvas_gpu_should_match_cpu_at_native_size() {
     // A 64x36 layer on a 64x64 canvas used to be letterboxed by both routes (#1661).
-    // Framing is a `FitMode` effect now (ADR-0016): the base sits at its native size from
+    // Framing is a `FitMode` effect now: the base sits at its native size from
     // the top-left and the rest of the canvas stays black, on both routes. Double-gated
     // (adapter + filters).
     let (fw, fh) = (64, 36);
@@ -2360,7 +2361,7 @@ fn gpu_compositor_should_fall_back_not_panic_for_unsupported_inputs() {
     };
 
     // A positioned layer and a mixed-aspect stack both used to be listed here. Neither
-    // is a refusal any more: every layer is placed in canvas space (ADR-0016), so they
+    // is a refusal any more: every layer is placed in canvas space, so they
     // are covered by `a_positioned_single_layer_gpu_should_match_cpu_within_tolerance`
     // and `overlay_over_a_smaller_base_gpu_should_match_cpu_within_tolerance`, which
     // assert the placement against the CPU instead of asserting a refusal.
@@ -2377,7 +2378,7 @@ fn gpu_compositor_should_fall_back_not_panic_for_unsupported_inputs() {
     );
 
     // A 64x1 sliver on a square canvas used to fall back because its *fit* rounded away
-    // to nothing (#1661). Nothing is fitted any more (ADR-0016): it sits at its native
+    // to nothing (#1661). Nothing is fitted any more: it sits at its native
     // size on the top row on both routes, so it is a parity case now, not a refusal.
     // Solid white, not a gradient: a one-row gradient's dim columns sit near the lit
     // threshold and the two routes' resampling can disagree on them (measured once in

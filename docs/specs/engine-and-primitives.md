@@ -4,7 +4,7 @@
 > #1326 (relocation + purification) and #1327 (immutable model redesign), both closed 2026-08-20.
 > Sections written as "design for #1327" therefore describe what was built, and are kept because
 > the rationale is the part worth preserving. Two things in here are not in the tree: the `ffx`
-> facade (accepted as ADR-0008, parked in `backlog-architecture`) and structural-sharing history
+> facade (decided, parked in `backlog-architecture`) and structural-sharing history
 > (#1352, deferred to v1.0.0); each says so where it appears. Internal doc.
 
 ## 1. Positioning decision
@@ -50,7 +50,7 @@ stateless primitives: decode / filter / composite / encode   (ff-*)
 - **preview == export**: both paths call the same `derive`, so the *model* side of the equality is
   structural. The executors are still two (`MultiTrackComposer` for export, `RealtimeComposer` for
   preview), so the rest of the equality is verified by test and not free. Treat a claim that they
-  agree as something to measure: they have disagreed on where the base layer sits (ADR-0016).
+  agree as something to measure: they have disagreed on where the base layer sits.
 - **Undo/Redo** is a history of immutable model versions.
 
 The model's immutable redesign, the pure `derive`, and Do/Undo were implemented in **#1327**. Their
@@ -75,8 +75,8 @@ Confirmed design (user-approved):
 - **History — snapshot versions.** An `Editor { history: Vec<Step>, cursor }` holds the version
   history: `apply` pushes a new version (truncating the redo tail), `undo`/`redo` move the cursor.
   Each step may carry a label for the host's undo menu, set by `apply_labeled` /
-  `commit_group_labeled` and read with `undo_label` / `redo_label`
-  ([ADR-0027](../adr/0027-a-history-label-belongs-to-the-editor-step.md)).
+  `commit_group_labeled` and read with `undo_label` / `redo_label`. The label belongs to the history
+  step, not to the `Command`, so a batch or a group can be named as one action.
   This is the North Star's "history of immutable versions"; structural sharing / diffs (im/rpds) are a
   later memory optimisation, not needed first.
 - **Unified `derive` — done (#1327, closed 2026-08-20).** `Timeline` is an immutable value with a pure
@@ -85,14 +85,14 @@ Confirmed design (user-approved):
   `MultiTrackComposer` and preview via `Timeline::to_scene` → runner → `RealtimeComposer` build their
   different layer types from the same shared derivation. The two executors still differ, so agreement
   between them is verified rather than free: measure the CPU routes against each other before claiming
-  parity, because they have disagreed (ADR-0016). Structural-sharing history, the one sub-item left
+  parity, because they have disagreed (on where the base layer sits, #1712). Structural-sharing history, the one sub-item left
   out, is #1352 in v1.0.0.
 - **Per-clip animation lives in the model uniformly.** Every continuous per-clip property carries its
   animation track in the model, and `derive` passes it through uniformly; a primitive may
   static-evaluate at `t=0` any track it does not yet animate (today the compositor static-evaluates
   `scale`/`rotation` and the mixer applies `pitch` as a static step, while `opacity`/`x`/`y`/`volume`
-  animate), with per-frame/per-sample animation landed per-primitive as follow-up. Rationale:
-  [ADR-0002](../adr/0002-per-clip-animation-in-the-model.md).
+  animate), with per-frame/per-sample animation landed per-primitive as follow-up. The model is the one
+  place an animation is authored, so a primitive catching up never changes the document.
 
 **Child issues (#1327):** **C1** `Command` + pure `apply`; **C2** `Editor` (history / undo / redo);
 **C3** extract a shared `derive` core across export/preview; **C4** unified `derive(model, t) -> Scene`
@@ -141,7 +141,7 @@ fields (rendering scale/rotation as static-at-t=0 nodes, matching export; `compo
 still rendered as `Over` until C4b). This closes gaps 2 and 3 for preview overlays. **Deferred (Q2):**
 exact pixel-parity (the realtime `rgba` output vs export's `yuv420p`) and the overlay force-scale are left
 to a canvas-reconciliation follow-up (#1782). The base-track (V1) placement is settled: every layer is
-placed in canvas space on every route (ADR-0016), and the realtime composer composites onto a canvas-sized
+placed in canvas space on every route, and the realtime composer composites onto a canvas-sized
 accumulator rather than the base's own size.
 
 **C4b (done):** preview renders `composite_op` (gap 1 closed). `build_realtime_composition` now dispatches
@@ -195,8 +195,8 @@ The v0.18.0 bridge adds a **third compositor path**: `ff-render`'s GPU composito
 preview and export with automatic CPU fallback (the two CPU compositors above stay the correctness reference).
 The mapping from the derived layer set (`VideoLayer` / `RealtimeLayerDescriptor`) to `ff-render`'s
 `Compositor` / `RenderGraph` lives in a `gpu`-gated `avio` module, and fallback is whole-frame (a frame runs on
-CPU when any layer uses a step with no GPU node, or no adapter is present). Rationale:
-[ADR-0007](../adr/0007-gpu-compositing-bridge.md); mapping contract:
+CPU when any layer uses a step with no GPU node, or no adapter is present). The GPU is the default and the
+CPU compositor stays the reference the GPU output is measured against; mapping contract:
 [`gpu-compositing-bridge.md`](./gpu-compositing-bridge.md).
 
 ## 3. Boundary principle (model vs primitive)
@@ -296,7 +296,7 @@ ff-decode → ff-analysis   (media analysis reads decoded frames; sits above ff-
   structurally model-free — the separation is enforced by dependency direction, not discipline.
 - `avio` stops being a facade-only crate. It defines the editing-model types (and, in #1327, the
   derivation, immutable state, and undo). It still re-exports the model-facing primitive types.
-- **`ffx` is a decision, not yet a crate.** ADR-0008 accepts a primitive-family facade that would
+- **`ffx` is a decision, not yet a crate.** The plan is a primitive-family facade that would
   aggregate the whole `ff-*` family under namespaced modules (`ffx::decode`, `ffx::filter`,
   `ffx::render`, ...) with feature gating (a lightweight `default` core; `render`/wgpu, `preview`,
   `analysis`, `stream`, `serde`, `hwaccel`, `gpl` behind features), after which `avio` would depend
@@ -304,7 +304,7 @@ ff-decode → ff-analysis   (media analysis reads decoded frames; sits above ff-
   depends on the ten `ff-*` crates directly. The work is parked in the `backlog-architecture`
   milestone (#1673 through #1678, which includes updating these docs when it lands), so this
   paragraph describes the target and not the tree. The rationale still holds: it would keep `avio`
-  the engine rather than the facade (ADR-0004), and give the family a single boundary for a possible
+  the engine rather than the facade, and give the family a single boundary for a possible
   engine/primitives repository split.
 - Versioning: **lockstep across all 14 crates**. Independent per-crate versioning was adopted for
   v0.16.0 and reverted in #1407; one shared `[workspace.package]` version is released at a time, and
