@@ -86,8 +86,8 @@ pub use network::NetworkOptions;
 pub use pixel::PixelFormat;
 pub use sample::SampleFormat;
 pub use stream::{
-    AudioStreamInfo, AudioStreamInfoBuilder, SubtitleStreamInfo, SubtitleStreamInfoBuilder,
-    VideoStreamInfo, VideoStreamInfoBuilder,
+    AudioStreamInfo, AudioStreamInfoBuilder, FieldOrder, SubtitleStreamInfo,
+    SubtitleStreamInfoBuilder, VideoStreamInfo, VideoStreamInfoBuilder,
 };
 pub use text::{Anchor, TextSpec, TextStyle};
 pub use time::{Beats, Rational, Tempo, Timecode, Timestamp};

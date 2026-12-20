@@ -7,6 +7,22 @@ use crate::color::{ColorPrimaries, ColorRange, ColorSpace};
 use crate::pixel::PixelFormat;
 use crate::time::Rational;
 
+/// How a frame's two fields are ordered in time.
+///
+/// A deinterlacer reads this to know which field to show first, so a wrong value makes
+/// motion judder or comb.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum FieldOrder {
+    /// Each frame is one moment in time; there are no fields to order.
+    Progressive,
+    /// The top field is displayed first.
+    TopFieldFirst,
+    /// The bottom field is displayed first.
+    BottomFieldFirst,
+}
+
 /// Information about a video stream within a media file.
 ///
 /// This struct contains all metadata needed to understand and process
@@ -60,6 +76,8 @@ pub struct VideoStreamInfo {
     color_primaries: ColorPrimaries,
     /// Sample (pixel) aspect ratio, or `None` when the file does not record one.
     sample_aspect_ratio: Option<Rational>,
+    /// Field order, or `None` when the file does not record one.
+    field_order: Option<FieldOrder>,
     /// Whether the linked build has a decoder for this stream.
     ///
     /// `None` means nobody asked, which is what a hand-built value carries: only a
@@ -204,6 +222,15 @@ impl VideoStreamInfo {
         self.sample_aspect_ratio
     }
 
+    /// Returns the order in which the stream's fields are displayed, or `None` when the
+    /// file does not record one. A file can record it wrongly; a deinterlacer that trusts
+    /// a wrong order produces combing.
+    #[must_use]
+    #[inline]
+    pub const fn field_order(&self) -> Option<FieldOrder> {
+        self.field_order
+    }
+
     /// Returns the width the picture is displayed at: the coded width times the
     /// [sample aspect ratio](Self::sample_aspect_ratio), rounded to the nearest
     /// even number (4:2:0 needs it), or the coded width when there is no ratio.
@@ -342,6 +369,7 @@ impl Default for VideoStreamInfo {
             color_range: ColorRange::default(),
             color_primaries: ColorPrimaries::default(),
             sample_aspect_ratio: None,
+            field_order: None,
             decoder_available: None,
         }
     }
@@ -364,6 +392,7 @@ pub struct VideoStreamInfoBuilder {
     color_range: ColorRange,
     color_primaries: ColorPrimaries,
     sample_aspect_ratio: Option<Rational>,
+    field_order: Option<FieldOrder>,
     decoder_available: Option<bool>,
 }
 
@@ -474,6 +503,13 @@ impl VideoStreamInfoBuilder {
         self
     }
 
+    /// Sets the field order the file records.
+    #[must_use]
+    pub fn field_order(mut self, order: FieldOrder) -> Self {
+        self.field_order = Some(order);
+        self
+    }
+
     /// Builds the `VideoStreamInfo`.
     #[must_use]
     pub fn build(self) -> VideoStreamInfo {
@@ -492,6 +528,7 @@ impl VideoStreamInfoBuilder {
             color_range: self.color_range,
             color_primaries: self.color_primaries,
             sample_aspect_ratio: self.sample_aspect_ratio,
+            field_order: self.field_order,
             decoder_available: self.decoder_available,
         }
     }
