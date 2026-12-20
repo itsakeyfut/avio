@@ -1,0 +1,25 @@
+name: Tracking issue
+description: A feature made of several issues, each of which lands on its own.
+title: "Tracking issue for "
+labels: ["T-Tracking-Issue"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What the feature is and why it is wanted.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: The sub-issues, in the order they land. Link them as sub-issues too.
+      placeholder: |
+        - [ ] #123
+        - [ ] #124
+  - type: textarea
+    id: unresolved
+    attributes:
+      label: Unresolved questions
+      description: What still has to be decided before the feature is done.

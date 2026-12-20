@@ -1,0 +1,31 @@
+name: Experiment
+description: A question that has to be answered by measuring, because design alone cannot settle it.
+title: "experiment: "
+labels: ["T-Experiment"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: Asked so that an answer is possible. Name the issue this blocks.
+    validations:
+      required: true
+  - type: textarea
+    id: answer
+    attributes:
+      label: What counts as an answer
+      description: Written before anything runs, so the result cannot move it. Name the baseline, and a result that would refute the hypothesis.
+    validations:
+      required: true
+  - type: textarea
+    id: method
+    attributes:
+      label: How it is measured
+      description: The cases, the commands, and how the result is read.
+  - type: textarea
+    id: stop
+    attributes:
+      label: When to stop
+      description: The point at which "no" is the answer.
+    validations:
+      required: true
