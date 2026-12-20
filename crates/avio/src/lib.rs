@@ -59,9 +59,9 @@ pub use ff_format::subtitle::{SubtitleError, SubtitleEvent, SubtitleTrack};
 pub use ff_format::{
     AlphaMode, Anchor, AudioCodec, AudioFrame, AudioStreamInfo, AudioStreamInfoBuilder, Beats,
     ChannelLayout, ChapterInfo, ChapterInfoBuilder, Color, ColorPrimaries, ColorRange, ColorSpace,
-    ColorTransfer, ContainerInfo, ContainerInfoBuilder, ErrorSeverity, FormatError, FrameError,
-    Hdr10Metadata, MasteringDisplay, MediaError, MediaInfo, MediaInfoBuilder, NetworkOptions,
-    PixelFormat, Rational, SampleFormat, SubtitleCodec, SubtitleStreamInfo,
+    ColorTransfer, ContainerInfo, ContainerInfoBuilder, ErrorSeverity, FieldOrder, FormatError,
+    FrameError, Hdr10Metadata, MasteringDisplay, MediaError, MediaInfo, MediaInfoBuilder,
+    NetworkOptions, PixelFormat, Rational, SampleFormat, SubtitleCodec, SubtitleStreamInfo,
     SubtitleStreamInfoBuilder, Tempo, TempoError, TextSpec, TextStyle, Timecode, TimecodeError,
     Timestamp, VideoCodec, VideoFrame, VideoStreamInfo, VideoStreamInfoBuilder,
 };
@@ -129,6 +129,7 @@ mod gpu_preview;
 #[cfg(feature = "gpu")]
 mod gpu_transition;
 mod ids;
+mod interpretation;
 mod marker;
 #[cfg(feature = "serde")]
 mod project;
@@ -157,6 +158,7 @@ pub use gpu_preview::GpuPreviewCompositor;
 #[cfg(feature = "gpu")]
 pub use gpu_transition::{GpuTransition, map_transition};
 pub use ids::{ClipId, EffectId, GroupId, MarkerId, TrackId, TrackKind};
+pub use interpretation::{Interpretation, Interpreted, SourceInterpretation};
 pub use marker::Marker;
 #[cfg(feature = "serde")]
 pub use project::{PROJECT_FORMAT_VERSION, Project, ProjectError};
