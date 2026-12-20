@@ -150,16 +150,16 @@ See [perf.md](./perf.md). Critical paths only; not run in CI.
 ## CI notes
 
 - `cargo test --workspace` is **CI's** gate, not a local command: running it here saturates the
-  machine, so locally you scope to the crates you changed (`cargo xtask gate -p <crate>`, which runs
-  `cargo xtask test` for you) and let CI do the sweep. Integration tests self-skip where FFmpeg is
+  machine, so locally run the tests of what you changed (the changed crates' unit tests and
+  doctests, and the integration targets you touched, GPU targets with `--test-threads=1`) and let
+  CI do the sweep. Integration tests self-skip where FFmpeg is
   unavailable, so the sweep is expected to always pass.
 - CI clippy runs **without** `--tests` / `--all-targets`, so test-only lints (`expect_used`,
   `print_stdout`) do not gate CI. Non-test library code must stay clippy-clean; do not chase local
   `--tests` clippy errors that CI never runs.
 - **Nothing here runs tests at any feature configuration other than all-features.** The two jobs
   that execute tests both pass `--all-features` (`ci.yml`'s `cargo test --all --all-features` and
-  `coverage.yml`'s `cargo llvm-cov`), and `cargo xtask test` adds `--all-features` unless a
-  feature flag is given. The jobs that do use other configurations never run a test: `cargo check`
+  `coverage.yml`'s `cargo llvm-cov`); run local tests with `--all-features` too. The jobs that do use other configurations never run a test: `cargo check`
   / `cargo build` only compile, and the feature powerset job passes `--no-dev-deps`, which does not
   compile tests at all.
 

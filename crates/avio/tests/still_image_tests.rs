@@ -164,8 +164,8 @@ fn a_still_image_should_render_for_its_clips_duration() {
 ///
 /// The assertion is deliberately weak about *what* comes out (an unbounded still has no
 /// right length to assert) and strict about the render **returning at all**, which is the
-/// property that broke. A regression here reports as a `timeout` row from
-/// `cargo xtask test` rather than a failure, which is the only way a hang can surface.
+/// property that broke. A regression here shows up as a test run that never finishes
+/// rather than as a failure, which is the only way a hang can surface.
 #[test]
 fn an_unbounded_still_should_not_hang_the_export() {
     let src = assets_dir().join("img/hello-triangle.png");

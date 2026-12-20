@@ -49,7 +49,7 @@
 //! # Running
 //!
 //! Verification is a normal adapter-gated test (an `#[ignore]`d one would run neither
-//! locally, since `.claude/scripts/test.sh` passes no `--include-ignored`, nor on CI).
+//! locally, since the usual test commands pass no `--include-ignored`, nor on CI).
 //! Only regeneration is ignored:
 //!
 //! ```text
