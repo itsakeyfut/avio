@@ -514,6 +514,7 @@ pub(crate) fn video_layer(
         ClipSource::Solid(color) => LayerSource::Solid(*color),
     };
     VideoLayer {
+        source_range: clip.interpretation.color_range,
         source,
         proxy,
         x: transform.x,

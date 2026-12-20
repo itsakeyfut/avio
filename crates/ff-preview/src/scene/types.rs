@@ -124,6 +124,9 @@ pub struct ScenePlacement {
     /// is a deferred capability, so an animated pan uses its initial value (matching
     /// the export mixer).
     pub pan: AnimatedValue<f64>,
+    /// The colour range to read the source as, in place of what its file records;
+    /// `None` reads the file's own.
+    pub source_range: Option<ff_format::ColorRange>,
 }
 
 /// One dedicated audio-only track (A1, A2, …).

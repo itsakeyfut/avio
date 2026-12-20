@@ -72,6 +72,7 @@ pub struct VideoEncoderBuilder {
     pub(crate) pixel_format: Option<ff_format::PixelFormat>,
     pub(crate) hdr10_metadata: Option<ff_format::Hdr10Metadata>,
     pub(crate) color_space: Option<ff_format::ColorSpace>,
+    pub(crate) color_range: Option<ff_format::ColorRange>,
     pub(crate) color_transfer: Option<ff_format::ColorTransfer>,
     pub(crate) color_primaries: Option<ff_format::ColorPrimaries>,
     pub(crate) sample_aspect_ratio: Option<ff_format::Rational>,
@@ -113,6 +114,7 @@ impl std::fmt::Debug for VideoEncoderBuilder {
             .field("pixel_format", &self.pixel_format)
             .field("hdr10_metadata", &self.hdr10_metadata)
             .field("color_space", &self.color_space)
+            .field("color_range", &self.color_range)
             .field("color_transfer", &self.color_transfer)
             .field("color_primaries", &self.color_primaries)
             .field("sample_aspect_ratio", &self.sample_aspect_ratio)
@@ -152,6 +154,7 @@ impl VideoEncoderBuilder {
             pixel_format: None,
             hdr10_metadata: None,
             color_space: None,
+            color_range: None,
             color_transfer: None,
             color_primaries: None,
             sample_aspect_ratio: None,
@@ -642,6 +645,7 @@ impl VideoEncoder {
             pixel_format: builder.pixel_format,
             hdr10_metadata: builder.hdr10_metadata,
             color_space: builder.color_space,
+            color_range: builder.color_range,
             color_transfer: builder.color_transfer,
             color_primaries: builder.color_primaries,
             sample_aspect_ratio: builder.sample_aspect_ratio,
@@ -954,6 +958,7 @@ mod tests {
                 pixel_format: None,
                 hdr10_metadata: None,
                 color_space: None,
+                color_range: None,
                 color_transfer: None,
                 color_primaries: None,
                 sample_aspect_ratio: None,

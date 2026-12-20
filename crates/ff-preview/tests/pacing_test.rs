@@ -82,6 +82,7 @@ fn one_clip_scene() -> Scene {
                 volume: AnimatedValue::Static(0.0),
                 pitch: 0.0,
                 pan: AnimatedValue::Static(0.0),
+                source_range: None,
             }],
         }],
         audio_tracks: Vec::new(),

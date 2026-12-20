@@ -11,7 +11,8 @@
 #![allow(clippy::unused_self)]
 
 use super::color::{
-    color_primaries_to_av, color_space_to_av, color_transfer_to_av, pixel_format_to_av,
+    color_primaries_to_av, color_range_to_av, color_space_to_av, color_transfer_to_av,
+    pixel_format_to_av,
 };
 use super::{
     AVPixelFormat_AV_PIX_FMT_YUV420P, CString, EncodeError, VideoEncoderConfig, VideoEncoderInner,
@@ -295,6 +296,9 @@ impl VideoEncoderInner {
         // Apply explicit color overrides for pass 2 (mirrors pass 1; take priority over HDR10).
         if let Some(cs) = config.color_space {
             codec_ctx.set_colorspace(color_space_to_av(cs));
+        }
+        if let Some(range) = config.color_range {
+            codec_ctx.set_color_range(color_range_to_av(range));
         }
         if let Some(trc) = config.color_transfer {
             codec_ctx.set_color_trc(color_transfer_to_av(trc));

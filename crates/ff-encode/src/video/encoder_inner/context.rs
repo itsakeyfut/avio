@@ -11,8 +11,8 @@
 #![allow(clippy::unused_self)]
 
 use super::color::{
-    color_primaries_to_av, color_space_to_av, color_transfer_to_av, from_av_pixel_format,
-    pixel_format_to_av,
+    color_primaries_to_av, color_range_to_av, color_space_to_av, color_transfer_to_av,
+    from_av_pixel_format, pixel_format_to_av,
 };
 use super::options::audio_codec_to_id;
 use super::two_pass::AV_CODEC_FLAG_PASS1;
@@ -133,6 +133,7 @@ impl VideoEncoderInner {
         codec_opts: &[(String, String)],
         pixel_format: Option<&ff_format::PixelFormat>,
         color_space: Option<ff_format::ColorSpace>,
+        color_range: Option<ff_format::ColorRange>,
         color_transfer: Option<ff_format::ColorTransfer>,
         color_primaries: Option<ff_format::ColorPrimaries>,
         sample_aspect_ratio: Option<ff_format::Rational>,
@@ -244,6 +245,9 @@ impl VideoEncoderInner {
         // Apply explicit color overrides (take priority over HDR10 automatic defaults).
         if let Some(cs) = color_space {
             codec_ctx.set_colorspace(color_space_to_av(cs));
+        }
+        if let Some(range) = color_range {
+            codec_ctx.set_color_range(color_range_to_av(range));
         }
         if let Some(trc) = color_transfer {
             codec_ctx.set_color_trc(color_transfer_to_av(trc));

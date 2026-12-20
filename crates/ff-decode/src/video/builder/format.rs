@@ -1,6 +1,6 @@
 //! Output pixel format option for [`VideoDecoderBuilder`].
 
-use ff_format::PixelFormat;
+use ff_format::{ColorRange, PixelFormat};
 
 use super::VideoDecoderBuilder;
 
@@ -29,6 +29,16 @@ impl VideoDecoderBuilder {
     #[must_use]
     pub fn output_format(mut self, format: PixelFormat) -> Self {
         self.output_format = Some(format);
+        self
+    }
+
+    /// Reads the source as recorded in `range`, in place of the range its frames
+    /// carry. A converted frame (see [`output_format`](Self::output_format)) is
+    /// converted from that range, and a frame returned as decoded is tagged with it.
+    /// For a file whose tag is wrong.
+    #[must_use]
+    pub fn color_range(mut self, range: ColorRange) -> Self {
+        self.color_range = Some(range);
         self
     }
 }

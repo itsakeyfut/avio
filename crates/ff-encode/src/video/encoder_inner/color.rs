@@ -81,6 +81,16 @@ pub(super) fn from_av_pixel_format(fmt: AVPixelFormat) -> ff_format::PixelFormat
     }
 }
 
+/// Convert ff-format ColorRange to the FFmpeg AVColorRange constant.
+pub(super) fn color_range_to_av(range: ff_format::ColorRange) -> ff_sys::AVColorRange {
+    use ff_format::ColorRange;
+    match range {
+        ColorRange::Limited => ff_sys::AVColorRange_AVCOL_RANGE_MPEG,
+        ColorRange::Full => ff_sys::AVColorRange_AVCOL_RANGE_JPEG,
+        _ => ff_sys::AVColorRange_AVCOL_RANGE_UNSPECIFIED,
+    }
+}
+
 /// Convert ff-format ColorSpace to the FFmpeg AVColorSpace constant.
 pub(super) fn color_space_to_av(cs: ff_format::ColorSpace) -> ff_sys::AVColorSpace {
     use ff_format::ColorSpace;

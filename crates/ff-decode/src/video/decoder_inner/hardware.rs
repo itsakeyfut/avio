@@ -159,6 +159,9 @@ impl VideoDecoderInner {
         sw_frame.set_pkt_dts(self.frame.pkt_dts());
         sw_frame.set_duration(self.frame.duration());
         sw_frame.set_time_base(self.frame.time_base());
+        // `av_hwframe_transfer_data` copies pixels, not properties, so the range the
+        // RGBA conversion reads has to be carried by hand like the timing (#1979).
+        sw_frame.set_color_range(self.frame.color_range());
 
         // Replace self.frame with the software frame. `move_ref` transfers
         // sw_frame's buffers into self.frame, leaving sw_frame blank (freed on

@@ -1915,6 +1915,11 @@ impl Frame {
     pub fn pts(&self) -> i64 {
         0
     }
+    #[must_use]
+    pub fn color_range(&self) -> AVColorRange {
+        AVColorRange_AVCOL_RANGE_UNSPECIFIED
+    }
+    pub fn set_color_range(&mut self, _range: AVColorRange) {}
     pub fn set_pts(&mut self, _pts: i64) {}
     #[must_use]
     pub fn pkt_dts(&self) -> i64 {
@@ -2169,6 +2174,12 @@ pub struct ScaleContext {
 }
 
 impl ScaleContext {
+    /// # Errors
+    /// Stub; never executed on docs.rs.
+    pub fn set_input_range(&mut self, _full: bool) -> Result<(), crate::AvError> {
+        Err(crate::AvError::new(-1))
+    }
+
     /// # Errors
     /// Stub; never executed on docs.rs.
     pub fn new(

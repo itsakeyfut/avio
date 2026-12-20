@@ -79,6 +79,7 @@ fn multi_track_composition_should_produce_valid_mp4_output() {
 
     let mut composer = match MultiTrackComposer::new(CANVAS_W, CANVAS_H)
         .add_layer(VideoLayer {
+            source_range: None,
             source: LayerSource::File(src1_path.clone()),
             proxy: None,
             x: AnimatedValue::Static(0.0),
@@ -92,6 +93,7 @@ fn multi_track_composition_should_produce_valid_mp4_output() {
             effects: vec![],
         })
         .add_layer(VideoLayer {
+            source_range: None,
             source: LayerSource::File(src2_path.clone()),
             proxy: None,
             x: AnimatedValue::Static(160.0),
@@ -105,6 +107,7 @@ fn multi_track_composition_should_produce_valid_mp4_output() {
             effects: vec![],
         })
         .add_layer(VideoLayer {
+            source_range: None,
             source: LayerSource::File(src3_path.clone()),
             proxy: None,
             x: AnimatedValue::Static(0.0),
@@ -531,6 +534,7 @@ fn animated_opacity_fade_should_darken_composite_over_time() {
 
     let mut composer = match MultiTrackComposer::new(W, H)
         .add_layer(VideoLayer {
+            source_range: None,
             source: LayerSource::File(bg_path.clone()),
             proxy: None,
             x: AnimatedValue::Static(0.0),
@@ -544,6 +548,7 @@ fn animated_opacity_fade_should_darken_composite_over_time() {
             effects: vec![],
         })
         .add_layer(VideoLayer {
+            source_range: None,
             source: LayerSource::File(layer_path.clone()),
             proxy: None,
             x: AnimatedValue::Static(0.0),
@@ -668,6 +673,7 @@ fn compositor_should_evaluate_per_frame_scale_and_rotation() {
 
     let mut composer = match MultiTrackComposer::new(W, H)
         .add_layer(VideoLayer {
+            source_range: None,
             source: LayerSource::File(bg_path.clone()),
             proxy: None,
             x: AnimatedValue::Static(0.0),
@@ -681,6 +687,7 @@ fn compositor_should_evaluate_per_frame_scale_and_rotation() {
             effects: vec![],
         })
         .add_layer(VideoLayer {
+            source_range: None,
             source: LayerSource::File(layer_path.clone()),
             proxy: None,
             x: AnimatedValue::Static(0.0),
@@ -1053,6 +1060,7 @@ fn multi_track_composition_should_produce_yuv420p_frames() {
 
     let mut composer = match MultiTrackComposer::new(W, H)
         .add_layer(VideoLayer {
+            source_range: None,
             source: LayerSource::File(src_path.clone()),
             proxy: None,
             x: AnimatedValue::Static(0.0),
@@ -1103,6 +1111,7 @@ fn multi_track_composition_should_produce_yuv420p_frames() {
 #[test]
 fn composite_op_in_layer_should_be_rejected_at_build() {
     let layer = VideoLayer {
+        source_range: None,
         source: LayerSource::Lavfi("color=c=white:s=64x64:r=25:d=1".to_string()),
         proxy: None,
         x: AnimatedValue::Static(0.0),
@@ -1135,6 +1144,7 @@ fn composite_op_in_layer_should_be_rejected_at_build() {
 #[test]
 fn composite_op_under_layer_with_opacity_should_build_and_produce_frame() {
     let layer = VideoLayer {
+        source_range: None,
         source: LayerSource::Lavfi("color=c=white:s=64x64:r=25:d=1".to_string()),
         proxy: None,
         x: AnimatedValue::Static(0.0),
@@ -1182,6 +1192,7 @@ fn composite_op_under_layer_with_opacity_should_build_and_produce_frame() {
 #[test]
 fn trim_and_offset_effects_should_build_and_produce_frame() {
     let layer = VideoLayer {
+        source_range: None,
         source: LayerSource::Lavfi("color=c=white:s=64x64:r=25:d=2".to_string()),
         proxy: None,
         x: AnimatedValue::Static(0.0),
@@ -1277,6 +1288,7 @@ fn audio_trim_and_offset_effects_should_build_mix_and_pull() {
 #[test]
 fn xfade_effect_layer_should_build_and_produce_frame() {
     let layer_a = VideoLayer {
+        source_range: None,
         source: LayerSource::Lavfi("color=c=red:s=64x64:r=25:d=2".to_string()),
         proxy: None,
         x: AnimatedValue::Static(0.0),
@@ -1290,6 +1302,7 @@ fn xfade_effect_layer_should_build_and_produce_frame() {
         effects: vec![],
     };
     let layer_b = VideoLayer {
+        source_range: None,
         source: LayerSource::Lavfi("color=c=blue:s=64x64:r=25:d=2".to_string()),
         proxy: None,
         x: AnimatedValue::Static(0.0),
@@ -1337,6 +1350,7 @@ fn generated_solid_and_text_layers_should_compose_and_produce_frame() {
     use ff_format::{Color, TextSpec};
 
     let base = |source: LayerSource| VideoLayer {
+        source_range: None,
         source,
         proxy: None,
         x: AnimatedValue::Static(0.0),

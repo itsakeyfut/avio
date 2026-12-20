@@ -215,6 +215,7 @@ mod tests {
             volume: AnimatedValue::Static(0.0),
             pitch: 0.0,
             pan: AnimatedValue::Static(0.0),
+            source_range: None,
         };
         Scene {
             fps: 30.0,

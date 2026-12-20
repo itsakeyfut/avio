@@ -37,8 +37,9 @@ pub(crate) struct SwsRgbaConverter {
     /// `None` before the first `convert` call or after a geometry change.
     /// The owned [`ff_sys::ScaleContext`] frees the underlying `SwsContext` on drop.
     ctx: Option<ff_sys::ScaleContext>,
-    /// Cached `(src_w, src_h, format, dst_w, dst_h)` so geometry changes can be detected.
-    cache_key: Option<(u32, u32, PixelFormat, u32, u32)>,
+    /// Cached `(src_w, src_h, format, dst_w, dst_h, input range)` so a change of
+    /// geometry or range rebuilds the context, which fixes both when it is set up.
+    cache_key: Option<(u32, u32, PixelFormat, u32, u32, ff_format::ColorRange)>,
 }
 
 impl SwsRgbaConverter {
@@ -80,7 +81,8 @@ impl SwsRgbaConverter {
             return false;
         }
         let fmt = frame.format();
-        let key = (src_w, src_h, fmt, dst_w, dst_h);
+        let range = frame.color_range();
+        let key = (src_w, src_h, fmt, dst_w, dst_h, range);
 
         if self.cache_key.as_ref() != Some(&key) {
             let src_fmt = pixel_format_to_av(fmt);
@@ -96,7 +98,21 @@ impl SwsRgbaConverter {
                 dst_fmt,
                 ff_sys::swscale::scale_flags::FAST_BILINEAR,
             ) {
-                Ok(ctx) => self.ctx = Some(ctx),
+                Ok(mut ctx) => {
+                    // A context reads every input as limited until told otherwise
+                    // (#1985). The decoder tags each frame, with a clip's override
+                    // when it has one.
+                    // Stated for a known limited range too: a YUVJ format reads as
+                    // full by default.
+                    if range != ff_format::ColorRange::Unknown
+                        && let Err(e) = ctx.set_input_range(range == ff_format::ColorRange::Full)
+                    {
+                        log::warn!(
+                            "input range not applied format={fmt:?} range={range:?} error={e}"
+                        );
+                    }
+                    self.ctx = Some(ctx);
+                }
                 Err(e) => {
                     log::warn!(
                         "sws_getContext failed format={fmt:?} src={src_w}x{src_h} \

@@ -398,7 +398,9 @@ impl VideoDecoderInner {
         dst_frame.set_pts(frame.timestamp().pts());
 
         // SAFETY: `dst_frame` holds valid scaled image data in `av_format`.
-        let video_frame = unsafe { self.av_frame_to_video_frame(&dst_frame)? };
+        let mut video_frame = unsafe { self.av_frame_to_video_frame(&dst_frame)? };
+        // A resize keeps the YUV values, so it keeps the range they are in.
+        video_frame.set_color_range(frame.color_range());
 
         Ok(video_frame)
     }

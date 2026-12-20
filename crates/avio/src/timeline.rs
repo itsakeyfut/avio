@@ -773,6 +773,7 @@ impl Timeline {
             if let Some(ref lavfi_str) = lavfi_overlay {
                 use ff_filter::{BlendMode, CompositeOp, LayerSource};
                 composer = composer.add_layer(VideoLayer {
+                    source_range: None,
                     source: LayerSource::Lavfi(lavfi_str.clone()),
                     proxy: None,
                     x: AnimatedValue::Static(0.0),
@@ -1709,6 +1710,7 @@ fn video_placement(
         clip.transition
     };
     ff_preview::ScenePlacement {
+        source_range: clip.interpretation.color_range,
         // File clips decode; generated (Text/Solid) clips are rendered by the runner
         // via ff-filter's SolidSource/TextSource (the same filters export uses).
         source: match &clip.source {

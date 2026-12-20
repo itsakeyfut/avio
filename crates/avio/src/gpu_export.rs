@@ -581,9 +581,12 @@ impl ClipSource {
             .ok_or_else(|| TimelineError::TimelineRenderFailed {
                 reason: "gpu export: clip lost its file source".to_string(),
             })?;
-        let mut decoder = VideoDecoder::open(src)
-            .output_format(PixelFormat::Rgba)
-            .build()?;
+        let mut builder = VideoDecoder::open(src).output_format(PixelFormat::Rgba);
+        // The decoder's RGBA conversion is where this route reads the range (#1979).
+        if let Some(range) = clip.interpretation.color_range {
+            builder = builder.color_range(range);
+        }
+        let mut decoder = builder.build()?;
         // Eligibility guarantees a positive, finite rate, so the conform maths is well
         // defined; fall back to the timeline rate defensively.
         let src_fps = {
@@ -1514,6 +1517,21 @@ mod tests {
             return false;
         }
         true
+    }
+
+    #[test]
+    fn eligible_track_should_accept_a_clip_with_a_colour_range_override() {
+        // #1979: the override reaches this route through the decoder, not through a
+        // filter step the GPU has no node for, so it costs the clip nothing here.
+        let src = std::env::temp_dir().join("avio_eligible_range_probe.mp4");
+        if !probe_source_or_skip(&src, 64, 64, 30.0) {
+            return;
+        }
+        let mut clip = Clip::new(&src);
+        clip.interpretation.color_range = Some(ff_format::ColorRange::Full);
+        let eligible_now = eligible(&square_timeline(vec![clip]));
+        let _ = std::fs::remove_file(&src);
+        assert_eq!(eligible_now, Some(vec![0]));
     }
 
     #[test]
