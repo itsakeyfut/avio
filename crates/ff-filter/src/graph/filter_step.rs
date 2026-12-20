@@ -67,8 +67,28 @@ pub enum FilterStep {
     /// follows a [`Trim`](Self::Trim) so a placed clip's timeline offset is
     /// applied from zero.
     ResetPts,
+    /// Hold the stream's last frame for as long as it is pulled
+    /// (`tpad=stop=-1:stop_mode=clone`).
+    ///
+    /// The stream never ends on its own after this, so it must be followed by
+    /// something that ends it, normally a [`Trim`](Self::Trim) with an `end`.
+    /// Together they make a stream exactly as long as the trim says, whether
+    /// the source runs out first or not.
+    HoldLastFrame,
+    /// Conform the stream to `rate` frames per second
+    /// (`fps=fps={rate}:round=down`).
+    ///
+    /// `round=down` maps each input frame to the output slot at or before its
+    /// timestamp, so a slot shows the newest frame that has started by then: the
+    /// same choice a compositor makes when it holds the latest frame per output.
+    /// `rate` is formatted with `{}`, the full `f64` precision the composition's
+    /// own rate string uses, so the two parse to the same rational.
+    Fps {
+        /// Output frames per second.
+        rate: f64,
+    },
     /// Shift every frame's presentation timestamp forward by `seconds`
-    /// (`setpts=PTS+{seconds}/TB`). Places a layer later on the output timeline.
+    /// (`setpts=PTS+round({seconds}/TB)`). Places a layer later on the output timeline.
     OffsetPts { seconds: f64 },
     /// Scale to a new resolution using the given resampling algorithm.
     Scale {
@@ -1312,6 +1332,8 @@ impl FilterStep {
             Self::Format { .. } => "format",
             Self::SetParams { .. } => "setparams",
             Self::Trim { .. } => "trim",
+            Self::HoldLastFrame => "tpad",
+            Self::Fps { .. } => "fps",
             // "setpts" is checked at build-time (see Speed's note below).
             Self::ResetPts | Self::OffsetPts { .. } => "setpts",
             Self::Scale { .. } => "scale",
@@ -1515,7 +1537,14 @@ impl FilterStep {
                 (None, None) => String::new(),
             },
             Self::ResetPts => "PTS-STARTPTS".to_string(),
-            Self::OffsetPts { seconds } => format!("PTS+{seconds}/TB"),
+            // The same holding arguments a still uses, read off this build's
+            // `tpad` options (`stop=-1` is the infinite setting).
+            Self::HoldLastFrame => "stop=-1:stop_mode=clone".to_string(),
+            Self::Fps { rate } => format!("fps={rate}:round=down"),
+            // Rounded to whole time-base units rather than truncated: after an `fps`
+            // step the time base is one frame, and `2.0353666/TB` evaluating to
+            // 60.99999 would place the layer a frame early when stored (#1972).
+            Self::OffsetPts { seconds } => format!("PTS+round({seconds}/TB)"),
             Self::Scale {
                 width,
                 height,
@@ -2814,5 +2843,20 @@ mod tests {
             .animation_entries("veff0")
             .is_empty()
         );
+    }
+    #[test]
+    fn fps_step_should_round_down_at_the_full_precision_rate() {
+        let step = FilterStep::Fps {
+            rate: 30_000.0 / 1001.0,
+        };
+        assert_eq!(step.filter_name(), "fps");
+        assert_eq!(step.args(), format!("fps={}:round=down", 30_000.0 / 1001.0));
+    }
+
+    #[test]
+    fn hold_last_frame_should_be_an_infinite_cloning_tpad() {
+        let step = FilterStep::HoldLastFrame;
+        assert_eq!(step.filter_name(), "tpad");
+        assert_eq!(step.args(), "stop=-1:stop_mode=clone");
     }
 }
