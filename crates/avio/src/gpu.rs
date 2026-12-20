@@ -2056,7 +2056,7 @@ mod tests {
             None,
             false,
         );
-        let descriptor = crate::derive::realtime_descriptor(&clip, &auto, 1920, 1080);
+        let descriptor = crate::derive::realtime_descriptor(&clip, &auto, 1920, 1080, None);
 
         let from_export = map_scene(
             std::slice::from_ref(&video_layer),

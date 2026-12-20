@@ -20,6 +20,16 @@ pub(super) fn extract_video_streams(ctx: &ff_sys::InputFormatContext) -> Vec<Vid
         .collect()
 }
 
+/// The container's sample aspect ratio when it is a positive ratio, else the
+/// bitstream's, as `av_guess_sample_aspect_ratio` chooses. The result may still be
+/// `0/1`, "not recorded", which `VideoStreamInfoBuilder::sample_aspect_ratio` stores
+/// as `None`.
+fn pick_sample_aspect_ratio(stream: ff_sys::AVRational, codec: ff_sys::AVRational) -> Rational {
+    let positive = |r: ff_sys::AVRational| r.num > 0 && r.den > 0;
+    let chosen = if positive(stream) { stream } else { codec };
+    Rational::new(chosen.num, chosen.den)
+}
+
 /// Extracts information from a single video stream handle.
 fn extract_single_video_stream(stream: ff_sys::StreamRef<'_>) -> VideoStreamInfo {
     let codecpar = stream.codecpar();
@@ -49,6 +59,13 @@ fn extract_single_video_stream(stream: ff_sys::StreamRef<'_>) -> VideoStreamInfo
     let color_range = map_color_range(codecpar.color_range());
     let color_primaries = map_color_primaries(codecpar.color_primaries());
 
+    // The sample (pixel) aspect ratio, read in `av_guess_sample_aspect_ratio`'s
+    // order: the container's (an MP4 `pasp`) when it records one, else the
+    // bitstream's. Neither recording one leaves `0/1`, which the builder keeps as
+    // "not recorded" (#1976).
+    let sample_aspect_ratio =
+        pick_sample_aspect_ratio(stream.sample_aspect_ratio(), codecpar.sample_aspect_ratio());
+
     // Extract duration if available
     let duration = extract_stream_duration(stream);
 
@@ -74,7 +91,8 @@ fn extract_single_video_stream(stream: ff_sys::StreamRef<'_>) -> VideoStreamInfo
         .frame_rate(frame_rate)
         .color_space(color_space)
         .color_range(color_range)
-        .color_primaries(color_primaries);
+        .color_primaries(color_primaries)
+        .sample_aspect_ratio(sample_aspect_ratio);
 
     if let Some(d) = duration {
         builder = builder.duration(d);
@@ -189,5 +207,24 @@ fn extract_frame_count(stream: ff_sys::StreamRef<'_>) -> Option<u64> {
         Some(nb_frames as u64)
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pick_sample_aspect_ratio_should_prefer_the_container_and_fall_back_to_the_bitstream() {
+        let r = |num, den| ff_sys::AVRational { num, den };
+        assert_eq!(
+            pick_sample_aspect_ratio(r(64, 45), r(16, 15)),
+            Rational::new(64, 45)
+        );
+        assert_eq!(
+            pick_sample_aspect_ratio(r(0, 1), r(16, 15)),
+            Rational::new(16, 15)
+        );
+        assert!(!pick_sample_aspect_ratio(r(0, 1), r(0, 1)).is_positive());
     }
 }

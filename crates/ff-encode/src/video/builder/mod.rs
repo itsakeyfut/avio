@@ -74,6 +74,7 @@ pub struct VideoEncoderBuilder {
     pub(crate) color_space: Option<ff_format::ColorSpace>,
     pub(crate) color_transfer: Option<ff_format::ColorTransfer>,
     pub(crate) color_primaries: Option<ff_format::ColorPrimaries>,
+    pub(crate) sample_aspect_ratio: Option<ff_format::Rational>,
     /// Binary attachments: (raw data, MIME type, filename).
     pub(crate) attachments: Vec<(Vec<u8>, String, String)>,
 }
@@ -114,6 +115,7 @@ impl std::fmt::Debug for VideoEncoderBuilder {
             .field("color_space", &self.color_space)
             .field("color_transfer", &self.color_transfer)
             .field("color_primaries", &self.color_primaries)
+            .field("sample_aspect_ratio", &self.sample_aspect_ratio)
             .field("attachments_count", &self.attachments.len())
             .finish()
     }
@@ -152,6 +154,7 @@ impl VideoEncoderBuilder {
             color_space: None,
             color_transfer: None,
             color_primaries: None,
+            sample_aspect_ratio: None,
             attachments: Vec::new(),
         }
     }
@@ -646,6 +649,7 @@ impl VideoEncoder {
             color_space: builder.color_space,
             color_transfer: builder.color_transfer,
             color_primaries: builder.color_primaries,
+            sample_aspect_ratio: builder.sample_aspect_ratio,
             attachments: builder.attachments,
             container: builder.container,
             faststart: builder.faststart,
@@ -957,6 +961,7 @@ mod tests {
                 color_space: None,
                 color_transfer: None,
                 color_primaries: None,
+                sample_aspect_ratio: None,
                 attachments: Vec::new(),
                 container: None,
                 faststart: false,

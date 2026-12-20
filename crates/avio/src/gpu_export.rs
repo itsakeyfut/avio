@@ -117,9 +117,15 @@ fn transitionless_layer(
     canvas: (u32, u32),
     frame_rate: f64,
 ) -> VideoLayer {
+    // `Placement::default()` but for the display size: the drain runs the transition
+    // itself, and reads past the out-point through `ClipSource` rather than through a
+    // widened trim. One placement for both branches, so a clip with a transition gets
+    // its squaring step as surely as one without (#1976).
+    let placement = derive::Placement {
+        display_size: crate::timeline::clip_display_size(clip),
+        ..derive::Placement::default()
+    };
     if clip.transition.is_none() {
-        // `Placement::default()`: the drain runs the transition itself, and reads past the
-        // out-point through `ClipSource` rather than through a widened trim.
         return derive::video_layer(
             clip,
             0,
@@ -127,7 +133,7 @@ fn transitionless_layer(
             canvas.0,
             canvas.1,
             frame_rate,
-            &derive::Placement::default(),
+            &placement,
             None,
             // Never a still: `eligible_one_track` declines a single-image source, so a
             // timeline holding one takes the CPU route and never reaches here (#1802).
@@ -143,7 +149,7 @@ fn transitionless_layer(
         canvas.0,
         canvas.1,
         frame_rate,
-        &derive::Placement::default(),
+        &placement,
         None,
         false,
     )
@@ -1439,6 +1445,58 @@ mod tests {
         }
         enc.finish().ok()?;
         Some(())
+    }
+
+    #[test]
+    fn transitionless_layer_should_square_an_anamorphic_clip_with_or_without_a_transition() {
+        // #1976: both branches build the layer, and the one for a clip carrying a
+        // transition is the one that is easy to leave on a bare default placement.
+        use ff_encode::{VideoCodec, VideoEncoder};
+        use ff_format::{PixelFormat as PF, Rational, VideoFrame};
+
+        let src = std::env::temp_dir().join("avio_gpu_export_sar_layer.mp4");
+        let _ = std::fs::remove_file(&src);
+        let Ok(mut enc) = VideoEncoder::create(&src)
+            .video(720, 576, 30.0)
+            .video_codec(VideoCodec::Mpeg4)
+            .sample_aspect_ratio(Rational::new(64, 45))
+            .build()
+        else {
+            return;
+        };
+        for i in 0..4 {
+            if enc
+                .push_video(&VideoFrame::new_black(720, 576, PF::Yuv420p, i))
+                .is_err()
+            {
+                return;
+            }
+        }
+        if enc.finish().is_err() || ff_probe::open(&src).is_err() {
+            let _ = std::fs::remove_file(&src);
+            return;
+        }
+        let track = square_timeline(vec![Clip::new(&src)]).video_tracks[0].clone();
+        for clip in [
+            Clip::new(&src),
+            Clip::new(&src).with_transition(XfadeTransition::Fade, Duration::from_millis(100)),
+        ] {
+            let layer = transitionless_layer(&clip, &track, (1280, 720), 30.0);
+            assert!(
+                layer.effects.iter().any(|s| matches!(
+                    s,
+                    FilterStep::Scale {
+                        width: 1024,
+                        height: 576,
+                        ..
+                    }
+                )),
+                "transition={:?}: {:?}",
+                clip.transition.is_some(),
+                layer.effects
+            );
+        }
+        let _ = std::fs::remove_file(&src);
     }
 
     /// Encodes `src` and confirms it can be read back, so a probe-gated eligibility test
