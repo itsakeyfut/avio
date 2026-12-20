@@ -65,6 +65,59 @@ pub enum Command {
         /// Clip to append (its id is replaced with a fresh one).
         clip: Box<Clip>,
     },
+    /// Place `clip` on `track` at timeline position `at`, opening a gap for it on
+    /// **every** track (an insert edit, #1825).
+    ///
+    /// The clip's own in- and out-points say which source it plays, and its timeline
+    /// length is that span divided by its speed. Everything at or after `at`, on
+    /// every video and audio track, moves later by that length, and so do the markers
+    /// at or after `at`. A clip that straddles `at` on any track is cut there: the left
+    /// piece keeps its id, and the right piece gets a fresh id and fresh effect ids and
+    /// moves with the rest. The right pieces of one group are linked in a new group,
+    /// as [`Command::SplitClip`] links them (ADR-0019). Opening the gap everywhere is
+    /// what keeps picture, dialogue and music in sync (ADR-0029). The placed clip gets
+    /// a fresh id and no group, as with [`Command::AddClip`].
+    ///
+    /// To place a linked video and audio pair, insert the video, then
+    /// [`OverwriteClip`](Self::OverwriteClip) the audio into the gap the insert opened
+    /// on its track, then [`GroupClips`](Self::GroupClips) the two, all inside one
+    /// [`Editor::begin_group`](crate::Editor::begin_group) …
+    /// [`commit_group`](crate::Editor::commit_group) so it is one undo step and the
+    /// minted ids can be read between steps.
+    ///
+    /// Fails with [`EditError::PlacementLengthUnknown`] when the clip has no known,
+    /// non-zero length, [`EditError::TrackLocked`] when the target track or any track
+    /// with a clip ending after `at` is locked, and [`EditError::ClipCannotServeTrack`]
+    /// when the track cannot play the clip's source.
+    InsertClip {
+        /// Track the clip is placed on.
+        track: TrackId,
+        /// Clip to place (its id is replaced with a fresh one).
+        clip: Box<Clip>,
+        /// Timeline position the clip starts at.
+        at: Duration,
+    },
+    /// Place `clip` on `track` at timeline position `at`, replacing whatever occupies
+    /// `[at, at + length)` on that track (an overwrite edit, #1825).
+    ///
+    /// Only `track` changes, and no clip moves. A clip entirely inside the span is
+    /// removed. A clip covered at its tail keeps the part before `at`; a clip covered
+    /// at its head keeps the part after the span, with its id. A clip covering the
+    /// whole span keeps both parts: the left with its id, the right with a fresh id.
+    /// The pieces keep their group, and a linked partner on another track is **not**
+    /// cut: overwriting the picture over someone talking keeps their voice. That is
+    /// the one place a grouped clip is cut without its partner (ADR-0029).
+    ///
+    /// Fails like [`InsertClip`](Self::InsertClip), except that only the target track
+    /// being locked refuses it.
+    OverwriteClip {
+        /// Track the clip is placed on.
+        track: TrackId,
+        /// Clip to place (its id is replaced with a fresh one).
+        clip: Box<Clip>,
+        /// Timeline position the clip starts at.
+        at: Duration,
+    },
     /// Remove the clip with id `clip`.
     ///
     /// A single-clip removal: a grouped member is removed on its own (the group
@@ -474,6 +527,11 @@ pub enum EditError {
         /// The requested end.
         end: Duration,
     },
+    /// An [`Command::InsertClip`] / [`Command::OverwriteClip`] clip has no known,
+    /// non-zero length (no out-point, or an empty span), so there is no gap or span
+    /// to make for it.
+    #[error("the clip to place has no known length")]
+    PlacementLengthUnknown,
     /// Canvas dimensions must be non-zero.
     #[error("invalid canvas: {width}x{height}")]
     InvalidCanvas {
@@ -584,6 +642,12 @@ pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditErr
                 find_track_mut(&mut next, *track).ok_or(EditError::TrackNotFound { id: *track })?;
             tr.clips.push(new_clip);
             next.next_clip_id += 1;
+        }
+        Command::InsertClip { track, clip, at } => {
+            insert_clip(&mut next, *track, clip, *at)?;
+        }
+        Command::OverwriteClip { track, clip, at } => {
+            overwrite_clip(&mut next, *track, clip, *at)?;
         }
         Command::RemoveClip { clip } => {
             if !remove_clip(&mut next, *clip) {
@@ -1071,7 +1135,13 @@ fn locked_target(timeline: &Timeline, command: &Command) -> Option<TrackId> {
         | Command::ReorderEffects { clip, .. } => locked_clip(*clip),
         Command::GroupClips { clips } => clips.iter().copied().find_map(locked_clip),
         // Track edits.
-        Command::AddClip { track, .. } | Command::RemoveTrack { track } => locked_track(*track),
+        Command::AddClip { track, .. }
+        | Command::OverwriteClip { track, .. }
+        | Command::RemoveTrack { track } => locked_track(*track),
+        // An insert moves or cuts whatever ends after `at`, on every track.
+        Command::InsertClip { track, at, .. } => {
+            locked_track(*track).or_else(|| locked_after(timeline, *at))
+        }
         // A locked track still accepts this one, and the rest name no track: adding a
         // track, the markers, the canvas and the frame rate. `Batch` is covered by the
         // guard re-entering `apply` for each sub-command.
@@ -1094,6 +1164,22 @@ fn locked_id(timeline: &Timeline, id: TrackId) -> Option<TrackId> {
         .chain(timeline.audio_tracks.iter())
         .find(|tr| tr.id == id)
         .filter(|tr| tr.lock)
+        .map(|tr| tr.id)
+}
+
+/// `Some(id)` of a locked track holding a clip that ends after `at`, or whose end
+/// is unknown: the clips an insert at `at` would move or cut.
+fn locked_after(timeline: &Timeline, at: Duration) -> Option<TrackId> {
+    timeline
+        .video_tracks
+        .iter()
+        .chain(timeline.audio_tracks.iter())
+        .filter(|tr| tr.lock)
+        .find(|tr| {
+            tr.clips
+                .iter()
+                .any(|c| clip_footprint(c).is_none_or(|f| c.offset + f > at))
+        })
         .map(|tr| tr.id)
 }
 
@@ -1131,7 +1217,9 @@ fn unservable_target(
         // Predicting the id `apply` would have minted would name a clip that does not
         // exist and never will, and that a later successful add would give to someone
         // else.
-        Command::AddClip { track, clip } => refuse(clip.id, *track, &clip.source),
+        Command::AddClip { track, clip }
+        | Command::InsertClip { track, clip, .. }
+        | Command::OverwriteClip { track, clip, .. } => refuse(clip.id, *track, &clip.source),
         Command::MoveClipToTrack { clip, to, .. } => {
             refuse(*clip, *to, &clip_of(timeline, *clip)?.source)
         }
@@ -1416,6 +1504,149 @@ fn ripple_delete_one(timeline: &mut Timeline, clip: ClipId) {
             }
         }
     }
+}
+
+/// The timeline length of a clip to be placed, or `None` when it is unknown or zero.
+fn placement_length(clip: &Clip) -> Option<Duration> {
+    clip_footprint(clip).filter(|f| !f.is_zero())
+}
+
+/// A caller-built clip made ready to enter the document: a fresh id, fresh effect
+/// ids, no group, placed at `at`. As [`Command::AddClip`] does it.
+fn placed_clip(timeline: &mut Timeline, clip: &Clip, at: Duration) -> Clip {
+    let mut placed = clip.clone();
+    placed.id = ClipId::from_raw(timeline.next_clip_id);
+    timeline.next_clip_id += 1;
+    placed.group = None;
+    placed.offset = at;
+    stamp_effect_ids(&mut placed, &mut timeline.next_effect_id);
+    placed
+}
+
+/// [`Command::InsertClip`]: opens a gap of the clip's length at `at` on every track
+/// and places the clip in it on `track`.
+///
+/// Each clip is classified from its own position before anything moves (RK-039):
+/// at or after `at` it moves; straddling `at` it is cut and its right piece moves;
+/// otherwise it stays.
+fn insert_clip(
+    timeline: &mut Timeline,
+    track: TrackId,
+    clip: &Clip,
+    at: Duration,
+) -> Result<(), EditError> {
+    let length = placement_length(clip).ok_or(EditError::PlacementLengthUnknown)?;
+    if find_track_mut(timeline, track).is_none() {
+        return Err(EditError::TrackNotFound { id: track });
+    }
+    let mut next_clip = timeline.next_clip_id;
+    let mut next_effect = timeline.next_effect_id;
+    let mut next_group = timeline.next_group_id;
+    // One new group per group that has a member cut, so its right pieces stay linked
+    // to each other and not to the left ones.
+    let mut regrouped: Vec<(GroupId, GroupId)> = Vec::new();
+    for tr in timeline
+        .video_tracks
+        .iter_mut()
+        .chain(timeline.audio_tracks.iter_mut())
+    {
+        let mut out = Vec::with_capacity(tr.clips.len() + 1);
+        for mut c in tr.clips.drain(..) {
+            if c.offset >= at {
+                c.offset += length;
+                out.push(c);
+                continue;
+            }
+            let straddles = clip_footprint(&c).is_none_or(|f| c.offset + f > at);
+            match straddles.then(|| split_clip(&c, at)).flatten() {
+                Some((left, mut right)) => {
+                    right.id = ClipId::from_raw(next_clip);
+                    next_clip += 1;
+                    stamp_effect_ids(&mut right, &mut next_effect);
+                    right.group = c.group.map(|g| {
+                        if let Some(&(_, new)) = regrouped.iter().find(|(old, _)| *old == g) {
+                            new
+                        } else {
+                            let new = GroupId::from_raw(next_group);
+                            next_group += 1;
+                            regrouped.push((g, new));
+                            new
+                        }
+                    });
+                    right.offset = at + length;
+                    out.push(left);
+                    out.push(right);
+                }
+                None => out.push(c),
+            }
+        }
+        tr.clips = out;
+    }
+    timeline.next_clip_id = next_clip;
+    timeline.next_effect_id = next_effect;
+    timeline.next_group_id = next_group;
+    for m in &mut timeline.markers {
+        if m.pts >= at {
+            m.pts += length;
+        }
+    }
+    let placed = placed_clip(timeline, clip, at);
+    let tr = find_track_mut(timeline, track).ok_or(EditError::TrackNotFound { id: track })?;
+    tr.clips.push(placed);
+    tr.clips.sort_by_key(|c| c.offset);
+    Ok(())
+}
+
+/// [`Command::OverwriteClip`]: replaces `[at, at + length)` on `track` with the clip.
+/// Only `track` changes; each clip there is classified from its own position.
+fn overwrite_clip(
+    timeline: &mut Timeline,
+    track: TrackId,
+    clip: &Clip,
+    at: Duration,
+) -> Result<(), EditError> {
+    let length = placement_length(clip).ok_or(EditError::PlacementLengthUnknown)?;
+    let end = at + length;
+    let mut next_clip = timeline.next_clip_id;
+    let mut next_effect = timeline.next_effect_id;
+    let tr = find_track_mut(timeline, track).ok_or(EditError::TrackNotFound { id: track })?;
+    let mut out = Vec::with_capacity(tr.clips.len() + 2);
+    for c in tr.clips.drain(..) {
+        let c_end = clip_footprint(&c).map(|f| c.offset + f);
+        let overlaps = c.offset < end && c_end.is_none_or(|e| e > at);
+        if !overlaps {
+            out.push(c);
+            continue;
+        }
+        let left = (c.offset < at)
+            .then(|| split_clip(&c, at).map(|(l, _)| l))
+            .flatten();
+        let right = c_end
+            .is_none_or(|e| e > end)
+            .then(|| split_clip(&c, end).map(|(_, r)| r))
+            .flatten();
+        match (left, right) {
+            (Some(l), Some(mut r)) => {
+                // Both sides survive: the right one is a new clip in the same group.
+                r.id = ClipId::from_raw(next_clip);
+                next_clip += 1;
+                stamp_effect_ids(&mut r, &mut next_effect);
+                out.push(l);
+                out.push(r);
+            }
+            // One side survives: it is still the clip, so it keeps its id.
+            (Some(piece), None) | (None, Some(piece)) => out.push(piece),
+            (None, None) => {}
+        }
+    }
+    tr.clips = out;
+    timeline.next_clip_id = next_clip;
+    timeline.next_effect_id = next_effect;
+    let placed = placed_clip(timeline, clip, at);
+    let tr = find_track_mut(timeline, track).ok_or(EditError::TrackNotFound { id: track })?;
+    tr.clips.push(placed);
+    tr.clips.sort_by_key(|c| c.offset);
+    Ok(())
 }
 
 /// Whether `[start, end)` is a non-empty range inside `clip`'s timeline span. The end
@@ -5040,5 +5271,304 @@ mod tests {
             clips[2].id, b,
             "the neighbour is untouched apart from its move"
         );
+    }
+    // --- insert and overwrite (#1825, ADR-0029) ---
+
+    /// Video track: `a` 0..4 and `b` 4..8. Audio track: `d` 0..8. A marker at 5 s.
+    fn two_tracks() -> (Timeline, ClipId, ClipId, ClipId) {
+        let t = Timeline::builder()
+            .canvas(1920, 1080)
+            .frame_rate(30.into())
+            .video_track(vec![
+                Clip::new("a.mp4").trim(Duration::ZERO, secs(4.0)),
+                Clip::new("b.mp4")
+                    .trim(Duration::ZERO, secs(4.0))
+                    .offset(secs(4.0)),
+            ])
+            .audio_track(vec![Clip::new("d.wav").trim(Duration::ZERO, secs(8.0))])
+            .build()
+            .unwrap();
+        let t = apply(
+            &t,
+            &Command::AddMarker {
+                marker: Marker::new(secs(5.0)),
+            },
+        )
+        .unwrap();
+        let (a, b) = (clip_id(&t, 0), clip_id(&t, 1));
+        let d = t.audio_tracks()[0].clips[0].id;
+        (t, a, b, d)
+    }
+
+    fn shot(secs_long: f64) -> Box<Clip> {
+        Box::new(Clip::new("shot.mp4").trim(Duration::ZERO, secs(secs_long)))
+    }
+
+    fn spans(clips: &[Clip]) -> Vec<(Duration, Option<Duration>, Option<Duration>)> {
+        clips
+            .iter()
+            .map(|c| (c.offset, c.in_point, c.out_point))
+            .collect()
+    }
+
+    #[test]
+    fn insert_should_open_the_gap_on_every_track_and_place_the_clip() {
+        let (t, a, b, d) = two_tracks();
+        let v = track0(&t);
+        let out = apply(
+            &t,
+            &Command::InsertClip {
+                track: v,
+                clip: shot(2.0),
+                at: secs(4.0),
+            },
+        )
+        .unwrap();
+        let video = &out.video_tracks()[0].clips;
+        assert_eq!(
+            spans(video),
+            vec![
+                (secs(0.0), Some(secs(0.0)), Some(secs(4.0))),
+                (secs(4.0), Some(secs(0.0)), Some(secs(2.0))),
+                (secs(6.0), Some(secs(0.0)), Some(secs(4.0))),
+            ]
+        );
+        assert_eq!((video[0].id, video[2].id), (a, b));
+        assert!(video[1].id.is_set() && ![a, b, d].contains(&video[1].id));
+        // The audio straddling 4 s is cut there and its right piece moves.
+        let audio = &out.audio_tracks()[0].clips;
+        assert_eq!(
+            spans(audio),
+            vec![
+                (secs(0.0), Some(secs(0.0)), Some(secs(4.0))),
+                (secs(6.0), Some(secs(4.0)), Some(secs(8.0))),
+            ]
+        );
+        assert_eq!(audio[0].id, d, "the left piece keeps the id");
+        assert_ne!(audio[1].id, d);
+        assert_eq!(out.markers()[0].pts, secs(7.0), "a later marker moves");
+    }
+
+    #[test]
+    fn insert_should_relink_the_right_pieces_of_a_cut_group() {
+        let (t, v, _vt, _at) = video_and_audio();
+        let a = t.audio_tracks()[0].clips[0].id;
+        let t = apply(&t, &Command::GroupClips { clips: vec![v, a] }).unwrap();
+        let old = t.video_tracks()[0].clips[0].group;
+        let out = apply(
+            &t,
+            &Command::InsertClip {
+                track: track0(&t),
+                clip: shot(1.0),
+                at: secs(2.0),
+            },
+        )
+        .unwrap();
+        let vr = out.video_tracks()[0]
+            .clips
+            .iter()
+            .find(|c| c.offset == secs(3.0))
+            .unwrap();
+        let ar = out.audio_tracks()[0]
+            .clips
+            .iter()
+            .find(|c| c.offset == secs(3.0))
+            .unwrap();
+        assert_eq!(
+            vr.group, ar.group,
+            "the right pieces stay linked to each other"
+        );
+        assert!(vr.group.is_some());
+        assert_ne!(vr.group, old, "and not to the left pieces");
+        assert_eq!(out.video_tracks()[0].clips[0].group, old);
+    }
+
+    #[test]
+    fn insert_should_move_a_later_same_track_group_member_not_cut_it() {
+        // RK-039: `a` 0..10 and `b` 10..12 grouped on one track; inserting at 3 s must
+        // cut `a` and move `b`, deciding each from where it was.
+        let (t, a, b) = clip_then_neighbour();
+        let t = apply(&t, &Command::GroupClips { clips: vec![a, b] }).unwrap();
+        let out = apply(
+            &t,
+            &Command::InsertClip {
+                track: track0(&t),
+                clip: shot(5.0),
+                at: secs(3.0),
+            },
+        )
+        .unwrap();
+        let clips = &out.video_tracks()[0].clips;
+        let moved = clips.iter().find(|c| c.id == b).unwrap();
+        assert_eq!(
+            (moved.offset, moved.in_point, moved.out_point),
+            (secs(15.0), Some(secs(0.0)), Some(secs(2.0)))
+        );
+        assert_eq!(clips.len(), 4, "left of a, the shot, right of a, b");
+    }
+
+    #[test]
+    fn overwrite_should_handle_every_partial_cover_and_touch_no_other_track() {
+        // Video: a 0..4, b 4..8. Overwrite 3..5 covers a's tail and b's head.
+        let (t, a, b, d) = two_tracks();
+        let v = track0(&t);
+        let out = apply(
+            &t,
+            &Command::OverwriteClip {
+                track: v,
+                clip: shot(2.0),
+                at: secs(3.0),
+            },
+        )
+        .unwrap();
+        let video = &out.video_tracks()[0].clips;
+        assert_eq!(
+            spans(video),
+            vec![
+                (secs(0.0), Some(secs(0.0)), Some(secs(3.0))),
+                (secs(3.0), Some(secs(0.0)), Some(secs(2.0))),
+                (secs(5.0), Some(secs(1.0)), Some(secs(4.0))),
+            ]
+        );
+        assert_eq!(
+            (video[0].id, video[2].id),
+            (a, b),
+            "each surviving side keeps its id"
+        );
+        let audio = &out.audio_tracks()[0].clips;
+        assert_eq!(
+            spans(audio),
+            vec![(secs(0.0), Some(secs(0.0)), Some(secs(8.0)))]
+        );
+        assert_eq!(audio[0].id, d);
+        assert_eq!(out.markers()[0].pts, secs(5.0), "nothing moves");
+    }
+
+    #[test]
+    fn overwrite_inside_a_clip_should_keep_both_sides() {
+        let (t, a, b) = clip_then_neighbour();
+        let out = apply(
+            &t,
+            &Command::OverwriteClip {
+                track: track0(&t),
+                clip: shot(2.0),
+                at: secs(3.0),
+            },
+        )
+        .unwrap();
+        let clips = &out.video_tracks()[0].clips;
+        assert_eq!(
+            spans(clips),
+            vec![
+                (secs(0.0), Some(secs(0.0)), Some(secs(3.0))),
+                (secs(3.0), Some(secs(0.0)), Some(secs(2.0))),
+                (secs(5.0), Some(secs(5.0)), Some(secs(10.0))),
+                (secs(10.0), Some(secs(0.0)), Some(secs(2.0))),
+            ]
+        );
+        assert_eq!(clips[0].id, a);
+        assert_ne!(clips[2].id, a, "the right side is a new clip");
+        assert_eq!(clips[3].id, b, "the next clip does not move");
+    }
+
+    #[test]
+    fn overwrite_covering_a_whole_clip_should_remove_it() {
+        let (t, a, b, _) = two_tracks();
+        let out = apply(
+            &t,
+            &Command::OverwriteClip {
+                track: track0(&t),
+                clip: shot(4.0),
+                at: secs(4.0),
+            },
+        )
+        .unwrap();
+        let clips = &out.video_tracks()[0].clips;
+        assert_eq!(clips.len(), 2);
+        assert_eq!(clips[0].id, a);
+        assert!(clips.iter().all(|c| c.id != b), "b was entirely covered");
+    }
+
+    #[test]
+    fn overwrite_should_leave_a_linked_partner_uncut() {
+        let (t, v, _vt, _at) = video_and_audio();
+        let a = t.audio_tracks()[0].clips[0].id;
+        let t = apply(&t, &Command::GroupClips { clips: vec![v, a] }).unwrap();
+        let out = apply(
+            &t,
+            &Command::OverwriteClip {
+                track: track0(&t),
+                clip: shot(1.0),
+                at: secs(1.0),
+            },
+        )
+        .unwrap();
+        assert_eq!(out.video_tracks()[0].clips.len(), 3);
+        assert_eq!(
+            spans(&out.audio_tracks()[0].clips),
+            vec![(secs(0.0), Some(secs(0.0)), Some(secs(4.0)))],
+            "the voice under the picture is kept"
+        );
+    }
+
+    #[test]
+    fn placing_a_clip_of_unknown_length_should_fail_and_change_nothing() {
+        let (t, _, _, _) = two_tracks();
+        for cmd in [
+            Command::InsertClip {
+                track: track0(&t),
+                clip: Box::new(Clip::new("open.mp4")),
+                at: secs(1.0),
+            },
+            Command::OverwriteClip {
+                track: track0(&t),
+                clip: Box::new(Clip::new("open.mp4")),
+                at: secs(1.0),
+            },
+        ] {
+            assert_eq!(
+                apply(&t, &cmd).unwrap_err(),
+                EditError::PlacementLengthUnknown
+            );
+        }
+    }
+
+    #[test]
+    fn placing_a_clip_a_track_cannot_serve_should_fail() {
+        let (t, _v, _video_track, audio_track) = video_and_audio();
+        let err = apply(
+            &t,
+            &Command::InsertClip {
+                track: audio_track,
+                clip: Box::new(text_clip()),
+                at: secs(1.0),
+            },
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, EditError::ClipCannotServeTrack { .. }),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn insert_should_be_refused_by_a_locked_track_it_would_change() {
+        // The video track is locked and its clip runs 0..4. Inserting on the unlocked
+        // audio track at 1 s would cut that clip, so the lock refuses it; at 4 s
+        // nothing on the locked track would change, so it goes through.
+        let (t, _clip, free, track) = locked_and_unlocked();
+        let audio = t.audio_tracks()[0].id;
+        let at = |s: f64| Command::InsertClip {
+            track: audio,
+            clip: Box::new(Clip::new("x.wav").trim(Duration::ZERO, secs(1.0))),
+            at: secs(s),
+        };
+        assert_eq!(
+            apply(&t, &at(1.0)).unwrap_err(),
+            EditError::TrackLocked { id: track }
+        );
+        let out = apply(&t, &at(4.0)).unwrap();
+        assert!(out.audio_tracks()[0].clips.iter().any(|c| c.id == free));
+        assert_eq!(out.audio_tracks()[0].clips.len(), 2);
     }
 }
