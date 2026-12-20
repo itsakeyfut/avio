@@ -126,6 +126,14 @@ impl Frame {
         unsafe { (*self.ptr.as_ptr()).pict_type }
     }
 
+    /// Returns the range the frame's YUV values were recorded in, as the decoder
+    /// set it (`AVCOL_RANGE_UNSPECIFIED` when nothing said).
+    #[must_use]
+    pub fn color_range(&self) -> crate::AVColorRange {
+        // SAFETY: `self.ptr` is a valid owned frame; `color_range` is a plain field.
+        unsafe { (*self.ptr.as_ptr()).color_range }
+    }
+
     /// Returns the presentation timestamp (in the frame's time base).
     #[must_use]
     pub fn pts(&self) -> i64 {
@@ -176,6 +184,12 @@ impl Frame {
     pub fn set_time_base(&mut self, time_base: AVRational) {
         // SAFETY: `self.ptr` is a valid owned frame; `time_base` is a plain field.
         unsafe { (*self.ptr.as_ptr()).time_base = time_base };
+    }
+
+    /// Sets the range the frame's YUV values were recorded in.
+    pub fn set_color_range(&mut self, range: crate::AVColorRange) {
+        // SAFETY: `self.ptr` is a valid owned frame; `color_range` is a plain field.
+        unsafe { (*self.ptr.as_ptr()).color_range = range };
     }
 
     /// Returns the number of audio samples per channel (audio frames).

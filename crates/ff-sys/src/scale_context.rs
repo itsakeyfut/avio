@@ -54,6 +54,58 @@ impl ScaleContext {
             .map(|ptr| Self { ptr })
     }
 
+    /// Tells the context which range the YUV input was recorded in: full (`pc`,
+    /// 0-255) or limited (`tv`, 16-235). Without this a context reads a plain YUV
+    /// input as limited, so a full-range source comes out with lifted blacks and
+    /// dimmed whites. The matrix, the output range and the picture adjustments are kept
+    /// as they are. A context whose input is not YUV has no input range: the call
+    /// succeeds and changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`AvError`] when libswscale rejects the change: the formats are
+    /// unsupported, or an intermediate context could not be set up.
+    pub fn set_input_range(&mut self, full: bool) -> Result<(), AvError> {
+        let mut inv_table: *mut c_int = std::ptr::null_mut();
+        let mut table: *mut c_int = std::ptr::null_mut();
+        let (mut src_range, mut dst_range) = (0, 0);
+        let (mut brightness, mut contrast, mut saturation) = (0, 0, 0);
+        // SAFETY: `self.ptr` is a live context owned by `self`. The getter writes
+        // through the out-pointers, all of which point at locals of the right type.
+        // The tables it returns alias the context's own; the setter copies them in
+        // with `memmove`, so passing them back is sound.
+        let ret = unsafe {
+            let ctx = self.ptr.as_ptr();
+            if crate::sws_getColorspaceDetails(
+                ctx,
+                &raw mut inv_table,
+                &raw mut src_range,
+                &raw mut table,
+                &raw mut dst_range,
+                &raw mut brightness,
+                &raw mut contrast,
+                &raw mut saturation,
+            ) < 0
+            {
+                return Err(AvError::new(crate::error_codes::EINVAL));
+            }
+            crate::sws_setColorspaceDetails(
+                ctx,
+                inv_table,
+                c_int::from(full),
+                table,
+                dst_range,
+                brightness,
+                contrast,
+                saturation,
+            )
+        };
+        if ret < 0 {
+            return Err(AvError::new(crate::error_codes::EINVAL));
+        }
+        Ok(())
+    }
+
     /// Scales / converts an owned source [`Frame`] into an owned destination
     /// [`Frame`] (safe wrapper).
     ///
