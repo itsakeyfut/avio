@@ -14,7 +14,7 @@ use super::types::{Scene, SceneSource};
 /// held frame is rendered *at* the canvas size, so a live resize leaves it stale
 /// (a decoded file is canvas-independent, so `held_frame_dims` is `None` and it is
 /// skipped). Rebuilt via [`ClipVideoSource::held`] so the synthetic advancing PTS
-/// is preserved (RK-019). A `(0, 0)` canvas (no size to render into) is a no-op.
+/// is preserved. A `(0, 0)` canvas (no size to render into) is a no-op.
 fn rebuild_held_on_resize(
     decode_buf: &mut ClipVideoSource,
     source: &SceneSource,
@@ -236,7 +236,7 @@ mod tests {
     #[ignore = "requires the color filter; run with -- --include-ignored"]
     fn layout_update_should_rebuild_generated_held_frame_on_canvas_resize() {
         // #1619: a live canvas resize of an already-open generated clip must rebuild
-        // its held frame at the new size. Probe-gated (RK-002): the color filter is
+        // its held frame at the new size. Probe-gated: the color filter is
         // absent on a minimal FFmpeg, so open yields no held frame and the test skips.
         let (mut runner, _handle) = match ScenePlayer::open(&solid_scene(16, 16)) {
             Ok(rh) => rh,

@@ -828,7 +828,7 @@ mod tests {
 
     // Exercises the decoder-recovery path across all three seek entry points in
     // sequence: each recovers the decoder from the prior worker (poisoned would
-    // surface as DecodeThreadPoisoned) and resumes decoding. Probe-gated (RK-002):
+    // surface as DecodeThreadPoisoned) and resumes decoding. Probe-gated:
     // skips when the fixture video is unavailable or EOF is reached early.
     #[test]
     fn seek_recovery_should_survive_interleaved_seek_variants() {

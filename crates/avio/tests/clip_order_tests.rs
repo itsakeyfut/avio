@@ -275,9 +275,9 @@ fn a_blended_top_layer_should_not_truncate_the_track_below() {
 ///
 /// Both routes are measured because both read the one composition length. A single
 /// untrimmed clip at offset 0 at unity speed is GPU-eligible, so the default route hands
-/// it to the GPU compositor and only `render_forcing_cpu` builds the CPU graph (RK-030).
+/// it to the GPU compositor and only `render_forcing_cpu` builds the CPU graph.
 /// The labels say which route was **asked for**, not which one ran: without the `gpu`
-/// feature or an adapter the default route falls back to the CPU (RK-028). The length has
+/// feature or an adapter the default route falls back to the CPU. The length has
 /// to be the same either way, which is what makes the assertion worth running anyway.
 #[test]
 fn an_untrimmed_clips_composition_should_be_as_long_as_its_video() {
@@ -288,7 +288,7 @@ fn an_untrimmed_clips_composition_should_be_as_long_as_its_video() {
         return;
     }
     // 0.5s of video at the timeline rate. Frames, not seconds: the canvas fixes the
-    // length whatever the layers do, so a duration cannot see this (RK-031).
+    // length whatever the layers do, so a duration cannot see this.
     const EXPECTED_FRAMES: usize = 15;
 
     for (tag, force_cpu) in [("forced-CPU", true), ("default", false)] {

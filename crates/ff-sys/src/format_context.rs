@@ -1411,7 +1411,7 @@ mod tests {
         // owned `InputFormatContext` that frees exactly once on drop via
         // `avformat_close_input` — no manual close, no double free. Skip gracefully
         // when the fixture or its demuxer is unavailable (e.g. CI's minimal FFmpeg
-        // build) so the test never flakes (RK-002).
+        // build) so the test never flakes.
         let path = std::path::PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../assets/audio/konekonoosanpo.mp3"

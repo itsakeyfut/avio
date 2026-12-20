@@ -19,7 +19,7 @@ use crate::analysis::LoudnessResult;
 
 /// Safe entry point for [`measure_loudness_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -231,7 +231,7 @@ unsafe fn read_f32_meta(
 
 /// Safe entry point for [`compute_ssim_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -463,7 +463,7 @@ unsafe fn compute_ssim_unsafe(reference: &Path, distorted: &Path) -> Result<f32,
 
 /// Safe entry point for [`compute_psnr_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership

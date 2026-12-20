@@ -1096,7 +1096,7 @@ fn lookup_color_name(name: &str) -> Option<Color> {
 /// `0x00FF00`), and `FFmpeg` carries `lightgrey` but no `lightgray` while every
 /// other grey is spelled `gray`. `ff-format` has no `FFmpeg` to ask at runtime, so
 /// `crates/ff-filter/tests/color_parse_reference_tests.rs` re-checks every row
-/// against it (RK-005: verify tokens against the real thing, not against docs).
+/// against it.
 const FFMPEG_COLOR_NAMES: &[(&str, [u8; 3])] = &[
     ("aliceblue", [0xF0, 0xF8, 0xFF]),
     ("antiquewhite", [0xFA, 0xEB, 0xD7]),

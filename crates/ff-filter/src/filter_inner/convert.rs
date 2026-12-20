@@ -278,7 +278,7 @@ pub(super) unsafe fn av_frame_to_video_frame(frame: &ff_sys::Frame) -> Result<Vi
         let mut buf = vec![0u8; stride * rows];
         // `copy_plane_rows` honors the signed linesize: a negative one (bottom-up
         // scan, e.g. from `vflip`) is copied top-down, never vertically flipped
-        // (RK-008 / #1306). A null plane yields `None`, which we map to `Err`.
+        // (#1306). A null plane yields `None`, which we map to `Err`.
         // SAFETY: `rows` / `row_bytes` stay within plane `i` (derived from the
         //         frame's own format and dimensions) and `buf` holds `stride * rows`.
         if frame
@@ -354,7 +354,7 @@ mod tests {
     use super::*;
     use ff_format::time::Rational;
 
-    // Negative-linesize (RK-008 / #1306) plane copying now lives in
+    // Negative-linesize (#1306) plane copying now lives in
     // `ff_sys::Frame::copy_plane_rows`, which carries its own regression test.
 
     // Audio plane extraction (#1812 / #1849)

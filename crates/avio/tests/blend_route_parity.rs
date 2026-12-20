@@ -7,7 +7,7 @@
 //! transcribed into the shaders.
 //!
 //! The fixture is chromatic on purpose. A grey base and a grey overlay cannot show a
-//! per-channel divergence, because every channel carries the same number (RK-022),
+//! per-channel divergence, because every channel carries the same number,
 //! which is how a difference of 140 levels went unnoticed.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

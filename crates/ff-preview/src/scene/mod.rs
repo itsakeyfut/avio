@@ -80,7 +80,7 @@ fn resolve_canvas_dims(scene: &Scene) -> (u32, u32) {
 /// Builds the constant held frame for a generated source (pulled once via
 /// `ff-filter`'s `SolidSource` / `TextSource`, the same `color` / `drawtext` filters
 /// export uses), or `None` when unavailable — e.g. the filters are missing on a
-/// minimal `FFmpeg` (RK-002), so the clip renders nothing rather than failing `open`.
+/// minimal `FFmpeg`, so the clip renders nothing rather than failing `open`.
 fn generated_held_frame(source: &SceneSource, cw: u32, ch: u32, fps: f64) -> Option<VideoFrame> {
     if cw == 0 || ch == 0 {
         log::warn!("generated source has no canvas size to render into, cw={cw} ch={ch}");
@@ -694,7 +694,7 @@ mod tests {
 
         // #1615: a generated source's held frame is built via `SolidSource` /
         // `TextSource` — the same `color` / `drawtext` filters export uses — so preview
-        // matches export. Probe-gated (RK-002): the filters are absent on a minimal
+        // matches export. Probe-gated: the filters are absent on a minimal
         // FFmpeg, so `generated_held_frame` returns `None` and the test skips.
         let red = Color::rgb(200, 30, 40);
         let Some(frame) = generated_held_frame(&SceneSource::Solid(red), 16, 16, 30.0) else {

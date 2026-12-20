@@ -43,7 +43,7 @@ fn blend_mode_to_ffmpeg(mode: BlendMode) -> &'static str {
 /// which skips when libass is absent. It lives here rather than in the test so
 /// the FFI stays inside this module and the test file needs no `unsafe`.
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// `avfilter_get_by_name` takes a `&CStr`-derived pointer and only looks the name
 /// up in a static registry; it imposes nothing on the caller and cannot be made
@@ -85,7 +85,7 @@ pub(super) fn canvas_args(
 
 /// Safe entry point for [`build_video_composition_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -222,7 +222,7 @@ unsafe fn build_video_composition_unsafe(
 
         // Layer source node
         // File/Lavfi decode through a `movie` source; Text/Solid synthesize their
-        // frames from `color`(+`drawtext`) nodes (RK-013: the lavfi *demuxer* is
+        // frames from `color`(+`drawtext`) nodes (the lavfi *demuxer* is
         // absent on dev/CI, so generated layers must not route through it).
         let mut chain_end = match &layer.source {
             LayerSource::File(path) => {
@@ -1233,7 +1233,7 @@ fn may_change_size(step: &FilterStep) -> bool {
 
 /// Safe entry point for [`build_realtime_composition_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -1670,7 +1670,7 @@ unsafe fn build_realtime_composition_unsafe(
 
 /// Safe entry point for [`build_audio_mix_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -2183,7 +2183,7 @@ unsafe fn build_audio_mix_unsafe(
 
 /// Safe entry point for [`build_video_concat_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -2399,7 +2399,7 @@ unsafe fn build_video_concat_unsafe(
 
 /// Safe entry point for [`build_audio_concat_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -2668,7 +2668,7 @@ pub(super) fn probe_clip_duration_sec(path: &PathBuf) -> Result<f64, FilterError
 
 /// Safe entry point for [`build_dissolve_join_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -2900,7 +2900,7 @@ fn lavfi_movie_args(lavfi: &str) -> String {
 
 /// Safe entry point for [`build_lavfi_source_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -3051,7 +3051,7 @@ pub(super) fn movie_filename_arg(path: &std::path::Path) -> String {
 ///
 /// `stop=-1` is the infinite setting (its option carries a minimum of -1 against a default
 /// of 0) and `stop_mode=clone` repeats the final frame rather than padding with a colour,
-/// both read off this build's `AVOption` table rather than the documentation (RK-005). For
+/// both read off this build's `AVOption` table rather than the documentation. For
 /// an image, whose one frame is also its last, this holds the picture.
 ///
 /// The alternative, looping the source with `movie:loop=0`, was measured to hang the
@@ -3335,7 +3335,7 @@ unsafe fn add_drawtext(
 
 /// Safe entry point for [`build_text_source_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -3443,7 +3443,7 @@ unsafe fn build_text_source_unsafe(
 
 /// Safe entry point for [`build_solid_source_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership

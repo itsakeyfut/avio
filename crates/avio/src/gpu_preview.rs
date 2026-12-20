@@ -228,7 +228,7 @@ mod tests {
 
     #[test]
     fn gpu_preview_compositor_should_composite_a_single_layer() {
-        // Probe-gated (RK-002): skip when no GPU adapter is available.
+        // Probe-gated: skip when no GPU adapter is available.
         let Some(mut gpu) = GpuPreviewCompositor::new() else {
             return;
         };
@@ -243,7 +243,7 @@ mod tests {
     #[test]
     fn gpu_preview_compositor_should_composite_a_colour_graded_layer() {
         // Exercises apply_effects: a mapped ColorGrade runs through a RenderGraph.
-        // Probe-gated (RK-002).
+        // Probe-gated.
         let Some(mut gpu) = GpuPreviewCompositor::new() else {
             return;
         };
@@ -267,7 +267,7 @@ mod tests {
         // A lone layer is the compositor's **base**, and its placement renders in
         // canvas space like any layer's: moved two pixels right on a 4x4
         // canvas, the left two columns are the canvas and the right two the frame.
-        // Probe-gated (RK-002).
+        // Probe-gated.
         let Some(mut gpu) = GpuPreviewCompositor::new() else {
             return;
         };

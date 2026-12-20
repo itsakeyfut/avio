@@ -781,7 +781,7 @@ impl SceneRunner {
                             // frames and must not bleed into the next. This rides the
                             // cut detection that is already here rather than adding a
                             // second notion of a boundary, which matters because clip
-                            // progression is driven by each frame's own PTS (RK-019).
+                            // progression is driven by each frame's own PTS.
                             if let Some(c) = self.gpu_compositor.as_mut() {
                                 c.reset_effects();
                             }

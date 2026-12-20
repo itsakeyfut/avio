@@ -17,7 +17,7 @@ use crate::effects::stabilizer::{AnalyzeOptions, Interpolation, StabilizeOptions
 
 /// Safe entry point for [`analyze_vidstab_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -274,7 +274,7 @@ fn drain_encoded_packets(
 
 /// Safe entry point for [`transform_vidstab_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership

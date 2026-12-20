@@ -186,7 +186,7 @@ fn a_retimed_clips_audio_and_video_should_cover_the_same_span() {
 
     // Both spans are counted off their own decoded streams. The container's duration is
     // not usable here: it follows whichever stream is longest, so with audio too long it
-    // reports the audio and the test would compare the audio against itself (RK-031).
+    // reports the audio and the test would compare the audio against itself.
     let Some((fps, luma)) = video_luma_per_frame(&out) else {
         println!("Skipping: cannot decode the rendered video here");
         return;

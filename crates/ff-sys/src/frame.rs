@@ -401,7 +401,7 @@ impl Frame {
             let p = self.ptr.as_ptr();
             ((*p).data[i], (*p).linesize[i], (*p).format, (*p).height)
         };
-        // RK-008: a non-positive linesize would make the byte count wrap; guard it
+        // A non-positive linesize would make the byte count wrap; guard it
         // (a get_buffer'd encoder frame always has a positive linesize). A
         // non-positive `height` would likewise wrap `plane_h as usize`, so guard it
         // too (symmetric with the audio accessor's `nb_samples` / channel guards).
@@ -493,8 +493,8 @@ impl Frame {
     /// This is safe because both frames are valid owned `AVFrame`s and the
     /// `&mut self` / `&src` borrows preclude aliasing. When `src` is not actually
     /// a hardware frame (no `hw_frames_ctx`), FFmpeg returns `AVERROR(EINVAL)`
-    /// rather than dereferencing anything invalid — a functional error, not UB
-    /// (RK-017); a safe caller cannot construct a frame with a bogus non-null
+    /// rather than dereferencing anything invalid — a functional error, not UB;
+    /// a safe caller cannot construct a frame with a bogus non-null
     /// `hw_frames_ctx`.
     ///
     /// # Errors
@@ -589,7 +589,7 @@ mod tests {
         // `av_hwframe_transfer_data` returns an error (EINVAL) rather than
         // transferring. This exercises the safe wrapper's error conversion with no
         // GPU, confirming a non-hardware `src` is a functional error (not UB): the
-        // basis for `hwframe_transfer_data` being a safe `fn` (RK-017).
+        // basis for `hwframe_transfer_data` being a safe `fn`.
         let src = Frame::new().expect("frame allocation should succeed");
         let mut dst = Frame::new().expect("frame allocation should succeed");
         assert!(
@@ -780,7 +780,7 @@ mod tests {
 
     #[test]
     fn video_plane_should_return_none_on_negative_linesize() {
-        // RK-008 guard: a non-positive linesize cannot size a slice, so the
+        // A non-positive linesize cannot size a slice, so the
         // accessor must refuse it rather than compute a wrapped length.
         let mut frame = Frame::new().expect("frame allocation should succeed");
         frame.set_format(crate::AVPixelFormat_AV_PIX_FMT_RGB24);
@@ -854,7 +854,7 @@ mod tests {
 
     #[test]
     fn copy_plane_rows_should_copy_top_down_on_negative_linesize() {
-        // RK-008 / #1174: FFmpeg signals bottom-up scan order with a negative
+        // #1174: FFmpeg signals bottom-up scan order with a negative
         // linesize, with `data` pointing at the top row (the highest address).
         // copy_plane_rows must walk rows via the signed stride so the copy stays
         // top-down instead of vertically flipping.

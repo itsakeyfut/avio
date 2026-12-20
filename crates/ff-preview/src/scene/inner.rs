@@ -556,7 +556,7 @@ mod tests {
     #[test]
     fn apply_xfade_dissolve_should_ignore_a_field_of_the_wrong_size() {
         // A field left over from another frame size must not be indexed. The length is
-        // the whole of what ties a cached field to a frame (RK-025), so a mismatch falls
+        // the whole of what ties a cached field to a frame, so a mismatch falls
         // back to computing rather than reading a neighbouring pixel or panicking.
         const W: u32 = 7;
         const H: u32 = 5;

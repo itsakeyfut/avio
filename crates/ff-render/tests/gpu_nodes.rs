@@ -382,12 +382,12 @@ fn blend_gpu_normal_at_zero_opacity_should_leave_base_unchanged() {
 /// shader to the Rust, so the two together tie the GPU output to `FFmpeg` (#1669).
 ///
 /// The colour pairs are the same ones that table uses. They are **coloured, not
-/// grey** (RK-022), and every channel sits at least 16 LSB away from 0, 128 and
+/// grey**, and every channel sits at least 16 LSB away from 0, 128 and
 /// 255: `HardMix`, `PinLight`, `VividLight`, `HardOverlay` and `SoftDifference`
 /// are discontinuous at those points, and a one-LSB sampling difference there
 /// would flip the branch and produce a large, flaky delta. Across the nine
 /// (base, overlay) channel combinations both sides of every `< 0.5` branch are
-/// exercised, so no mode's case is vacuous (RK-015).
+/// exercised, so no mode's case is vacuous.
 ///
 /// A 3x1 texture puts every fragment centre exactly on a texel centre, so the
 /// linear sampler returns exact texels and no interpolation error enters the

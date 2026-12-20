@@ -134,9 +134,9 @@ fn raw_filter_should_apply_an_arbitrary_avfilter() {
 fn setparams_graph_with_ffmpeg_tokens_should_be_accepted_by_ffmpeg() {
     // #1227: `setparams` args (colorspace=/range=/color_primaries=/color_trc=) are built from
     // `FfmpegToken`. The graph is built lazily on the first `push_video`, so the push — not
-    // `build()` — hands the args to the real `setparams` filter (RK-001). Token *values* are
+    // `build()` — hands the args to the real `setparams` filter. Token *values* are
     // guarded by the deterministic unit tests in `filter_step.rs`; this additionally checks the
-    // linked FFmpeg ACCEPTS them. CI's Linux FFmpeg has no filters compiled in (RK-002), so a
+    // linked FFmpeg ACCEPTS them. CI's Linux FFmpeg has no filters compiled in, so a
     // baseline `setparams=range=tv` probe (a universally valid arg) separates "the `setparams`
     // filter is unavailable" (skip) from "our tokens were rejected" (fail).
     let frame = make_yuv420p_frame(64, 64);
@@ -2314,7 +2314,7 @@ fn blend_new_modes_should_be_accepted_by_ffmpeg() {
     // `blend all_mode=<token>` dispatch with the 14 standard modes (the only
     // per-mode difference is the token string). A few representatives are pushed
     // through a real graph to confirm FFmpeg accepts their tokens. Probe-gated:
-    // CI's Linux FFmpeg has no filters, so a build/push failure → skip (RK-002).
+    // CI's Linux FFmpeg has no filters, so a build/push failure → skip.
     let bottom = make_solid_yuv_frame(64, 64, 100);
     let top_frame = make_solid_yuv_frame(64, 64, 200);
     for mode in [
