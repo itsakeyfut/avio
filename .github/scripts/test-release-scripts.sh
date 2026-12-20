@@ -448,6 +448,19 @@ expect "release-plz is checked before it is extracted" "yes" \
     "$([ -n "$check_line" ] && [ -n "$extract_line" ] && [ "$check_line" -lt "$extract_line" ] && echo yes || echo no)"
 expect "a failed check is not let through" "0" \
     "$(grep 'sha256sum --check' "$release_yml" | grep -cE '\|\||; *true|set \+e')"
+# release.yml: only the repository owner releases (docs/specs/release.md, "Who
+# releases"). The first job stops a run anyone else started before anything is
+# built, and the job holding the credentials checks it again in its condition.
+# The `release` job alone: from its key to the next job's, or the end.
+release_job() { awk '/^  release:/ {on = 1; print; next} on && /^  [a-z-]+:$/ {exit} on' "$release_yml"; }
+owner_step="$(grep -c '\[ "\$ACTOR" = "\$OWNER" \] ||' "$release_yml")"
+expect "the first job stops a run the owner did not start" "1" "$owner_step"
+expect "the actor checked is the one who started or re-ran the run" "1" \
+    "$(grep -c 'ACTOR: \${{ github.triggering_actor }}' "$release_yml")"
+expect "the publishing job refuses anyone but the owner in its condition" "1" \
+    "$(release_job | grep -c '^    if: .*github.triggering_actor == github.repository_owner')"
+expect "the publishing job runs in the approval-gated environment" "1" \
+    "$(release_job | grep -c '^    environment: crates-io$')"
 empty="$(mktemp -d)"
 bash "$here/check-pinned-actions.sh" "$empty" > /dev/null 2>&1
 expect "a directory with no workflow fails" "1" "$?"
