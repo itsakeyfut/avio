@@ -238,6 +238,44 @@ pub(crate) struct Placement {
     pub(crate) handle: Duration,
 }
 
+/// How many output frames a span of `span_secs` seconds of composited material occupies
+/// when it starts at `offset_secs`: the frame its end rounds to minus the frame its start
+/// rounds to, both by [`offset_frames`], and at least one. `None` when the rate is not
+/// usable.
+///
+/// Rounding both ends with the placement's own rule is what makes adjacent clips tile:
+/// one clip's end is the next clip's start, so they meet on the same frame with no slot
+/// counted twice and none left over. Taking the ceiling of each clip's length instead
+/// counted both halves of a frame two clips share, so two 34.5-frame pieces of a cut
+/// clip occupied 70 slots where the programme is 69 (#1972). Rounding the end also
+/// absorbs floating-point noise: `1.0 + 0.6 / 0.5` is a hair over `2.2`, and its frame
+/// is still 66. A span shorter than a frame still occupies one, as before (#1862); an
+/// empty span occupies none.
+pub(crate) fn slots_for_span(offset_secs: f64, span_secs: f64, frame_rate: f64) -> Option<u64> {
+    // An empty span occupies nothing; only a span shorter than a frame keeps one.
+    if span_secs <= 0.0 {
+        return Some(0);
+    }
+    let start = offset_frames(offset_secs, frame_rate)?;
+    let end = offset_frames(offset_secs + span_secs, frame_rate)?;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    Some((end - start).max(1.0) as u64)
+}
+
+/// **The one definition of how many frames a clip occupies** (#1972, ADR-0030).
+///
+/// Its composited span (its trimmed source length over its speed) as
+/// [`slots_for_span`] counts it from the clip's offset, or `None` when the clip has no
+/// out-point and so no known length. `timeline::composition_end` ends the canvas on it,
+/// the CPU layer is held and cut to it, and the GPU reader produces exactly it. What a
+/// layer delivers on its own cannot be predicted from a formula once `setpts` and `fps`
+/// are in the chain (measured in #1974), so the count is a definition every route is
+/// made to honour rather than a prediction of what the filters emit.
+pub(crate) fn clip_slots(clip: &Clip, frame_rate: f64) -> Option<u64> {
+    let span = crate::transition::composited_secs(clip.duration()?.as_secs_f64(), clip.speed);
+    slots_for_span(clip.offset.as_secs_f64(), span, frame_rate)
+}
+
 /// Which output frame a timeline position falls on at `frame_rate`.
 ///
 /// **The one rounding rule for a clip's placement.** The emitted `OffsetPts` and the
@@ -344,6 +382,37 @@ pub(crate) fn video_layer(
     }
     if (clip.speed - 1.0).abs() > 1e-9 {
         layer_effects.push(FilterStep::Speed { factor: clip.speed });
+    }
+    // Make the layer exactly as long as the clip's slots, the length the canvas ends
+    // on (#1972, ADR-0030). Holding the last frame covers a source that runs out a slot
+    // early, which rendered as background; the trim cuts one that runs a slot long,
+    // whose extra frame the canvas cut off the export. Cut on time, not on a frame
+    // count: a source at another rate is not converted to the timeline's at unity
+    // speed, so its frames are not the output's slots. The transition handle passes
+    // through as the trim above lets it, in timeline seconds. Only a file clip with a
+    // known length: a still holds already, and a generated source has no source to run
+    // out of.
+    if !still
+        && matches!(clip.source, ClipSource::File(_))
+        && let Some(slots) = clip_slots(clip, frame_rate)
+        && frame_rate.is_finite()
+        && frame_rate > 0.0
+    {
+        #[allow(clippy::cast_precision_loss)]
+        let body = slots as f64 / frame_rate;
+        // Put the frames on the output's grid first, so the time cut below keeps exactly
+        // `slots` of them. A source at another rate is otherwise not converted at unity
+        // speed, and its last kept frame runs past the cut into the next slot, where the
+        // composite still shows it (measured: a 25 fps source rendered one slot more
+        // than the GPU route). A retimed clip is already on the grid: `Speed` conforms.
+        if (clip.speed - 1.0).abs() <= 1e-9 {
+            layer_effects.push(FilterStep::Fps { rate: frame_rate });
+        }
+        layer_effects.push(FilterStep::HoldLastFrame);
+        layer_effects.push(FilterStep::Trim {
+            start: None,
+            end: Some(body + handle.as_secs_f64()),
+        });
     }
     if clip.offset > Duration::ZERO {
         layer_effects.push(FilterStep::OffsetPts {
@@ -1169,9 +1238,19 @@ mod tests {
         assert!(matches!(e[0], FilterStep::Trim { .. }));
         assert!(matches!(e[1], FilterStep::ResetPts));
         assert!(matches!(e[2], FilterStep::Speed { .. }));
-        assert!(matches!(e[3], FilterStep::OffsetPts { .. }));
-        assert!(matches!(e[4], FilterStep::Eq { .. }));
-        assert!(matches!(e[5], FilterStep::XFade { .. }));
+        // The slot cap (#1972) sits between the retime and the placement: after the
+        // retime so it counts composited time, before the offset so it counts from 0.
+        assert!(matches!(e[3], FilterStep::HoldLastFrame));
+        assert!(matches!(
+            e[4],
+            FilterStep::Trim {
+                start: None,
+                end: Some(_)
+            }
+        ));
+        assert!(matches!(e[5], FilterStep::OffsetPts { .. }));
+        assert!(matches!(e[6], FilterStep::Eq { .. }));
+        assert!(matches!(e[7], FilterStep::XFade { .. }));
     }
 
     // fit / fill framing (#1422)
@@ -1830,5 +1909,155 @@ mod tests {
         assert!(matches!(d.scale_x, AnimatedValue::Static(v) if (v - 0.5).abs() < 1e-9));
         assert!(matches!(d.scale_y, AnimatedValue::Static(v) if (v - 0.5).abs() < 1e-9));
         assert!(matches!(d.rotation, AnimatedValue::Static(v) if (v - 45.0).abs() < 1e-9));
+    }
+    #[test]
+    fn slots_should_tile_two_clips_meeting_mid_frame_without_counting_it_twice() {
+        // Two 34.5-frame pieces at 30 fps meet half way through frame 34.
+        let a = slots_for_span(0.0, 1.15, 30.0).unwrap();
+        let b = slots_for_span(1.15, 1.15, 30.0).unwrap();
+        assert_eq!(a + b, 69, "the programme's 2.3 s, not 70");
+        // The cut at 0.75 s that rendered 46: 23 + 22.
+        assert_eq!(
+            slots_for_span(0.0, 0.75, 30.0).unwrap() + slots_for_span(0.75, 0.75, 30.0).unwrap(),
+            45
+        );
+    }
+
+    #[test]
+    fn slots_should_absorb_floating_point_noise_and_keep_a_short_clip() {
+        // 0.6 s of source at 0.5x is 1.2 s, computed as a hair over it: still 36.
+        assert_eq!(slots_for_span(1.0, 0.6 / 0.5, 30.0), Some(36));
+        // A span shorter than a frame still occupies one (#1862).
+        assert_eq!(slots_for_span(1.0, 0.001, 30.0), Some(1));
+        // A single clip ending half way through a frame keeps that frame.
+        assert_eq!(slots_for_span(0.0, 0.75, 30.0), Some(23));
+        // An empty span occupies nothing.
+        assert_eq!(slots_for_span(1.0, 0.0, 30.0), Some(0));
+    }
+
+    /// A razor exactly half way through a frame leaves two pieces whose shared boundary is
+    /// computed two ways: the left piece's end from its trimmed source span over its speed,
+    /// the right piece's start from the cut. They differ by a nanosecond, and before
+    /// `frame_at_seconds` snapped ties the two rounded apart in 70 of these 1904 cuts,
+    /// leaving a frame empty (background) or covered twice (#1972).
+    #[test]
+    fn a_razor_at_a_half_frame_should_leave_pieces_that_tile() {
+        use crate::{Command, Timeline, apply};
+        let mut apart = Vec::new();
+        for speed in [1.0_f64, 2.0, 0.5, 1.5] {
+            for k in 1..120u32 {
+                let at = Duration::from_secs_f64((f64::from(k) + 0.5) / 30.0);
+                for off_ms in [0u64, 333, 450, 1001] {
+                    let off = Duration::from_millis(off_ms);
+                    let t = Timeline::builder()
+                        .canvas(16, 16)
+                        .frame_rate(30.into())
+                        .video_track(vec![
+                            Clip::new("a.mp4")
+                                .trim(Duration::ZERO, Duration::from_secs(10))
+                                .offset(off)
+                                .with_speed(speed),
+                        ])
+                        .build()
+                        .unwrap();
+                    let id = t.video_tracks()[0].clips[0].id;
+                    let Ok(t) = apply(
+                        &t,
+                        &Command::SplitClip {
+                            clip: id,
+                            at: off + at,
+                        },
+                    ) else {
+                        continue;
+                    };
+                    let (left, right) =
+                        (&t.video_tracks()[0].clips[0], &t.video_tracks()[0].clips[1]);
+                    #[allow(clippy::cast_precision_loss)]
+                    let left_end = offset_frames(left.offset.as_secs_f64(), 30.0).unwrap()
+                        + clip_slots(left, 30.0).unwrap() as f64;
+                    let right_start = offset_frames(right.offset.as_secs_f64(), 30.0).unwrap();
+                    if (left_end - right_start).abs() > 0.5 {
+                        apart.push((speed, k, off_ms, left_end, right_start));
+                    }
+                }
+            }
+        }
+        assert!(
+            apart.is_empty(),
+            "{} cuts left the pieces apart: {apart:?}",
+            apart.len()
+        );
+    }
+
+    #[test]
+    fn clip_slots_should_need_a_known_length() {
+        assert_eq!(clip_slots(&Clip::new("open.mp4"), 30.0), None);
+        let retimed = Clip::new("a.mp4")
+            .trim(Duration::ZERO, Duration::from_secs(2))
+            .offset(Duration::from_secs(1))
+            .with_speed(2.0);
+        assert_eq!(clip_slots(&retimed, 30.0), Some(30), "2 s at 2x is 1 s");
+    }
+
+    fn layer_for(clip: &Clip, handle: Duration, still: bool) -> VideoLayer {
+        video_layer(
+            clip,
+            0,
+            &no_anim(),
+            1920,
+            1080,
+            30.0,
+            &Placement {
+                stream_start: None,
+                transition: Duration::ZERO,
+                handle,
+            },
+            None,
+            still,
+        )
+    }
+
+    fn cap_end(layer: &VideoLayer) -> Option<f64> {
+        let hold = layer
+            .effects
+            .iter()
+            .position(|s| matches!(s, FilterStep::HoldLastFrame))?;
+        match layer.effects.get(hold + 1) {
+            Some(FilterStep::Trim { start: None, end }) => *end,
+            other => panic!("the hold must be followed by its trim, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn video_layer_should_hold_and_cut_a_file_clip_to_its_slots() {
+        // 0.75 s at offset 0.75 is 22 slots: frames 23..45.
+        let clip = Clip::new("b.mp4")
+            .trim(Duration::from_millis(250), Duration::from_secs(1))
+            .offset(Duration::from_millis(750));
+        let end = cap_end(&layer_for(&clip, Duration::ZERO, false)).unwrap();
+        assert!((end - 22.0 / 30.0).abs() < 1e-9, "{end}");
+    }
+
+    #[test]
+    fn video_layer_cap_should_let_the_transition_handle_through() {
+        let clip = Clip::new("a.mp4").trim(Duration::ZERO, Duration::from_secs(1));
+        let end = cap_end(&layer_for(&clip, Duration::from_millis(500), false)).unwrap();
+        assert!(
+            (end - 1.5).abs() < 1e-9,
+            "30 slots plus the 0.5 s handle: {end}"
+        );
+    }
+
+    #[test]
+    fn video_layer_should_not_cap_a_still_a_generated_source_or_an_open_clip() {
+        let still = Clip::new("a.png").trim(Duration::ZERO, Duration::from_secs(1));
+        assert_eq!(cap_end(&layer_for(&still, Duration::ZERO, true)), None);
+        let solid = Clip::solid(ff_format::Color::rgb(1, 2, 3))
+            .trim(Duration::ZERO, Duration::from_secs(1));
+        assert_eq!(cap_end(&layer_for(&solid, Duration::ZERO, false)), None);
+        assert_eq!(
+            cap_end(&layer_for(&Clip::new("open.mp4"), Duration::ZERO, false)),
+            None
+        );
     }
 }
