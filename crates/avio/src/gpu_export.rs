@@ -1472,7 +1472,9 @@ mod tests {
                 return;
             }
         }
-        if enc.finish().is_err() || ff_probe::open(&src).is_err() {
+        // Minimal-`FFmpeg` CI encodes `Mpeg4` but cannot always decode it, and the
+        // timeline refuses a source it cannot decode (RK-002): skip, do not fail.
+        if enc.finish().is_err() || VideoDecoder::open(&src).build().is_err() {
             let _ = std::fs::remove_file(&src);
             return;
         }
