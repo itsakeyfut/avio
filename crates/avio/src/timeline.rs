@@ -1710,7 +1710,7 @@ fn video_placement(
         clip.transition
     };
     ff_preview::ScenePlacement {
-        source_range: None,
+        source_range: clip.interpretation.color_range,
         // File clips decode; generated (Text/Solid) clips are rendered by the runner
         // via ff-filter's SolidSource/TextSource (the same filters export uses).
         source: match &clip.source {

@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use ff_format::{FieldOrder, Rational};
+use ff_format::{ColorRange, FieldOrder, Rational};
 
 use crate::clip::Clip;
 use crate::error::TimelineError;
@@ -30,6 +30,10 @@ pub struct Interpretation {
     /// and [`FieldOrder::Progressive`] drops the effect instead, because `yadif`
     /// deinterlaces every frame whatever its tag says.
     pub field_order: Option<FieldOrder>,
+    /// The range the source's YUV values are read in. Every route converts a full-range
+    /// source to the limited range it works in; this decides which one a source is,
+    /// for a file whose tag is wrong or missing (#1979).
+    pub color_range: Option<ColorRange>,
 }
 
 /// One property of a source: what its file records, and what the clip uses.
@@ -61,6 +65,8 @@ pub struct SourceInterpretation {
     pub pixel_aspect_ratio: Interpreted<Rational>,
     /// The field order.
     pub field_order: Interpreted<FieldOrder>,
+    /// The colour range.
+    pub color_range: Interpreted<ColorRange>,
 }
 
 impl Clip {
@@ -75,18 +81,29 @@ impl Clip {
     /// [`TimelineError::SourceUnusable`] when the file cannot be probed or holds no
     /// video stream.
     pub fn source_interpretation(&self) -> Result<SourceInterpretation, TimelineError> {
-        let (ratio, order) = match self.source_path() {
+        let tags = match self.source_path() {
             Some(path) => file_tags(path)?,
-            None => (None, None),
+            None => FileTags::default(),
         };
         Ok(SourceInterpretation {
-            pixel_aspect_ratio: Interpreted::new(ratio, self.interpretation.pixel_aspect_ratio),
-            field_order: Interpreted::new(order, self.interpretation.field_order),
+            pixel_aspect_ratio: Interpreted::new(
+                tags.ratio,
+                self.interpretation.pixel_aspect_ratio,
+            ),
+            field_order: Interpreted::new(tags.order, self.interpretation.field_order),
+            color_range: Interpreted::new(tags.range, self.interpretation.color_range),
         })
     }
 }
 
-fn file_tags(path: &Path) -> Result<(Option<Rational>, Option<FieldOrder>), TimelineError> {
+#[derive(Default)]
+struct FileTags {
+    ratio: Option<Rational>,
+    order: Option<FieldOrder>,
+    range: Option<ColorRange>,
+}
+
+fn file_tags(path: &Path) -> Result<FileTags, TimelineError> {
     let unusable = |reason: String| TimelineError::SourceUnusable {
         path: path.display().to_string(),
         reason,
@@ -96,7 +113,12 @@ fn file_tags(path: &Path) -> Result<(Option<Rational>, Option<FieldOrder>), Time
         .video_streams()
         .first()
         .ok_or_else(|| unusable("it carries no video stream".to_string()))?;
-    Ok((video.sample_aspect_ratio(), video.field_order()))
+    let range = video.color_range();
+    Ok(FileTags {
+        ratio: video.sample_aspect_ratio(),
+        order: video.field_order(),
+        range: (range != ColorRange::Unknown).then_some(range),
+    })
 }
 
 #[cfg(test)]
