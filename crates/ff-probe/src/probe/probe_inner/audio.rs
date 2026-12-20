@@ -20,34 +20,26 @@ pub(super) fn extract_audio_streams(ctx: &ff_sys::InputFormatContext) -> Vec<Aud
 fn extract_single_audio_stream(stream: ff_sys::StreamRef<'_>) -> AudioStreamInfo {
     let codecpar = stream.codecpar();
 
-    // Extract codec info
     let codec_id = codecpar.codec_id();
     let codec = map_audio_codec(codec_id);
     let codec_name = extract_codec_name(codec_id);
 
-    // Extract audio parameters
     #[expect(clippy::cast_sign_loss, reason = "sample_rate is always positive")]
     let sample_rate = codecpar.sample_rate() as u32;
 
     // FFmpeg 5.1+ uses ch_layout, older versions use channels
     let channels = extract_channel_count(codecpar);
 
-    // Extract channel layout
     let channel_layout = extract_channel_layout(codecpar, channels);
 
-    // Extract sample format
     let sample_format = map_sample_format(codecpar.format());
 
-    // Extract bitrate
     let bitrate = extract_stream_bitrate(codecpar);
 
-    // Extract duration if available
     let duration = extract_stream_duration(stream);
 
-    // Extract language from stream metadata
     let language = extract_language(stream);
 
-    // Build the AudioStreamInfo
     #[expect(clippy::cast_sign_loss, reason = "stream index is always non-negative")]
     let index = stream.index() as u32;
     // Whether this build can decode the stream, asked with the real codec id while
@@ -108,7 +100,6 @@ fn extract_channel_layout(codecpar: ff_sys::CodecParameters<'_>, channels: u32) 
     // Check if we have a specific channel layout mask
     // AV_CHANNEL_ORDER_NATIVE means we have a valid channel mask
     if ch_layout.order == ff_sys::AVChannelOrder_AV_CHANNEL_ORDER_NATIVE {
-        // Map common FFmpeg channel masks to our ChannelLayout
         // These are AVChannelLayout masks for standard configurations
         // SAFETY: When order is AV_CHANNEL_ORDER_NATIVE, the `mask` union field is valid.
         let mask = unsafe { ch_layout.u.mask };

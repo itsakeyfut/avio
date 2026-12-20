@@ -303,9 +303,7 @@ mod tests {
         assert!(ChannelLayout::Surround6_1.is_surround());
         assert!(ChannelLayout::Surround7_1.is_surround());
 
-        // Other with > 2 channels is surround
         assert!(ChannelLayout::Other(4).is_surround());
-        // Other with <= 2 channels is not surround
         assert!(!ChannelLayout::Other(2).is_surround());
     }
 

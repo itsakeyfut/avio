@@ -64,7 +64,7 @@ impl ClipSource {
     ///
     /// [`File`](Self::File) is accepted for **both** kinds, which is not the whole
     /// rule: an MP3 cannot serve a video track either, but deciding that means
-    /// reading the file, and the edit path is pure by design (ADR-0023). The
+    /// reading the file, and the edit path is pure by design. The
     /// file-backed half is checked where I/O is allowed (#1850).
     #[must_use]
     pub const fn serves_track_kind(&self, kind: TrackKind) -> bool {
@@ -174,7 +174,7 @@ pub struct Clip {
     /// set. Defaults to `0.0`.
     ///
     /// A set [`pitch_track`](Self::pitch_track) renders at its `t=0` value:
-    /// per-sample pitch automation is a deferred primitive capability (see ADR-0002),
+    /// per-sample pitch automation is a deferred primitive capability,
     /// so the track is stored (undoable, model-animatable) but the mixer applies a
     /// static shift.
     pub pitch: f64,
@@ -233,7 +233,7 @@ pub struct Clip {
     /// Static position (pixels) of this clip's top-left on the canvas.
     ///
     /// Maps to the `overlay` filter's `x`/`y`. Default `(0.0, 0.0)`. Applies to every
-    /// clip, the bottom track's included (ADR-0016): a lone clip placed at `(320, 180)`
+    /// clip, the bottom track's included: a lone clip placed at `(320, 180)`
     /// renders there on every route, with the canvas background around it.
     pub x: f64,
     /// See [`x`](Self::x).
@@ -1172,7 +1172,7 @@ impl Clip {
     /// picked in the source, not on whatever frame the timeline's rate would compute. The
     /// model does not store the source's rate, because a probe already knows it and
     /// holding a second copy is how the two come to disagree; and this is a getter, so it
-    /// must not open the file to find out (ADR-0023 keeps I/O in `TimelineBuilder::build`).
+    /// must not open the file to find out (I/O stays in `TimelineBuilder::build`).
     ///
     /// Use [`Timeline::frame_at`](crate::Timeline::frame_at) for a position on the
     /// timeline, which is counted at the timeline's rate.
@@ -1299,7 +1299,7 @@ mod tests {
 
     /// Only the generated sources are refused, and only on an audio track. A `File`
     /// source is accepted for both kinds here on purpose: deciding it needs to read
-    /// the file, which the pure edit path cannot do (#1927, ADR-0023).
+    /// the file, which the pure edit path cannot do (#1927).
     #[test]
     fn serves_track_kind_should_reject_only_generated_sources_on_audio() {
         use crate::ids::TrackKind;

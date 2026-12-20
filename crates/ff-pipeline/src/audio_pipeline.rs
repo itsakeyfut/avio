@@ -114,13 +114,11 @@ impl AudioPipeline {
             return Err(PipelineError::NoInput);
         }
 
-        // Probe the first input for sample rate and channel count.
         let first_dec = AudioDecoder::open(&self.inputs[0]).build()?;
         let sample_rate = first_dec.sample_rate();
         let channels = first_dec.channels();
         drop(first_dec);
 
-        // Build the encoder.
         let mut enc_builder = AudioEncoder::create(&out_path)
             .audio(sample_rate, channels)
             .audio_codec(self.audio_codec);

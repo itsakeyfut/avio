@@ -44,8 +44,6 @@ impl<T: Lerp> Keyframe<T> {
     }
 }
 
-// Ordering by timestamp only
-
 impl<T: Lerp> PartialEq for Keyframe<T> {
     fn eq(&self, other: &Self) -> bool {
         self.timestamp == other.timestamp

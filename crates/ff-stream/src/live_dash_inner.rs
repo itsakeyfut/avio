@@ -27,10 +27,6 @@ use crate::codec_utils_inner::{ffmpeg_err, ffmpeg_err_msg};
 use crate::error::StreamError;
 use crate::muxer_inner::MuxerCore;
 
-// ============================================================================
-// LiveDashInner
-// ============================================================================
-
 /// Owns the shared `FFmpeg` muxer state for a live DASH output session.
 ///
 /// Created by [`LiveDashInner::open`]; consumed by [`LiveDashInner::flush_and_close`].
@@ -102,8 +98,6 @@ impl LiveDashInner {
         }
     }
 
-    // Private unsafe implementations
-
     #[allow(unsafe_op_in_unsafe_fn)]
     #[allow(clippy::too_many_arguments)]
     unsafe fn open_unsafe(
@@ -117,7 +111,6 @@ impl LiveDashInner {
     ) -> Result<Self, StreamError> {
         ff_sys::ensure_initialized();
 
-        // 1. Allocate DASH output context
         let manifest_path = format!("{output_dir}/manifest.mpd");
 
         // The owned context frees itself on every early return below, so no manual
@@ -125,7 +118,6 @@ impl LiveDashInner {
         let mut out_ctx = ff_sys::OutputFormatContext::new(Some("dash"), Path::new(&manifest_path))
             .map_err(|e| ffmpeg_err(e.code()))?;
 
-        // 2. Set DASH muxer options
         let seg_time_str = format!("{segment_secs}");
 
         if let Ok(c_seg_time) = CString::new(seg_time_str.as_str())
@@ -159,7 +151,6 @@ impl LiveDashInner {
             );
         }
 
-        // 3. Open H.264 video encoder
         let vid_enc_codec =
             crate::codec_utils_inner::select_h264_encoder("live_dash").ok_or_else(|| {
                 ffmpeg_err_msg(
@@ -190,7 +181,6 @@ impl LiveDashInner {
             .open_codec(vid_enc_codec)
             .map_err(|e| ffmpeg_err(e.code()))?;
 
-        // 4. Add video output stream
         let vid_out_stream_idx = out_ctx
             .new_stream(Some(&vid_enc_codec))
             .map_err(|e| ffmpeg_err(e.code()))? as i32;
@@ -199,7 +189,6 @@ impl LiveDashInner {
             .apply_stream_params_from_context(vid_out_stream_idx as usize, &vid_enc_ctx)
             .map_err(|e| ffmpeg_err(e.code()))?;
 
-        // 5. Open AAC audio encoder and add audio stream (optional)
         let mut aud_enc_ctx: Option<ff_sys::CodecContext> = None;
         let mut aud_out_stream_idx: i32 = -1;
         let mut aud_sample_rate = 44100i32;
@@ -246,7 +235,6 @@ impl LiveDashInner {
             }
         }
 
-        // 6. Open output file and write header
         out_ctx
             .open_io(Path::new(&manifest_path))
             .map_err(|e| ffmpeg_err(e.code()))?;
@@ -267,7 +255,6 @@ impl LiveDashInner {
             aud_out_stream_idx >= 0
         );
 
-        // 7. Build MuxerCore
         let core = MuxerCore::new(
             out_ctx,
             vid_enc_ctx,

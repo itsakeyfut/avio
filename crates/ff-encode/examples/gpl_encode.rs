@@ -76,8 +76,6 @@ fn main() {
         process::exit(1);
     });
 
-    // gpl feature status
-    //
     // Report at startup whether the gpl feature is compiled in.
     // This is a compile-time constant; the selected encoder will confirm it.
 
@@ -89,8 +87,6 @@ fn main() {
          H.265 falls back to AV1 (LGPL)"
     );
     println!();
-
-    // Parse --codec
 
     let (video_codec, codec_options, description) = match codec_str.to_lowercase().as_str() {
         "h264" | "avc" => {
@@ -119,8 +115,6 @@ fn main() {
         }
     };
 
-    // VideoCodecEncodeExt::is_lgpl_compatible()
-    //
     // Static check on the codec *family*, not the runtime encoder.
     // H.264 and H.265 both return false because their canonical software
     // encoders (libx264 / libx265) are GPL, even though hardware encoders
@@ -133,8 +127,6 @@ fn main() {
         video_codec,
         video_codec.is_lgpl_compatible(),
     );
-
-    // Probe input
 
     let probe = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
@@ -161,8 +153,6 @@ fn main() {
     println!("Output: {out_name}  {description}  crf={crf}");
     println!();
 
-    // Build encoder
-    //
     // HardwareEncoder::None forces software-only encoding so the GPL/LGPL
     // fallback logic is clearly visible. With hardware acceleration enabled
     // (HardwareEncoder::Auto), a hardware encoder would be preferred regardless
@@ -187,8 +177,6 @@ fn main() {
         }
     };
 
-    // Inspect actual encoder chosen
-    //
     // actual_video_codec() returns the FFmpeg encoder name that was opened.
     //
     // is_lgpl_compliant() checks the encoder name at runtime:
@@ -210,8 +198,6 @@ fn main() {
         );
     }
     println!();
-
-    // Decode + encode loop
 
     let mut decoder = match VideoDecoder::open(&input).build() {
         Ok(d) => d,

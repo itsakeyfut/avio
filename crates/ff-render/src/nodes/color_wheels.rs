@@ -5,8 +5,6 @@ use super::RenderNodeCpu;
 #[cfg(feature = "wgpu")]
 use super::blur::{create_uniform, fullscreen_pipeline, run_fullscreen, texture_entry};
 
-// ColorWheelsNode
-
 /// Three-way colour corrector: shadows / midtones / highlights lift, gamma, gain.
 ///
 /// Each adjustment is weighted by a luminance region so it acts on its tonal
@@ -53,8 +51,6 @@ fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-// CPU path
-
 impl RenderNodeCpu for ColorWheelsNode {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn process_cpu(&self, rgba: &mut [u8], _w: u32, _h: u32) {
@@ -76,12 +72,9 @@ impl RenderNodeCpu for ColorWheelsNode {
                 v *= 1.0 + (self.highlights_gain[c] - 1.0) * highlight_w;
                 px[c] = (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
             }
-            // alpha unchanged
         }
     }
 }
-
-// GPU path
 
 #[cfg(feature = "wgpu")]
 struct ColorWheelsPipeline {

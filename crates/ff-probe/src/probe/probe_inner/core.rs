@@ -27,7 +27,6 @@ fn extract_duration(duration_us: i64) -> Duration {
         return Duration::ZERO;
     }
 
-    // Convert from microseconds to Duration
     // duration is in AV_TIME_BASE units (1/1000000 seconds)
     // Safe cast: we verified duration_us > 0 above
     #[expect(clippy::cast_sign_loss, reason = "verified duration_us > 0")]
@@ -61,7 +60,6 @@ pub(super) fn calculate_container_bitrate(
 ) -> Option<u64> {
     let bitrate = ctx.bit_rate();
 
-    // If bitrate is available from FFmpeg, use it directly
     if bitrate > 0 {
         #[expect(clippy::cast_sign_loss, reason = "verified bitrate > 0")]
         return Some(bitrate as u64);

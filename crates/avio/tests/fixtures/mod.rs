@@ -71,8 +71,6 @@ impl Drop for FileGuard {
     }
 }
 
-// Synthetic frame factories
-
 /// YUV420P frame filled with a solid colour specified as (Y, U, V).
 pub fn yuv420p_frame(width: u32, height: u32, y: u8, u: u8, v: u8) -> VideoFrame {
     let y_plane = PooledBuffer::standalone(vec![y; (width * height) as usize]);
@@ -95,8 +93,6 @@ pub fn silent_audio_frame(samples: usize, sample_rate: u32) -> AudioFrame {
     AudioFrame::empty(samples, 2, sample_rate, SampleFormat::F32)
         .expect("failed to create silent audio frame")
 }
-
-// Source file generator
 
 /// Encodes `frame_count` synthetic frames to `path` as an MP4 with MPEG-4 video
 /// and AAC audio.  Returns `None` (and prints a skip message) when the encoder cannot

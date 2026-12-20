@@ -168,7 +168,6 @@ fn main() {
     println!("Output: {out_name}");
     println!();
 
-    // Build filter graph: trim → scale (if requested)
     let mut builder = FilterGraphBuilder::new().trim(start, end);
     if let (Some(w), Some(h)) = (width, height) {
         builder = builder.scale(w, h, ff_filter::ScaleAlgorithm::Fast);

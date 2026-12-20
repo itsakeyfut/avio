@@ -6,8 +6,6 @@ use super::helpers::{
 };
 use crate::nodes::RenderNodeCpu;
 
-// TransformNode
-
 #[cfg(feature = "wgpu")]
 struct TransformPipeline {
     render_pipeline: wgpu::RenderPipeline,

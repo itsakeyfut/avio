@@ -304,7 +304,7 @@ mod tests {
 
     #[test]
     fn scale_frames_should_preserve_vertical_row_order() {
-        // RK-008 guard: a vertical row inversion would swap top and bottom. Paint
+        // Guard: a vertical row inversion would swap top and bottom. Paint
         // the source's top half bright and bottom half dark; after an identity-size
         // scale the destination must keep the top bright and the bottom dark.
         let (w, h) = (16i32, 16i32);
@@ -372,7 +372,6 @@ mod tests {
 
     #[test]
     fn scale_planes_should_downscale_from_borrowed_planes() {
-        // Feed a single RGB24 plane (borrowed Vec) through the plane-slice path.
         let src_w = 64usize;
         let src_h = 64usize;
         let src_stride = src_w * 3;
@@ -407,8 +406,6 @@ mod tests {
 
     #[test]
     fn scale_slices_should_downscale_from_borrowed_slices() {
-        // Feed a single RGB24 plane (borrowed Vec) in and a borrowed Vec out
-        // through the fully-slice path.
         let src_w = 64usize;
         let src_h = 64usize;
         let src_stride = src_w * 3;
@@ -451,7 +448,7 @@ mod tests {
 
     #[test]
     fn scale_slices_should_preserve_vertical_row_order() {
-        // RK-008 guard: strides are taken as-is (positive), so an identity-size
+        // Guard: strides are taken as-is (positive), so an identity-size
         // scale must keep the source's top-half brightness on top.
         let (w, h) = (16usize, 16usize);
         let stride = w * 3;

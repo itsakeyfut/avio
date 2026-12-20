@@ -8,13 +8,8 @@ use fixtures::*;
 
 use ff_decode::{HardwareAccel, VideoDecoder};
 
-// ============================================================================
-// Hardware Acceleration Tests
-// ============================================================================
-
 #[test]
 fn test_hardware_accel_none_explicitly() {
-    // Test that explicitly disabling hardware acceleration works
     let decoder = VideoDecoder::open(&test_video_path())
         .hardware_accel(HardwareAccel::None)
         .build()
@@ -26,7 +21,6 @@ fn test_hardware_accel_none_explicitly() {
         "Hardware acceleration should be None when explicitly disabled"
     );
 
-    // Verify decoder still works
     let mut decoder = decoder;
     let frame = decoder.decode_one().expect("decode_one failed");
     assert!(frame.is_some(), "Should decode a frame");
@@ -41,7 +35,6 @@ fn test_hardware_accel_auto_fallback_to_software() {
         .build()
         .expect("Failed to create decoder with HardwareAccel::Auto");
 
-    // Auto mode should either select a hardware accelerator or fall back to None
     let active_accel = decoder.hardware_accel();
     assert!(
         matches!(
@@ -57,7 +50,6 @@ fn test_hardware_accel_auto_fallback_to_software() {
         active_accel
     );
 
-    // Verify decoder still works
     let mut decoder = decoder;
     let frame = decoder.decode_one().expect("decode_one failed");
     assert!(frame.is_some(), "Should decode a frame");
@@ -78,14 +70,12 @@ fn test_hardware_accel_specific_unavailable() {
 
     match result {
         Ok(decoder) => {
-            // Hardware accelerator was available - verify it's being used
             assert_eq!(
                 decoder.hardware_accel(),
                 HardwareAccel::Amf,
                 "When AMF is available, it should be active"
             );
 
-            // Verify decoder works
             let mut decoder = decoder;
             let frame = decoder.decode_one().expect("decode_one failed");
             assert!(frame.is_some(), "Should decode a frame");
@@ -103,7 +93,6 @@ fn test_hardware_accel_specific_unavailable() {
 
 #[test]
 fn test_hardware_accel_builder_chain() {
-    // Test that hardware_accel can be chained with other builder methods
     let result = VideoDecoder::open(&test_video_path())
         .output_format(ff_format::PixelFormat::Rgba)
         .hardware_accel(HardwareAccel::None)
@@ -125,7 +114,6 @@ fn test_hardware_accel_builder_chain() {
 
 #[test]
 fn test_hardware_accel_does_not_affect_software_decoding() {
-    // Test that HardwareAccel::None behaves identically to software decoding
     let mut decoder_none = VideoDecoder::open(&test_video_path())
         .hardware_accel(HardwareAccel::None)
         .build()
@@ -136,7 +124,6 @@ fn test_hardware_accel_does_not_affect_software_decoding() {
         .build()
         .expect("Failed to create decoder with HardwareAccel::Auto");
 
-    // Decode a frame from each
     let frame_none = decoder_none
         .decode_one()
         .expect("decode_one failed for None")
@@ -147,7 +134,6 @@ fn test_hardware_accel_does_not_affect_software_decoding() {
         .expect("decode_one failed for Auto")
         .expect("Should have a frame");
 
-    // Both should decode successfully and have same dimensions
     assert_eq!(
         frame_none.width(),
         frame_auto.width(),
@@ -162,7 +148,6 @@ fn test_hardware_accel_does_not_affect_software_decoding() {
 
 #[test]
 fn test_hardware_accel_enum_name() {
-    // Test that HardwareAccel enum has correct names
     assert_eq!(HardwareAccel::Auto.name(), "auto");
     assert_eq!(HardwareAccel::None.name(), "none");
     assert_eq!(HardwareAccel::Nvdec.name(), "nvdec");
@@ -174,7 +159,6 @@ fn test_hardware_accel_enum_name() {
 
 #[test]
 fn test_hardware_accel_is_specific() {
-    // Test HardwareAccel::is_specific method
     assert!(!HardwareAccel::Auto.is_specific());
     assert!(!HardwareAccel::None.is_specific());
     assert!(HardwareAccel::Nvdec.is_specific());

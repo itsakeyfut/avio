@@ -64,15 +64,11 @@ fn parse_args() -> Args {
 fn main() {
     let args = parse_args();
 
-    // 1. Build clips
-
     // clip_a starts at the beginning of the timeline.
     let clip_a = Clip::new(&args.clip_a);
 
     // clip_b is offset by 5 seconds on the timeline.
     let clip_b = Clip::new(&args.clip_b).offset(Duration::from_secs(5));
-
-    // 2. Build timeline
 
     let timeline = match Timeline::builder()
         .canvas(1280, 720)
@@ -92,8 +88,6 @@ fn main() {
         timeline.video_tracks().len(),
         args.output.display(),
     );
-
-    // 3. Render
 
     let config = EncoderConfig::builder().build();
 

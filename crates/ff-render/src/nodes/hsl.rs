@@ -5,8 +5,6 @@ use super::RenderNodeCpu;
 #[cfg(feature = "wgpu")]
 use super::blur::{create_uniform, fullscreen_pipeline, run_fullscreen, texture_entry};
 
-// HslNode
-
 /// Hue, saturation, and lightness adjustment.
 pub struct HslNode {
     /// Hue rotation in degrees (−180 to +180; 0 = no change).
@@ -99,8 +97,6 @@ fn hsl_to_rgb(h: f32, s: f32, l: f32) -> (f32, f32, f32) {
     )
 }
 
-// CPU path
-
 impl RenderNodeCpu for HslNode {
     #[allow(
         clippy::cast_possible_truncation,
@@ -121,12 +117,9 @@ impl RenderNodeCpu for HslNode {
             px[0] = (r.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
             px[1] = (g.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
             px[2] = (b.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
-            // alpha unchanged
         }
     }
 }
-
-// GPU path
 
 #[cfg(feature = "wgpu")]
 struct HslPipeline {

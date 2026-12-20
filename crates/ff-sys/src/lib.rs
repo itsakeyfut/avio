@@ -38,7 +38,6 @@ mod raw {
 }
 pub use raw::*;
 
-// Wrapper modules (real bindings only)
 #[cfg(not(docsrs))]
 pub mod avcodec;
 #[cfg(not(docsrs))]
@@ -50,7 +49,6 @@ pub mod swresample;
 #[cfg(not(docsrs))]
 pub mod swscale;
 
-// Sub-modules
 #[cfg(not(docsrs))]
 mod bsf;
 #[cfg(not(docsrs))]
@@ -80,7 +78,6 @@ mod resample_context;
 mod scale_context;
 mod utils;
 
-// Re-exports
 #[cfg(not(docsrs))]
 pub use bsf::BsfContext;
 #[cfg(not(docsrs))]

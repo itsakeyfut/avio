@@ -15,10 +15,6 @@ use ff_format::{AudioFrame, PixelFormat, SampleFormat, VideoFrame};
 use ff_stream::{LiveHlsOutput, StreamOutput};
 use std::time::Duration;
 
-// ============================================================================
-// Helpers
-// ============================================================================
-
 fn make_video_frame(pts_ms: i64, width: u32, height: u32) -> VideoFrame {
     VideoFrame::new_black(width, height, PixelFormat::Yuv420p, pts_ms)
 }
@@ -26,10 +22,6 @@ fn make_video_frame(pts_ms: i64, width: u32, height: u32) -> VideoFrame {
 fn make_audio_frame(pts_ms: i64, sample_rate: u32, channels: u32) -> AudioFrame {
     AudioFrame::new_silent(sample_rate, channels, SampleFormat::F32p, pts_ms)
 }
-
-// ============================================================================
-// Tests
-// ============================================================================
 
 #[test]
 fn live_hls_output_should_generate_valid_m3u8_and_segments() {
@@ -63,7 +55,6 @@ fn live_hls_output_should_generate_valid_m3u8_and_segments() {
     }
     Box::new(hls).finish().expect("finish");
 
-    // assertions
     let playlist = out_dir.path().join("index.m3u8");
     assert!(playlist.exists(), "index.m3u8 must exist after finish()");
 

@@ -9,8 +9,6 @@ use crate::error::FilterError;
 use crate::graph::filter_step::FilterStep;
 use crate::graph::graph::FilterGraph;
 
-// AudioTrack
-
 /// A single audio track in a [`MultiTrackAudioMixer`] mix.
 #[derive(Debug, Clone)]
 pub struct AudioTrack {
@@ -53,8 +51,6 @@ pub struct AudioTrack {
     /// format conversion.
     pub channel_layout: ChannelLayout,
 }
-
-// MultiTrackAudioMixer
 
 /// Mixes multiple audio tracks into a single output stream.
 ///

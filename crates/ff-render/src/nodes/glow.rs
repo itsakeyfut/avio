@@ -13,8 +13,6 @@ use super::GaussianBlurNode;
 #[cfg(feature = "wgpu")]
 use super::blur::{create_uniform, fullscreen_pipeline, run_fullscreen, texture_entry};
 
-// GlowNode
-
 /// Three-pass GPU bloom / glow effect.
 ///
 /// Pass 0: extract pixels whose luma is `>= threshold` (others become black).
@@ -59,8 +57,6 @@ impl Default for GlowNode {
     }
 }
 
-// CPU path
-
 impl RenderNodeCpu for GlowNode {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn process_cpu(&self, rgba: &mut [u8], w: u32, h: u32) {
@@ -83,12 +79,10 @@ impl RenderNodeCpu for GlowNode {
             dst[3] = 255;
         }
 
-        // Pass 1: Gaussian-blur the highlights (shared kernel with the blur node).
         let Some(blurred) = separable_blur_f32(&highlights, w, h, self.radius) else {
             return;
         };
 
-        // Pass 2: additive blend of the original with the blurred highlights.
         for (px, glow) in rgba
             .as_chunks_mut::<4>()
             .0
@@ -100,12 +94,9 @@ impl RenderNodeCpu for GlowNode {
                 let out = (base + glow[c] * self.intensity).clamp(0.0, 1.0);
                 px[c] = (out * 255.0 + 0.5) as u8;
             }
-            // alpha unchanged
         }
     }
 }
-
-// GPU path
 
 #[cfg(feature = "wgpu")]
 struct GlowPipeline {
@@ -152,7 +143,6 @@ impl super::RenderNode for GlowNode {
         }
         let pd = self.get_or_create_pipeline(ctx);
 
-        // Pass 0: extract highlights (input -> outputs[0]).
         encode_uniform_texture_pass(ctx, &pd.extract, &[input], outputs[0], "Glow extract");
 
         // Pass 1: blur the highlights. Delegating to GaussianBlurNode runs the two

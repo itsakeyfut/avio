@@ -167,7 +167,6 @@ impl VideoPipeline {
 
         let num_inputs = self.inputs.len();
 
-        // Open the first input to determine output dimensions and frame rate.
         let first_vdec = VideoDecoder::open(&self.inputs[0]).build()?;
         let (out_w, out_h) = self
             .resolution
@@ -241,7 +240,6 @@ impl VideoPipeline {
                 }
             }
 
-            // Advance PTS offset to the end of the last frame of this input.
             pts_offset_secs = last_frame_end_secs;
             log::debug!("input complete path={input} pts_offset_secs={pts_offset_secs:.3}");
         }

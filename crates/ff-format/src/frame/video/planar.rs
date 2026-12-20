@@ -13,13 +13,11 @@ impl VideoFrame {
         format: PixelFormat,
     ) -> Result<(Vec<PooledBuffer>, Vec<usize>), FrameError> {
         match format {
-            // Packed RGB formats - single plane
             PixelFormat::Rgb24 | PixelFormat::Bgr24 => {
                 let stride = width as usize * 3;
                 let data = vec![0u8; stride * height as usize];
                 Ok((vec![PooledBuffer::standalone(data)], vec![stride]))
             }
-            // RGBA/BGRA - 4 bytes per pixel
             PixelFormat::Rgba | PixelFormat::Bgra => {
                 let stride = width as usize * 4;
                 let data = vec![0u8; stride * height as usize];
@@ -180,7 +178,6 @@ impl VideoFrame {
                 ))
             }
 
-            // 10-bit semi-planar P010
             PixelFormat::P010le => {
                 let y_stride = width as usize * 2;
                 let uv_stride = width as usize * 2;
@@ -242,7 +239,6 @@ mod tests {
         assert_eq!(frame.stride(1), Some(320));
         assert_eq!(frame.stride(2), Some(320));
 
-        // Y plane: 640 * 480
         assert_eq!(frame.plane(0).map(|p| p.len()), Some(640 * 480));
         // U/V planes: 320 * 240
         assert_eq!(frame.plane(1).map(|p| p.len()), Some(320 * 240));
@@ -266,7 +262,6 @@ mod tests {
         let frame = VideoFrame::empty(640, 480, PixelFormat::Yuv444p).unwrap();
         assert_eq!(frame.num_planes(), 3);
 
-        // All planes: full resolution
         let expected_size = 640 * 480;
         assert_eq!(frame.plane(0).map(|p| p.len()), Some(expected_size));
         assert_eq!(frame.plane(1).map(|p| p.len()), Some(expected_size));
@@ -280,7 +275,6 @@ mod tests {
         assert_eq!(frame.stride(0), Some(640));
         assert_eq!(frame.stride(1), Some(640)); // UV interleaved
 
-        // Y plane: full resolution
         assert_eq!(frame.plane(0).map(|p| p.len()), Some(640 * 480));
         // UV plane: full width, half height
         assert_eq!(frame.plane(1).map(|p| p.len()), Some(640 * 240));
@@ -308,7 +302,6 @@ mod tests {
         // Odd dimensions require proper rounding for chroma planes
         let frame = VideoFrame::empty(641, 481, PixelFormat::Yuv420p).unwrap();
 
-        // Y plane should be full size
         assert_eq!(frame.plane(0).map(|p| p.len()), Some(641 * 481));
 
         // U/V planes should be (641+1)/2 * (481+1)/2 = 321 * 241

@@ -16,8 +16,6 @@ use std::time::{Duration, Instant};
 
 use ff_preview::{FrameSink, PreviewPlayer};
 
-// RecordingSink
-
 /// [`FrameSink`] that logs `(wall_clock, pts)` for every delivered frame.
 struct RecordingSink {
     log: Arc<Mutex<Vec<(Instant, Duration)>>>,
@@ -31,8 +29,6 @@ impl FrameSink for RecordingSink {
             .push((Instant::now(), pts));
     }
 }
-
-// Helpers
 
 fn test_file_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/test/av_sync_test_60s.mp4")

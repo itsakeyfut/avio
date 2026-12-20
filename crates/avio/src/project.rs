@@ -28,7 +28,7 @@
 //! freedom to restructure the model without touching the format. It costs hand-written
 //! conversion for the 80 types reachable from `Timeline` (53 in `avio`, 9 in `ff-format`,
 //! 18 in `ff-filter`), one of which carries 99 variants, maintained in step with the
-//! model forever. ADR-0024 records the choice and what it rules out.
+//! model forever.
 //!
 //! What the derive costs is that the Rust shape **is** the format, so a rename or a
 //! restructure is a format change. That is what the migration chain is for.
@@ -245,8 +245,8 @@ const STEPS: &[Step] = &[
 /// A project that stored `29.97` was authored against NTSC, because that is what the
 /// number means in this domain. Reading it literally as `2997/100` would pin a timeline
 /// that was cutting NTSC material to a grid 0.1% off, and frame-exact addressing is
-/// exactly what would make that error visible afterwards. Recorded as an ADR, because the
-/// literal reading is defensible.
+/// exactly what would make that error visible afterwards. The literal reading is
+/// defensible, so this is a deliberate choice.
 const STANDARD_RATES: &[(f64, i32, i32)] = &[
     (29.97, 30_000, 1001),
     (23.976, 24_000, 1001),

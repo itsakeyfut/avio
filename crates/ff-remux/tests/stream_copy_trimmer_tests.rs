@@ -12,10 +12,6 @@ mod fixtures;
 use ff_remux::{RemuxError, StreamCopyTrimmer};
 use fixtures::{FileGuard, test_output_path};
 
-// ============================================================================
-// Validation Tests
-// ============================================================================
-
 #[test]
 fn stream_copy_trimmer_should_reject_start_greater_than_end() {
     let result = StreamCopyTrimmer::new("input.mp4", 7.0, 2.0, "output.mp4").run();
@@ -34,10 +30,6 @@ fn stream_copy_trimmer_should_reject_equal_start_and_end() {
     );
 }
 
-// ============================================================================
-// Functional Tests
-// ============================================================================
-
 /// Produce a short MP4 via encoding, then trim a sub-range from it.
 ///
 /// The test encodes 90 black frames at 30 fps (= 3 s), trims [0.5, 2.5],
@@ -52,7 +44,6 @@ fn stream_copy_trimmer_should_produce_output_file_for_valid_range() {
     let _guard_source = FileGuard::new(source_path.clone());
     let _guard_output = FileGuard::new(output_path.clone());
 
-    // Build a short source file
     let mut encoder = match VideoEncoder::create(&source_path)
         .video(320, 240, 30.0)
         .video_codec(VideoCodec::Mpeg4)
@@ -79,7 +70,6 @@ fn stream_copy_trimmer_should_produce_output_file_for_valid_range() {
         return;
     }
 
-    // Trim [0.5, 2.5]
     let result = StreamCopyTrimmer::new(&source_path, 0.5, 2.5, &output_path).run();
     match result {
         Ok(()) => {}

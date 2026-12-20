@@ -102,7 +102,6 @@ impl AudioEncoderInner {
                 frame_size: 0,
             };
 
-            // Initialize audio encoder
             encoder.init_audio_encoder(config)?;
 
             // Open output file (the owned context closes it on drop).
@@ -112,7 +111,6 @@ impl AudioEncoderInner {
                 }
             })?;
 
-            // Write file header
             encoder
                 .format_ctx
                 .write_header()
@@ -130,7 +128,6 @@ impl AudioEncoderInner {
         &mut self,
         config: &AudioEncoderConfig,
     ) -> Result<(), EncodeError> {
-        // Select encoder based on codec and availability
         let encoder_name = self.select_audio_encoder(config.codec)?;
         self.actual_codec.clone_from(&encoder_name);
 
@@ -142,15 +139,12 @@ impl AudioEncoderInner {
         })?;
         let codec_ptr = codec.as_ptr();
 
-        // Allocate codec context
         let mut codec_ctx = ff_sys::CodecContext::new(Some(codec))
             .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
 
-        // Configure codec context
         codec_ctx.set_codec_id(codec_to_id(config.codec));
         codec_ctx.set_sample_rate(config.sample_rate as i32);
 
-        // Set channel layout using FFmpeg 7.x API
         codec_ctx.set_ch_layout_default(config.channels as i32);
 
         // Select the first sample format the codec actually supports; fall back to FLTP.
@@ -167,11 +161,9 @@ impl AudioEncoderInner {
         };
         codec_ctx.set_sample_fmt(target_fmt);
 
-        // Set bitrate
         if let Some(br) = config.bitrate {
             codec_ctx.set_bit_rate(br as i64);
         } else {
-            // Default bitrate based on codec
             codec_ctx.set_bit_rate(match config.codec {
                 AudioCodec::Aac => 192_000,
                 AudioCodec::Opus => 128_000,
@@ -189,13 +181,11 @@ impl AudioEncoderInner {
             });
         }
 
-        // Set time base
         codec_ctx.set_time_base(ff_sys::AVRational {
             num: 1,
             den: config.sample_rate as i32,
         });
 
-        // Apply per-codec options before opening the codec context.
         if let Some(opts) = &config.codec_options {
             // Options are applied before avcodec_open2 so they take effect during
             // codec initialisation.
@@ -211,7 +201,6 @@ impl AudioEncoderInner {
             &encoder_name,
         )?;
 
-        // Open codec
         codec_ctx
             .open_codec(codec)
             .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
@@ -270,7 +259,6 @@ impl AudioEncoderInner {
     ) {
         match opts {
             AudioCodecOptions::Opus(opus) => {
-                // application
                 if codec_ctx
                     .set_opt("application", opus.application.as_str())
                     .is_err()
@@ -292,7 +280,6 @@ impl AudioEncoderInner {
                 }
             }
             AudioCodecOptions::Aac(aac) => {
-                // profile (aac_low / aac_he / aac_he_v2)
                 let profile_str = aac.profile.as_str();
                 if codec_ctx.set_opt("profile", profile_str).is_err() {
                     log::warn!(
@@ -300,7 +287,6 @@ impl AudioEncoderInner {
                          encoder={encoder_name}"
                     );
                 }
-                // vbr (libfdk_aac VBR quality 1–5)
                 if let Some(q) = aac.vbr_quality
                     && codec_ctx.set_opt("vbr", &q.to_string()).is_err()
                 {
@@ -310,26 +296,21 @@ impl AudioEncoderInner {
                     );
                 }
             }
-            AudioCodecOptions::Mp3(mp3) => {
-                match mp3.quality {
-                    Mp3Quality::Vbr(q) => {
-                        // VBR mode: override bitrate to 0 and set the libmp3lame q scale.
-                        codec_ctx.set_bit_rate(0);
-                        if codec_ctx.set_opt("q", &q.to_string()).is_err() {
-                            log::warn!(
-                                "av_opt_set failed option=q value={q} \
+            AudioCodecOptions::Mp3(mp3) => match mp3.quality {
+                Mp3Quality::Vbr(q) => {
+                    codec_ctx.set_bit_rate(0);
+                    if codec_ctx.set_opt("q", &q.to_string()).is_err() {
+                        log::warn!(
+                            "av_opt_set failed option=q value={q} \
                                  encoder={encoder_name}"
-                            );
-                        }
-                    }
-                    Mp3Quality::Cbr(bitrate) => {
-                        // CBR mode: set the fixed bitrate directly on the codec context.
-                        codec_ctx.set_bit_rate(i64::from(bitrate));
+                        );
                     }
                 }
-            }
+                Mp3Quality::Cbr(bitrate) => {
+                    codec_ctx.set_bit_rate(i64::from(bitrate));
+                }
+            },
             AudioCodecOptions::Flac(flac) => {
-                // compression_level
                 if codec_ctx
                     .set_opt("compression_level", &flac.compression_level.to_string())
                     .is_err()
@@ -362,7 +343,6 @@ impl AudioEncoderInner {
             _ => vec![],
         };
 
-        // Try each candidate
         for &name in &candidates {
             if ff_sys::Codec::find_encoder_by_name(name).is_some() {
                 return Ok(name.to_string());
@@ -386,8 +366,6 @@ impl AudioEncoderInner {
             }
 
             if !self.fifo.is_null() {
-                // Fixed-frame-size path: convert → write into AVAudioFifo → drain
-                // complete frames.  AVAudioFifo manages the ring buffer internally.
                 let mut av_frame = ff_sys::Frame::new().map_err(|_| EncodeError::Ffmpeg {
                     code: 0,
                     message: "Cannot allocate frame".to_string(),
@@ -397,7 +375,6 @@ impl AudioEncoderInner {
 
                 let nb_samples = av_frame.nb_samples();
 
-                // Write converted samples into AVAudioFifo.
                 // SAFETY: av_frame data buffers were allocated by convert_audio_frame
                 let write_result =
                     swresample::audio_fifo::write_frame(self.fifo, &av_frame, nb_samples);
@@ -410,13 +387,11 @@ impl AudioEncoderInner {
                     ),
                 })?;
 
-                // Drain all complete frames from the FIFO
                 let frame_size = self.frame_size as i32;
                 while swresample::audio_fifo::size(self.fifo) >= frame_size {
                     self.drain_fifo_frame(frame_size, false)?;
                 }
             } else {
-                // Direct path: send frame straight to the encoder.
                 let mut av_frame = ff_sys::Frame::new().map_err(|_| EncodeError::Ffmpeg {
                     code: 0,
                     message: "Cannot allocate frame".to_string(),
@@ -446,7 +421,7 @@ impl AudioEncoderInner {
             }
 
             Ok(())
-        } // unsafe
+        }
     }
 
     /// Read `frame_size` samples from the FIFO into a new AVFrame and encode it.
@@ -473,7 +448,6 @@ impl AudioEncoderInner {
             message: "Cannot allocate frame".to_string(),
         })?;
 
-        // Configure the audio scalar fields from the codec context.
         av_frame.set_format(codec_ctx.sample_fmt());
         av_frame.set_sample_rate(codec_ctx.sample_rate());
         av_frame.set_nb_samples(frame_size);
@@ -554,7 +528,6 @@ impl AudioEncoderInner {
         let target_format = codec_ctx.sample_fmt();
         let target_ch_layout = codec_ctx.ch_layout();
 
-        // Check if we need to resample
         let src_sample_rate = src.sample_rate() as i32;
         let src_format = sample_format_to_av(src.format());
         let src_ch_layout = {
@@ -568,8 +541,6 @@ impl AudioEncoderInner {
             || !swresample::channel_layout::is_equal(&raw const src_ch_layout, target_ch_layout);
 
         if needs_resampling {
-            // Initialize resampler if needed (RAII: allocates, configures, and
-            // initializes internally; frees itself on drop).
             if self.swr_ctx.is_none() {
                 self.swr_ctx = Some(
                     ff_sys::ResampleContext::new(
@@ -584,21 +555,18 @@ impl AudioEncoderInner {
                 );
             }
 
-            // Estimate output sample count
             let out_samples = swresample::estimate_output_samples(
                 target_sample_rate,
                 src_sample_rate,
                 src.samples() as i32,
             );
 
-            // Set frame properties from the encoder's target audio format.
             dst.set_format(target_format);
             dst.set_sample_rate(target_sample_rate);
             dst.set_nb_samples(out_samples);
             dst.set_ch_layout(target_ch_layout)
                 .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
 
-            // Allocate frame buffer
             dst.get_buffer(0).map_err(|e| EncodeError::Ffmpeg {
                 code: e.code(),
                 message: format!(
@@ -607,14 +575,12 @@ impl AudioEncoderInner {
                 ),
             })?;
 
-            // Prepare input plane slices (planar: one per channel; packed: one).
             let in_planes: Vec<&[u8]> = if src.format().is_planar() {
                 src.planes().iter().map(Vec::as_slice).collect()
             } else {
                 vec![src.planes()[0].as_slice()]
             };
 
-            // Convert into the output frame's planes.
             let samples_out = self
                 .swr_ctx
                 .as_mut()
@@ -627,14 +593,12 @@ impl AudioEncoderInner {
 
             dst.set_nb_samples(samples_out);
         } else {
-            // No resampling needed, direct copy from the source's audio format.
             dst.set_format(src_format);
             dst.set_sample_rate(src_sample_rate);
             dst.set_nb_samples(src.samples() as i32);
             dst.set_ch_layout(&src_ch_layout)
                 .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
 
-            // Allocate frame buffer
             dst.get_buffer(0).map_err(|e| EncodeError::Ffmpeg {
                 code: e.code(),
                 message: format!(
@@ -643,7 +607,6 @@ impl AudioEncoderInner {
                 ),
             })?;
 
-            // Copy audio data into the destination frame's planes.
             if src.format().is_planar() {
                 for (i, plane) in src.planes().iter().enumerate() {
                     if let Some(dst_plane) = dst.audio_plane_mut(i) {
@@ -683,11 +646,8 @@ impl AudioEncoderInner {
                 })?
                 .receive_packet(&mut packet);
             match recv {
-                Ok(ff_sys::ReceiveOutcome::Frame) => {
-                    // Packet received successfully
-                }
+                Ok(ff_sys::ReceiveOutcome::Frame) => {}
                 Ok(ff_sys::ReceiveOutcome::NeedInput | ff_sys::ReceiveOutcome::Drained) => {
-                    // No more packets available
                     break;
                 }
                 Err(e) => {
@@ -718,10 +678,8 @@ impl AudioEncoderInner {
                 packet.rescale_ts(enc_tb, stream_tb);
             }
 
-            // Set stream index
             packet.set_stream_index(self.stream_index);
 
-            // Write packet
             if let Err(e) = self.format_ctx.write_interleaved(&mut packet) {
                 packet.unref();
                 return Err(EncodeError::MuxingFailed {
@@ -747,9 +705,7 @@ impl AudioEncoderInner {
                 self.drain_fifo_frame(self.frame_size as i32, true)?;
             }
 
-            // Flush audio encoder
             if self.codec_ctx.is_some() {
-                // Send NULL frame to flush
                 self.codec_ctx
                     .as_mut()
                     .ok_or_else(|| EncodeError::InvalidConfig {
@@ -760,7 +716,6 @@ impl AudioEncoderInner {
                 self.receive_packets()?;
             }
 
-            // Write trailer
             self.format_ctx
                 .write_trailer()
                 .map_err(|e| EncodeError::Ffmpeg {
@@ -772,21 +727,18 @@ impl AudioEncoderInner {
                 })?;
 
             Ok(())
-        } // unsafe
+        }
     }
 
     /// Cleanup FFmpeg resources.
     unsafe fn cleanup(&mut self) {
-        // Free AVAudioFifo
         if !self.fifo.is_null() {
             swresample::audio_fifo::free(self.fifo);
             self.fifo = ptr::null_mut();
         }
 
-        // Free audio codec context (owned CodecContext frees itself when dropped).
         self.codec_ctx = None;
 
-        // Free resampling context (owned ResampleContext drops on assignment).
         self.swr_ctx = None;
 
         // The owned `format_ctx` closes its IO and frees itself when the struct
@@ -802,8 +754,6 @@ impl Drop for AudioEncoderInner {
         }
     }
 }
-
-// Helper functions
 
 /// Convert AudioCodec to FFmpeg AVCodecID.
 fn codec_to_id(codec: AudioCodec) -> AVCodecID {
@@ -870,10 +820,6 @@ mod tests {
 
     use super::{codec_to_id, sample_format_to_av};
 
-    // -------------------------------------------------------------------------
-    // codec_to_id
-    // -------------------------------------------------------------------------
-
     #[test]
     fn codec_to_id_aac() {
         assert_eq!(codec_to_id(AudioCodec::Aac), AVCodecID_AV_CODEC_ID_AAC);
@@ -909,10 +855,6 @@ mod tests {
             AVCodecID_AV_CODEC_ID_VORBIS
         );
     }
-
-    // -------------------------------------------------------------------------
-    // sample_format_to_av
-    // -------------------------------------------------------------------------
 
     #[test]
     fn sample_format_u8() {

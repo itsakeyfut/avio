@@ -34,27 +34,21 @@ fn pick_sample_aspect_ratio(stream: ff_sys::AVRational, codec: ff_sys::AVRationa
 fn extract_single_video_stream(stream: ff_sys::StreamRef<'_>) -> VideoStreamInfo {
     let codecpar = stream.codecpar();
 
-    // Extract codec info
     let codec_id = codecpar.codec_id();
     let codec = map_video_codec(codec_id);
     let codec_name = extract_codec_name(codec_id);
 
-    // Extract dimensions
     #[expect(clippy::cast_sign_loss, reason = "width/height are always positive")]
     let width = codecpar.width() as u32;
     #[expect(clippy::cast_sign_loss, reason = "width/height are always positive")]
     let height = codecpar.height() as u32;
 
-    // Extract pixel format
     let pixel_format = map_pixel_format(codecpar.format());
 
-    // Extract frame rate
     let frame_rate = extract_frame_rate(stream);
 
-    // Extract bitrate
     let bitrate = extract_stream_bitrate(codecpar);
 
-    // Extract color information
     let color_space = map_color_space(codecpar.color_space());
     let color_range = map_color_range(codecpar.color_range());
     let color_primaries = map_color_primaries(codecpar.color_primaries());
@@ -66,10 +60,8 @@ fn extract_single_video_stream(stream: ff_sys::StreamRef<'_>) -> VideoStreamInfo
     let sample_aspect_ratio =
         pick_sample_aspect_ratio(stream.sample_aspect_ratio(), codecpar.sample_aspect_ratio());
 
-    // Extract duration if available
     let duration = extract_stream_duration(stream);
 
-    // Extract frame count if available
     let frame_count = extract_frame_count(stream);
 
     // Whether this build can decode the stream, asked with the real codec id while
@@ -77,7 +69,6 @@ fn extract_single_video_stream(stream: ff_sys::StreamRef<'_>) -> VideoStreamInfo
     // codec enum maps a handful of ids and calls the rest `Unknown` (#1850).
     let decoder_available = ff_sys::Codec::find_decoder(codec_id).is_some();
 
-    // Build the VideoStreamInfo
     #[expect(clippy::cast_sign_loss, reason = "stream index is always non-negative")]
     let index = stream.index() as u32;
     let mut builder = VideoStreamInfo::builder()
@@ -140,7 +131,6 @@ fn extract_frame_rate(stream: ff_sys::StreamRef<'_>) -> Rational {
         return Rational::new(avg_frame_rate.num, avg_frame_rate.den);
     }
 
-    // Default to 30 fps
     log::warn!(
         "frame_rate unavailable, falling back to 30fps \
          r_frame_rate={}/{} avg_frame_rate={}/{} fallback=30/1",
@@ -172,18 +162,15 @@ pub(super) fn extract_stream_bitrate(codecpar: ff_sys::CodecParameters<'_>) -> O
 pub(super) fn extract_stream_duration(stream: ff_sys::StreamRef<'_>) -> Option<Duration> {
     let duration_pts = stream.duration();
 
-    // AV_NOPTS_VALUE indicates unknown duration
     if duration_pts <= 0 {
         return None;
     }
 
-    // Get stream time base
     let time_base = stream.time_base();
     if time_base.den == 0 {
         return None;
     }
 
-    // Convert to seconds: pts * num / den
     // Note: i64 to f64 cast may lose precision for very large values,
     // but this is acceptable for media timestamps which are bounded
     #[expect(clippy::cast_precision_loss, reason = "media timestamps are bounded")]

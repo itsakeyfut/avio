@@ -167,7 +167,6 @@ fn multi_track_composition_should_produce_valid_mp4_output() {
         }
     };
 
-    // Pull video frames from the composer and push to encoder.
     let mut video_frame_count = 0usize;
     loop {
         match composer.pull_video() {
@@ -198,7 +197,6 @@ fn multi_track_composition_should_produce_valid_mp4_output() {
         }
     }
 
-    // Pull audio frames from the mixer and push to encoder.
     loop {
         match mixer.pull_audio() {
             Ok(Some(audio_frame)) => {
@@ -493,8 +491,6 @@ fn audio_concatenator_should_produce_output_longer_than_single_clip() {
     );
 }
 
-// Animation integration tests
-
 /// Verifies that `AnimatedValue::Track` for `opacity` causes the composited
 /// luma to decrease as the layer fades from fully opaque to fully transparent.
 ///
@@ -569,7 +565,6 @@ fn animated_opacity_fade_should_darken_composite_over_time() {
         }
     };
 
-    // Collect center-pixel luma for every frame
     let cx = (W / 2) as usize;
     let cy = (H / 2) as usize;
     let mut lumas: Vec<f64> = Vec::with_capacity(FADE_FRAMES);
@@ -622,7 +617,7 @@ fn animated_opacity_fade_should_darken_composite_over_time() {
 }
 
 /// Verifies that a per-frame animated scale/rotation is evaluated each frame in the
-/// compositor (not frozen at `t=0`, ADR-0005): a white overlay pinned at the top-left
+/// compositor (not frozen at `t=0`): a white overlay pinned at the top-left
 /// grows from a corner square to full canvas, so the centre pixel goes from the black
 /// background to white across the clip. A `RotateAnimated` (0 -> 360 deg) rides the
 /// same layer so the rotated path is exercised (360 deg = identity at the last frame,
@@ -690,7 +685,7 @@ fn compositor_should_evaluate_per_frame_scale_and_rotation() {
             proxy: None,
             x: AnimatedValue::Static(0.0),
             y: AnimatedValue::Static(0.0),
-            // Neutral scalars: the animation lives in `effects` (ADR-0005).
+            // Neutral scalars: the animation lives in `effects`.
             scale_x: AnimatedValue::Static(1.0),
             scale_y: AnimatedValue::Static(1.0),
             rotation: AnimatedValue::Static(0.0),
@@ -755,8 +750,6 @@ fn compositor_should_evaluate_per_frame_scale_and_rotation() {
         FRAMES - 1
     );
 }
-
-// Packed-F32 stereo audio frame with constant amplitude
 
 fn constant_amplitude_frame(amplitude: f32, samples: usize, sample_rate: u32) -> AudioFrame {
     let channels = 2usize;
@@ -1105,7 +1098,7 @@ fn multi_track_composition_should_produce_yuv420p_frames() {
 
 /// A layer with an expression operator (here `In`) is refused when the composer is
 /// built: the filter path cannot carry the backdrop's alpha, so it does not build
-/// these operators at all (#1753, ADR-0014; #1784 lifts this). The check is pure
+/// these operators at all (#1753; #1784 lifts this). The check is pure
 /// and runs before any `FFmpeg` call, so it is asserted without a probe gate.
 #[test]
 fn composite_op_in_layer_should_be_rejected_at_build() {
@@ -1138,7 +1131,7 @@ fn composite_op_in_layer_should_be_rejected_at_build() {
 /// construction (canvas over layer) — a distinct code path from the `blend
 /// all_expr` operators. `opacity = 0.5` additionally exercises the
 /// colorchannelmixer alpha pre-step and `format=auto` overlay. Probe-gated like
-/// the `In` test above (RK-002).
+/// the `In` test above.
 #[test]
 fn composite_op_under_layer_with_opacity_should_build_and_produce_frame() {
     let layer = VideoLayer {
@@ -1184,7 +1177,7 @@ fn composite_op_under_layer_with_opacity_should_build_and_produce_frame() {
 /// After #1330 the engine derive emits a clip's trim + timeline placement as
 /// leading `FilterStep`s (`Trim` + `ResetPts` + `OffsetPts`) instead of
 /// `VideoLayer` fields. Verify the compositor builds that effect chain and pulls
-/// a frame. Uses a `lavfi` source; probe-gated (RK-002): CI's Linux FFmpeg has no
+/// a frame. Uses a `lavfi` source; probe-gated: CI's Linux FFmpeg has no
 /// filters, so build/pull failure → skip.
 #[test]
 fn trim_and_offset_effects_should_build_and_produce_frame() {
@@ -1234,7 +1227,7 @@ fn trim_and_offset_effects_should_build_and_produce_frame() {
 /// After #1331 the engine derive emits a clip's audio source trim + timeline
 /// placement as leading `FilterStep`s (`ATrim` + `AResetPts` + `AudioDelay`)
 /// instead of `AudioTrack` fields. Verify the mixer builds that effect chain and
-/// pulls audio. Probe-gated (RK-002): build/pull failure → skip.
+/// pulls audio. Probe-gated: build/pull failure → skip.
 #[test]
 fn audio_trim_and_offset_effects_should_build_mix_and_pull() {
     let src = test_output_path("audio_trim_offset_src.mp4");
@@ -1280,7 +1273,7 @@ fn audio_trim_and_offset_effects_should_build_mix_and_pull() {
 /// After #1332 the engine emits a cross-fade as a primitive `FilterStep::XFade`
 /// on the transitioning layer (no `ClipTransition`/`in_transition`). Verify the
 /// compositor defers the predecessor's overlay and wires the xfade's second input
-/// from it. Two `lavfi` layers; probe-gated (RK-002): build/pull failure → skip.
+/// from it. Two `lavfi` layers; probe-gated: build/pull failure → skip.
 #[test]
 fn xfade_effect_layer_should_build_and_produce_frame() {
     let layer_a = VideoLayer {
@@ -1336,9 +1329,9 @@ fn xfade_effect_layer_should_build_and_produce_frame() {
 
 /// A generated Solid layer and a generated Text layer compose in one multi-layer
 /// graph and produce a canvas-sized frame. Generated sources build from the
-/// `color`(+`drawtext`) filter nodes, not the lavfi demuxer (RK-013), so this
+/// `color`(+`drawtext`) filter nodes, not the lavfi demuxer, so this
 /// verifies the compositor's generated-source path end to end. `build`/`pull`
-/// failure → skip (RK-002).
+/// failure → skip.
 #[test]
 fn generated_solid_and_text_layers_should_compose_and_produce_frame() {
     use ff_format::{Color, TextSpec};

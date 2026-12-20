@@ -25,10 +25,6 @@ fn is_hevc_encoder(name: &str) -> bool {
     name.contains("265") || name.contains("hevc")
 }
 
-// ============================================================================
-// H.264 Codec Selection Tests
-// ============================================================================
-
 #[test]
 fn requesting_h264_should_yield_h264_or_fail() {
     let output_path = test_output_path("test_h264_family.mp4");
@@ -68,7 +64,6 @@ fn test_h264_hardware_preference() {
     let output_path = test_output_path("test_h264_hw.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    // Request H.264 with explicit hardware encoder preference
     let result = VideoEncoder::create(&output_path)
         .video(1280, 720, 30.0)
         .video_codec(VideoCodec::H264)
@@ -80,7 +75,6 @@ fn test_h264_hardware_preference() {
             let actual_codec = encoder.actual_video_codec();
             println!("H.264 with HW auto selected: {}", actual_codec);
 
-            // Check if hardware encoder was selected
             if encoder.is_hardware_encoding() {
                 println!("✓ Hardware encoder is being used");
                 assert!(
@@ -107,7 +101,6 @@ fn test_h264_software_only() {
     let output_path = test_output_path("test_h264_sw.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    // Request H.264 with explicit software-only encoding
     let result = VideoEncoder::create(&output_path)
         .video(1280, 720, 30.0)
         .video_codec(VideoCodec::H264)
@@ -119,7 +112,6 @@ fn test_h264_software_only() {
             let actual_codec = encoder.actual_video_codec();
             println!("H.264 software-only selected: {}", actual_codec);
 
-            // Should not be a hardware encoder
             assert!(
                 !encoder.is_hardware_encoding(),
                 "Should use software encoder"
@@ -139,16 +131,11 @@ fn test_h264_software_only() {
     }
 }
 
-// ============================================================================
-// H.265 Codec Selection Tests
-// ============================================================================
-
 #[test]
 fn requesting_h265_should_yield_hevc_or_fail() {
     let output_path = test_output_path("test_h265_fallback.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    // Request H.265, let the encoder choose the best available
     let result = VideoEncoder::create(&output_path)
         .video(1280, 720, 30.0)
         .video_codec(VideoCodec::H265)
@@ -204,10 +191,6 @@ fn allow_codec_substitution_should_permit_what_the_default_refuses() {
     );
 }
 
-// ============================================================================
-// LGPL Compliance Tests
-// ============================================================================
-
 #[test]
 fn test_lgpl_compliance_without_gpl_feature() {
     #[cfg(not(feature = "gpl"))]
@@ -215,11 +198,10 @@ fn test_lgpl_compliance_without_gpl_feature() {
         let output_path = test_output_path("test_lgpl_compliance.mp4");
         let _guard = FileGuard::new(output_path.clone());
 
-        // Request H.264 without GPL feature enabled
         let result = VideoEncoder::create(&output_path)
             .video(1280, 720, 30.0)
             .video_codec(VideoCodec::H264)
-            .hardware_encoder(HardwareEncoder::None) // Force software encoding
+            .hardware_encoder(HardwareEncoder::None)
             .build();
 
         match result {
@@ -251,7 +233,6 @@ fn test_lgpl_compliance_with_hardware() {
     let output_path = test_output_path("test_lgpl_hw.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    // Request H.264 with hardware encoder (should be LGPL-compliant)
     let result = VideoEncoder::create(&output_path)
         .video(1280, 720, 30.0)
         .video_codec(VideoCodec::H264)
@@ -263,7 +244,6 @@ fn test_lgpl_compliance_with_hardware() {
             let actual_codec = encoder.actual_video_codec();
             println!("Hardware codec selected: {}", actual_codec);
 
-            // Hardware encoders are always LGPL-compliant
             if encoder.is_hardware_encoding() {
                 assert!(
                     encoder.is_lgpl_compliant(),
@@ -279,16 +259,11 @@ fn test_lgpl_compliance_with_hardware() {
     }
 }
 
-// ============================================================================
-// Specific Codec Tests
-// ============================================================================
-
 #[test]
 fn test_vp9_codec() {
     let output_path = test_output_path("test_vp9_codec.webm");
     let _guard = FileGuard::new(output_path.clone());
 
-    // Request VP9 explicitly
     let result = VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Vp9)
@@ -305,10 +280,8 @@ fn test_vp9_codec() {
                 actual_codec
             );
 
-            // VP9 should always be LGPL-compliant
             assert!(encoder.is_lgpl_compliant(), "VP9 should be LGPL-compliant");
 
-            // Encode a few frames to verify it works
             for _ in 0..10 {
                 let frame = create_black_frame(640, 480);
                 encoder.push_video(&frame).expect("Failed to push frame");
@@ -328,7 +301,6 @@ fn test_av1_codec() {
     let output_path = test_output_path("test_av1_codec.webm");
     let _guard = FileGuard::new(output_path.clone());
 
-    // Request AV1 explicitly
     let result = VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Av1)
@@ -345,7 +317,6 @@ fn test_av1_codec() {
                 actual_codec
             );
 
-            // AV1 should always be LGPL-compliant
             assert!(encoder.is_lgpl_compliant(), "AV1 should be LGPL-compliant");
         }
         Err(e) => {
@@ -359,7 +330,6 @@ fn test_mpeg4_codec() {
     let output_path = test_output_path("test_mpeg4_codec.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    // Request MPEG-4 explicitly (should always be available)
     let result = VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Mpeg4)
@@ -376,13 +346,11 @@ fn test_mpeg4_codec() {
                 actual_codec
             );
 
-            // MPEG-4 should be LGPL-compliant
             assert!(
                 encoder.is_lgpl_compliant(),
                 "MPEG-4 should be LGPL-compliant"
             );
 
-            // Encode a few frames to verify it works
             for _ in 0..10 {
                 let frame = create_black_frame(640, 480);
                 encoder.push_video(&frame).expect("Failed to push frame");

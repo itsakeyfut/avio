@@ -10,10 +10,6 @@ use fixtures::*;
 use ff_decode::{HardwareAccel, VideoDecoder};
 use ff_format::PixelFormat;
 
-// ============================================================================
-// Basic Decoder Creation Tests
-// ============================================================================
-
 #[test]
 fn test_decoder_opens_successfully() {
     let result = create_decoder();
@@ -34,20 +30,14 @@ fn test_decoder_nonexistent_file() {
     assert!(result.is_err(), "Opening nonexistent file should fail");
 }
 
-// ============================================================================
-// Stream Information Tests
-// ============================================================================
-
 #[test]
 fn test_decoder_stream_info() {
     let decoder = create_decoder().expect("Failed to create decoder");
     let info = decoder.stream_info();
 
-    // Verify basic properties
     assert!(info.width() > 0, "Video width should be positive");
     assert!(info.height() > 0, "Video height should be positive");
 
-    // Frame rate should be valid
     let fps = info.frame_rate();
     let fps_value = fps.num() as f64 / fps.den() as f64;
     assert!(
@@ -62,7 +52,6 @@ fn test_decoder_stream_info_pixel_format() {
     let decoder = create_decoder().expect("Failed to create decoder");
     let info = decoder.stream_info();
 
-    // Pixel format should be a known format
     let format = info.pixel_format();
     assert!(
         !matches!(format, PixelFormat::Other(_)),
@@ -76,7 +65,6 @@ fn test_decoder_stream_info_codec() {
     let decoder = create_decoder().expect("Failed to create decoder");
     let info = decoder.stream_info();
 
-    // Codec should be set
     let codec = info.codec();
     assert!(
         codec != ff_format::codec::VideoCodec::Unknown,
@@ -89,7 +77,6 @@ fn test_decoder_stream_info_duration() {
     let decoder = create_decoder().expect("Failed to create decoder");
     let info = decoder.stream_info();
 
-    // Duration should be present and reasonable
     if let Some(duration) = info.duration() {
         assert!(duration > Duration::ZERO, "Duration should be positive");
         assert!(
@@ -99,15 +86,10 @@ fn test_decoder_stream_info_duration() {
     }
 }
 
-// ============================================================================
-// Frame Decoding Tests
-// ============================================================================
-
 #[test]
 fn test_decode_first_frame() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Decode first frame
     let result = decoder.decode_one();
     assert!(
         result.is_ok(),
@@ -120,7 +102,6 @@ fn test_decode_first_frame() {
 
     let frame = frame_opt.unwrap();
 
-    // Verify frame properties
     let info = decoder.stream_info();
     assert_eq!(
         frame.width(),
@@ -138,7 +119,6 @@ fn test_decode_first_frame() {
 fn test_decode_multiple_frames() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Decode first 10 frames
     let mut frame_count = 0;
     for i in 0..10 {
         let result = decoder.decode_one();
@@ -152,7 +132,6 @@ fn test_decode_multiple_frames() {
         if let Some(frame) = result.unwrap() {
             frame_count += 1;
 
-            // Verify frame is valid
             assert!(
                 frame.width() > 0,
                 "Frame {} width should be positive",
@@ -181,13 +160,11 @@ fn test_decode_multiple_frames() {
 fn test_decode_frames_have_data() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Decode first frame
     let frame = decoder
         .decode_one()
         .expect("Failed to decode")
         .expect("First frame should exist");
 
-    // Verify planes have data
     let planes = frame.planes();
     assert!(!planes.is_empty(), "Frame should have at least one plane");
 
@@ -195,7 +172,6 @@ fn test_decode_frames_have_data() {
         assert!(!plane.is_empty(), "Plane {} should not be empty", i);
     }
 
-    // Verify strides
     let strides = frame.strides();
     assert_eq!(
         strides.len(),
@@ -214,7 +190,6 @@ fn test_decode_frame_timestamps() {
 
     let mut last_pts = None;
 
-    // Decode first few frames and verify timestamps are increasing
     for i in 0..5 {
         let frame = decoder
             .decode_one()
@@ -238,18 +213,12 @@ fn test_decode_frame_timestamps() {
     }
 }
 
-// ============================================================================
-// Decoder State Tests
-// ============================================================================
-
 #[test]
 fn test_decoder_is_eof() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Initially should not be EOF
     assert!(!decoder.is_eof(), "Decoder should not be EOF initially");
 
-    // Decode all frames until EOF
     let mut frame_count = 0;
     loop {
         match decoder.decode_one() {
@@ -261,7 +230,6 @@ fn test_decoder_is_eof() {
                 }
             }
             Ok(None) => {
-                // EOF reached
                 break;
             }
             Err(e) => {
@@ -270,22 +238,16 @@ fn test_decoder_is_eof() {
         }
     }
 
-    // Should be EOF now
     assert!(
         decoder.is_eof(),
         "Decoder should be EOF after all frames decoded"
     );
 
-    // Further decode_one calls should return None
     let result = decoder
         .decode_one()
         .expect("decode_one should not error at EOF");
     assert!(result.is_none(), "decode_one should return None at EOF");
 }
-
-// ============================================================================
-// Thread Configuration Tests
-// ============================================================================
 
 #[test]
 fn test_decoder_with_thread_count() {
@@ -336,10 +298,6 @@ fn test_decoder_with_zero_threads_uses_auto() {
     );
 }
 
-// ============================================================================
-// Error Handling Tests
-// ============================================================================
-
 #[test]
 fn test_decoder_invalid_path() {
     let path = PathBuf::from("/invalid/path/video.mp4");
@@ -350,10 +308,6 @@ fn test_decoder_invalid_path() {
     assert!(result.is_err(), "Should fail to open invalid path");
 }
 
-// ============================================================================
-// Frame Properties Validation Tests
-// ============================================================================
-
 #[test]
 fn test_frame_dimensions_match_stream_info() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
@@ -362,7 +316,6 @@ fn test_frame_dimensions_match_stream_info() {
     let expected_width = info.width();
     let expected_height = info.height();
 
-    // Decode several frames and verify dimensions
     for i in 0..5 {
         let frame = decoder
             .decode_one()
@@ -390,7 +343,6 @@ fn test_frame_pixel_format_consistency() {
 
     let expected_format = first_frame.format();
 
-    // Decode more frames and verify format is consistent
     for i in 1..5 {
         let frame = decoder
             .decode_one()
@@ -418,7 +370,6 @@ fn test_frame_data_size_matches_dimensions() {
     let width = frame.width() as usize;
     let height = frame.height() as usize;
 
-    // Calculate expected data size based on pixel format
     let expected_size = match frame.format() {
         PixelFormat::Rgba | PixelFormat::Bgra => width * height * 4,
         PixelFormat::Rgb24 | PixelFormat::Bgr24 => width * height * 3,
@@ -442,18 +393,14 @@ fn test_frame_data_size_matches_dimensions() {
 fn test_flush_decoder() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Decode a few frames
     for _ in 0..5 {
         let _ = decoder.decode_one().expect("Failed to decode");
     }
 
-    // Flush the decoder
     decoder.flush();
 
-    // Decoder should not be at EOF after flush
     assert!(!decoder.is_eof(), "Decoder should not be EOF after flush");
 
-    // Should be able to decode frames after flush
     let frame = decoder
         .decode_one()
         .expect("Failed to decode after flush")

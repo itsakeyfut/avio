@@ -7,8 +7,6 @@ use ff_format::ChannelLayout;
 use crate::error::FilterError;
 use crate::graph::graph::FilterGraph;
 
-// AudioConcatenator
-
 /// Concatenates multiple audio inputs into a single seamless output stream.
 ///
 /// Each clip is loaded via an `amovie=` source node.  When

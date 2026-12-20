@@ -307,9 +307,7 @@ mod tests {
     #[test]
     fn beat_at_should_round_to_the_nearest_grid_point() {
         let t = tempo(60, 1); // one beat per second, so the arithmetic is readable
-        // 0.6 s is 0.6 beats. On a grid of halves the nearest point is 1/2 (0.5 is
-        // 0.1 away) rather than 1 (0.4 away)... no: 0.6 is 0.1 from 0.5 and 0.4 from 1.0,
-        // so the nearest half is 1/2.
+        // 0.6 beats is 0.1 from 0.5 and 0.4 from 1.0, so the nearest half is 1/2.
         assert_eq!(
             t.beat_at(Duration::from_millis(600), 2).unwrap().count(),
             Rational::new(1, 2)

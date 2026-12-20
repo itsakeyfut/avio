@@ -93,8 +93,6 @@ fn silence_detector_missing_file_should_return_analysis_failed() {
     );
 }
 
-// Functional tests using synthetic WAV fixture
-
 #[test]
 fn silence_detector_should_find_silence_range() {
     let fixture = std::env::temp_dir().join("ff_decode_silence_test_find.wav");
@@ -210,8 +208,6 @@ fn silence_detector_range_start_should_be_before_end() {
         );
     }
 }
-
-// Real audio file test
 
 #[test]
 fn silence_detector_real_audio_should_succeed() {

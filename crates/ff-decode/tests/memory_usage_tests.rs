@@ -20,10 +20,6 @@ use std::sync::Arc;
 use ff_common::VecPool;
 use ff_decode::{FramePool, HardwareAccel, SeekMode, VideoDecoder};
 
-// ============================================================================
-// Test Helpers
-// ============================================================================
-
 /// Returns the path to the test assets directory.
 fn assets_dir() -> PathBuf {
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
@@ -87,25 +83,18 @@ fn format_bytes(bytes: usize) -> String {
     }
 }
 
-// ============================================================================
-// Memory Usage Tests
-// ============================================================================
-
 #[test]
 fn test_memory_stability_during_sequential_decode() {
     let mut decoder = create_decoder();
 
-    // Get initial memory usage
     let initial_memory = get_memory_usage_bytes();
 
-    // Decode 300 frames (10 seconds at 30fps)
     const FRAME_COUNT: usize = 300;
     let mut decoded_count = 0;
 
     for _ in 0..FRAME_COUNT {
         match decoder.decode_one() {
             Ok(Some(_frame)) => {
-                // Frame is used here, then dropped
                 decoded_count += 1;
             }
             Ok(None) => break,
@@ -113,7 +102,6 @@ fn test_memory_stability_during_sequential_decode() {
         }
     }
 
-    // Get final memory usage
     let final_memory = get_memory_usage_bytes();
 
     println!("Decoded {} frames", decoded_count);
@@ -149,10 +137,8 @@ fn test_memory_stability_during_sequential_decode() {
 fn test_memory_stability_during_repeated_seeking() {
     let mut decoder = create_decoder();
 
-    // Get initial memory usage
     let initial_memory = get_memory_usage_bytes();
 
-    // Perform 100 seeks to different positions
     const SEEK_COUNT: usize = 100;
     let positions = [
         Duration::from_secs(1),
@@ -168,7 +154,6 @@ fn test_memory_stability_during_repeated_seeking() {
         let _ = decoder.decode_one().expect("Decode failed");
     }
 
-    // Get final memory usage
     let final_memory = get_memory_usage_bytes();
 
     println!("Performed {} seeks", SEEK_COUNT);
@@ -201,28 +186,19 @@ fn test_memory_stability_during_repeated_seeking() {
 
 #[test]
 fn test_no_memory_leak_after_decoder_drop() {
-    // Get initial memory usage
     let initial_memory = get_memory_usage_bytes();
 
-    // Create and drop multiple decoders
     const DECODER_COUNT: usize = 10;
     for _ in 0..DECODER_COUNT {
         let mut decoder = create_decoder();
 
-        // Decode a few frames
         for _ in 0..10 {
             if decoder.decode_one().is_err() {
                 break;
             }
         }
-
-        // Decoder is dropped here
     }
 
-    // Force garbage collection (not guaranteed in Rust, but we can try)
-    // In a real memory profiler, we would use tools like valgrind or heaptrack
-
-    // Get final memory usage
     let final_memory = get_memory_usage_bytes();
 
     if let (Some(initial), Some(final_mem)) = (initial_memory, final_memory) {
@@ -257,10 +233,8 @@ fn test_no_memory_leak_after_decoder_drop() {
 fn test_frame_memory_is_released() {
     let mut decoder = create_decoder();
 
-    // Get baseline memory
     let baseline_memory = get_memory_usage_bytes();
 
-    // Decode frames in a scope, so they're dropped
     {
         let mut frames = Vec::new();
         for _ in 0..10 {
@@ -269,7 +243,6 @@ fn test_frame_memory_is_released() {
             }
         }
 
-        // Get memory with frames in scope
         let with_frames_memory = get_memory_usage_bytes();
 
         if let (Some(baseline), Some(with_frames)) = (baseline_memory, with_frames_memory) {
@@ -287,16 +260,12 @@ fn test_frame_memory_is_released() {
                 })
             );
         }
-
-        // Frames are dropped here
     }
 
-    // Decode a few more frames to ensure decoder still works
     for _ in 0..5 {
         let _ = decoder.decode_one();
     }
 
-    // Get memory after frames dropped
     let after_drop_memory = get_memory_usage_bytes();
 
     if let (Some(baseline), Some(after_drop)) = (baseline_memory, after_drop_memory) {
@@ -329,10 +298,8 @@ fn test_frame_memory_is_released() {
 fn test_thumbnail_memory_efficiency() {
     let mut decoder = create_decoder();
 
-    // Get baseline memory
     let baseline_memory = get_memory_usage_bytes();
 
-    // Generate 20 thumbnails
     const THUMBNAIL_COUNT: usize = 20;
     let thumbnails = decoder
         .thumbnails(THUMBNAIL_COUNT, 160, 90)
@@ -340,7 +307,6 @@ fn test_thumbnail_memory_efficiency() {
 
     assert_eq!(thumbnails.len(), THUMBNAIL_COUNT);
 
-    // Get memory with thumbnails
     let with_thumbnails_memory = get_memory_usage_bytes();
 
     if let (Some(baseline), Some(with_thumbs)) = (baseline_memory, with_thumbnails_memory) {
@@ -373,18 +339,12 @@ fn test_thumbnail_memory_efficiency() {
         println!("Memory measurement not available on this platform");
     }
 
-    // Drop thumbnails
     drop(thumbnails);
 }
-
-// ============================================================================
-// Memory Efficiency Comparison Tests
-// ============================================================================
 
 #[test]
 #[ignore = "performance thresholds are environment-dependent; run explicitly with -- --include-ignored"]
 fn test_decoder_memory_overhead() {
-    // Measure the base memory overhead of creating a decoder
     let baseline_memory = get_memory_usage_bytes();
 
     let decoder = create_decoder();
@@ -416,10 +376,6 @@ fn test_decoder_memory_overhead() {
 
     drop(decoder);
 }
-
-// ============================================================================
-// Frame Pool Tests
-// ============================================================================
 
 #[test]
 fn frame_pool_should_accumulate_buffers_after_decode() {
@@ -462,7 +418,6 @@ fn frame_pool_available_should_be_zero_while_frames_are_held() {
         .build()
         .expect("Failed to create decoder");
 
-    // Decode 4 frames and hold them all.
     let mut held_frames = Vec::new();
     for _ in 0..4 {
         match decoder.decode_one() {

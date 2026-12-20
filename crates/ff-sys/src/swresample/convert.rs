@@ -121,7 +121,6 @@ pub fn estimate_output_samples(out_sample_rate: i32, in_sample_rate: i32, in_sam
     let ratio = out_sample_rate as f64 / in_sample_rate as f64;
     let estimated = (in_samples as f64 * ratio).ceil() as i32;
 
-    // Add headroom for filter delay
     estimated + RESAMPLE_HEADROOM_SAMPLES
 }
 
@@ -134,10 +133,6 @@ mod tests {
 
     use super::*;
     use crate::swresample::{alloc_set_opts2, channel_layout, init, sample_format};
-
-    // ========================================================================
-    // Conversion tests
-    // ========================================================================
 
     #[test]
     fn test_convert_null_context() {
@@ -173,12 +168,10 @@ mod tests {
 
             init(ctx).unwrap();
 
-            // Negative out_count
             let result = convert(ctx, std::ptr::null_mut(), -1, std::ptr::null(), 0);
             assert!(result.is_err());
             assert_eq!(result.unwrap_err(), crate::error_codes::EINVAL);
 
-            // Negative in_count
             let result = convert(ctx, std::ptr::null_mut(), 0, std::ptr::null(), -1);
             assert!(result.is_err());
             assert_eq!(result.unwrap_err(), crate::error_codes::EINVAL);
@@ -205,18 +198,15 @@ mod tests {
 
             init(ctx).unwrap();
 
-            // Create input data (S16 stereo, interleaved)
             let num_samples = 1024;
             let mut in_data: Vec<i16> = vec![0; num_samples * 2]; // 2 channels
 
-            // Generate a simple sine wave
             for i in 0..num_samples {
                 let sample = ((i as f32 / 48.0).sin() * 16000.0) as i16;
                 in_data[i * 2] = sample; // Left
                 in_data[i * 2 + 1] = sample; // Right
             }
 
-            // Create output buffers (FLTP = planar float, separate planes)
             let out_samples = estimate_output_samples(48000, 48000, num_samples as i32);
             let mut out_left: Vec<f32> = vec![0.0; out_samples as usize];
             let mut out_right: Vec<f32> = vec![0.0; out_samples as usize];
@@ -241,7 +231,6 @@ mod tests {
             assert!(samples_out > 0, "Should produce output samples");
             assert!(samples_out <= out_samples, "Should not exceed buffer size");
 
-            // Verify some output data is non-zero
             let non_zero_left = out_left
                 .iter()
                 .take(samples_out as usize)
@@ -277,18 +266,15 @@ mod tests {
 
             init(ctx).unwrap();
 
-            // Create input data (FLT stereo, interleaved)
             let num_samples = 1024;
             let mut in_data: Vec<f32> = vec![0.0; num_samples * 2];
 
-            // Generate test data
             for i in 0..num_samples {
                 let sample = (i as f32 / 100.0).sin();
                 in_data[i * 2] = sample;
                 in_data[i * 2 + 1] = sample;
             }
 
-            // Calculate expected output size
             let out_samples = estimate_output_samples(48000, 44100, num_samples as i32);
             let mut out_data: Vec<f32> = vec![0.0; out_samples as usize * 2];
 
@@ -326,10 +312,6 @@ mod tests {
         }
     }
 
-    // ========================================================================
-    // Delay tests
-    // ========================================================================
-
     #[test]
     fn test_get_delay_null() {
         unsafe {
@@ -364,10 +346,6 @@ mod tests {
         }
     }
 
-    // ========================================================================
-    // Helper function tests
-    // ========================================================================
-
     #[test]
     fn test_estimate_output_samples_same_rate() {
         let out = estimate_output_samples(48000, 48000, 1024);
@@ -378,7 +356,6 @@ mod tests {
 
     #[test]
     fn test_estimate_output_samples_upsampling() {
-        // 44100 -> 48000
         let out = estimate_output_samples(48000, 44100, 1024);
         // Expected: 1024 * (48000/44100) ≈ 1115 + headroom
         assert!(out > 1100);
@@ -387,7 +364,6 @@ mod tests {
 
     #[test]
     fn test_estimate_output_samples_downsampling() {
-        // 48000 -> 44100
         let out = estimate_output_samples(44100, 48000, 1024);
         // Expected: 1024 * (44100/48000) ≈ 940 + headroom
         assert!(out > 900);
@@ -401,10 +377,6 @@ mod tests {
         assert_eq!(estimate_output_samples(48000, 48000, -1), 0);
         assert_eq!(estimate_output_samples(-1, 48000, 1024), 0);
     }
-
-    // ========================================================================
-    // Multiple conversion passes tests
-    // ========================================================================
 
     #[test]
     fn test_multiple_conversions() {
@@ -453,10 +425,6 @@ mod tests {
         }
     }
 
-    // ========================================================================
-    // Flush test
-    // ========================================================================
-
     #[test]
     fn test_flush_remaining_samples() {
         unsafe {
@@ -475,7 +443,6 @@ mod tests {
 
             init(ctx).unwrap();
 
-            // Convert some data first
             let num_samples = 1024;
             let in_data: Vec<f32> = vec![0.5; num_samples * 2];
             let out_samples = estimate_output_samples(48000, 44100, num_samples as i32);
@@ -499,7 +466,6 @@ mod tests {
             // Flush: call with null input
             let result = convert(ctx, out_ptrs.as_mut_ptr(), out_samples, std::ptr::null(), 0);
 
-            // Flush should succeed (return >= 0)
             assert!(result.is_ok(), "Flush should succeed");
 
             crate::swr_free(&mut ctx);

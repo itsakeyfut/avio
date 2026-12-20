@@ -98,8 +98,6 @@ fn main() {
         .and_then(|n| n.to_str())
         .unwrap_or(&output);
 
-    // Build filter graph
-
     let filter_result = match effect.as_str() {
         "speed" => {
             let label = if factor > 1.0 {
@@ -147,8 +145,6 @@ fn main() {
     };
 
     println!();
-
-    // Assemble pipeline
 
     let config = EncoderConfig::builder()
         .video_codec(VideoCodec::H264)

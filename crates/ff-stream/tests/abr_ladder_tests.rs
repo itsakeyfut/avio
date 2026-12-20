@@ -1,9 +1,6 @@
 //! Integration tests for AbrLadder::hls() and AbrLadder::dash().
 //!
-//! These tests exercise the full ABR pipeline:
-//! 1. Create a short synthetic input video via `ff_encode`.
-//! 2. Call `AbrLadder::hls()` or `AbrLadder::dash()` on it.
-//! 3. Verify that the expected output files are created.
+//! These tests exercise the full ABR pipeline.
 //!
 //! All tests skip gracefully when the required encoder/decoder is unavailable.
 
@@ -16,10 +13,6 @@ mod fixtures;
 use ff_stream::{AbrLadder, Rendition, StreamError};
 use fixtures::{DirGuard, create_test_video, tmp_dir};
 use std::path::PathBuf;
-
-// ============================================================================
-// Helpers
-// ============================================================================
 
 /// Builds a 2-rendition ladder from a synthetic 320×240 2 s input video and
 /// runs `AbrLadder::hls()`.  Returns `None` when the encoder is unavailable.
@@ -88,10 +81,6 @@ fn run_abr_dash(test_name: &str) -> Option<(PathBuf, DirGuard)> {
         Ok(()) => Some((out_dir, guard)),
     }
 }
-
-// ============================================================================
-// Tests
-// ============================================================================
 
 #[test]
 fn hls_should_produce_master_playlist_and_subdirectories() {

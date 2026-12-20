@@ -14,10 +14,6 @@ use ff_encode::{
 };
 use ff_format::{AudioFrame, SampleFormat};
 
-// ============================================================================
-// AsyncVideoEncoder
-// ============================================================================
-
 #[tokio::test]
 async fn async_video_encoder_finish_should_produce_valid_output() {
     let output = test_output_path("async_video_finish.mp4");
@@ -137,7 +133,6 @@ async fn async_video_encoder_push_should_suspend_when_channel_full() {
         }
     };
 
-    // Fill the channel to capacity without yielding to the runtime.
     for _ in 0..8 {
         let frame = create_black_frame(320, 240);
         encoder.push(frame).await.expect("push failed");
@@ -154,10 +149,6 @@ async fn async_video_encoder_push_should_suspend_when_channel_full() {
     encoder.finish().await.expect("finish failed");
     assert_valid_output_file(&output);
 }
-
-// ============================================================================
-// AsyncAudioEncoder
-// ============================================================================
 
 #[tokio::test]
 async fn async_audio_encoder_finish_should_produce_valid_output() {

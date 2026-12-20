@@ -9,7 +9,7 @@
 //!    Copying H.264 from MP4 into MPEG-TS therefore already yields Annex B. No code
 //!    in this crate makes that happen, so the test here is a **regression guard**: it
 //!    fails if the packet path ever stops going through `av_interleaved_write_frame`,
-//!    or if the flag is cleared. See ADR-0011.
+//!    or if the flag is cleared.
 //! 2. **What a caller has to ask for.** `extract_extradata`, `dump_extra` and the
 //!    `*_metadata` family are never inserted automatically, and reaching them is what
 //!    [`StreamCopyTrimmer::video_bsf`] exists for.
@@ -42,7 +42,7 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 ///
 /// A capability probe on a *different* thing from what the test asserts (the muxer's
 /// existence, not the bitstream form it produces), so a build without it skips
-/// without hiding a defect in the code under test (RK-002).
+/// without hiding a defect in the code under test.
 fn has_mpegts_muxer() -> bool {
     let probe = out_path("bsf_probe_mpegts.ts");
     ff_sys::OutputFormatContext::new(Some("mpegts"), &probe).is_ok()
@@ -58,7 +58,7 @@ fn has_mpegts_muxer() -> bool {
 ///   `extract_extradata` and `h264_mp4toannexb` both land here, so treating this as a
 ///   failure would turn "present" into a hard error on the machines that have them.
 /// * anything else — the wrapper is broken, and swallowing that is how a gate turns a
-///   real defect into a green run (RK-002). Fail loudly.
+///   real defect into a green run. Fail loudly.
 fn has_bsf(name: &str) -> bool {
     let tb = ff_sys::AVRational { num: 1, den: 1000 };
     match ff_sys::BsfContext::open(name, None, tb) {
@@ -122,7 +122,7 @@ fn trim_should_reject_an_unknown_bitstream_filter() {
 fn trim_with_an_explicit_video_bsf_should_change_the_output() {
     // `dump_extra` writes the stream's extradata into the packets that lack it, so an
     // applied filter changes the payload and a silently-ignored one does not. Asserting
-    // only that the run succeeds would pass either way (RK-015).
+    // only that the run succeeds would pass either way.
     if !has_bsf("dump_extra") {
         println!("skipping: this FFmpeg build has no dump_extra bitstream filter");
         return;
@@ -160,7 +160,7 @@ fn bsf_spec_should_dispatch_video_and_audio_to_their_own_streams() {
     //
     // Asserting instead that video- and audio-filtered outputs merely *differ* would
     // not pin anything: swapping the two arms of `BsfSpec::for_media_type` swaps which
-    // file is which, and both still differ (RK-015).
+    // file is which, and both still differ.
     if !has_bsf("h264_mp4toannexb") {
         println!("skipping: this FFmpeg build has no h264_mp4toannexb");
         return;

@@ -67,8 +67,6 @@ fn main() {
         process::exit(1);
     });
 
-    // Probe source
-
     let probe = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -91,8 +89,6 @@ fn main() {
         .unwrap_or(&output);
 
     println!("Input:  {in_name}  {width}×{height}  {fps:.2} fps");
-
-    // Select codec + VideoCodecOptions
 
     let (video_codec, codec_options, description) = match codec_str.to_lowercase().as_str() {
         "prores" => {
@@ -168,8 +164,6 @@ fn main() {
     println!("Output: {out_name}");
     println!();
 
-    // Build encoder
-
     let mut encoder = match VideoEncoder::create(&output)
         .video(width, height, fps)
         .video_codec(video_codec)
@@ -191,8 +185,6 @@ fn main() {
         encoder.actual_video_codec()
     );
     println!("Encoding...");
-
-    // Decode + encode loop
 
     let mut decoder = match VideoDecoder::open(&input).build() {
         Ok(d) => d,

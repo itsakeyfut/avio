@@ -5,10 +5,6 @@ use crate::SampleFormat;
 use super::AudioFrame;
 
 impl AudioFrame {
-    // ==========================================================================
-    // Plane Data Access
-    // ==========================================================================
-
     /// Returns the number of planes in this frame.
     ///
     /// - Packed formats: 1 plane (interleaved channels)
@@ -139,10 +135,6 @@ impl AudioFrame {
     pub fn channel_mut(&mut self, channel: usize) -> Option<&mut [u8]> {
         self.plane_mut(channel)
     }
-
-    // ==========================================================================
-    // Contiguous Data Access
-    // ==========================================================================
 
     /// Returns the raw sample data as a contiguous byte slice.
     ///
@@ -432,10 +424,6 @@ impl AudioFrame {
 mod tests {
     use super::*;
 
-    // ==========================================================================
-    // Plane Access Tests
-    // ==========================================================================
-
     #[test]
     fn plane_access_packed_should_have_one_plane() {
         let frame = AudioFrame::empty(1024, 2, 48000, SampleFormat::F32).unwrap();
@@ -468,10 +456,6 @@ mod tests {
         assert_eq!(left.len(), 1024 * 4);
         assert_eq!(right.len(), 1024 * 4);
     }
-
-    // ==========================================================================
-    // Contiguous Data Access Tests
-    // ==========================================================================
 
     #[test]
     fn data_packed_should_return_sample_bytes() {
@@ -519,10 +503,6 @@ mod tests {
         frame.data_mut()[0] = 123;
         assert_eq!(frame.data()[0], 123);
     }
-
-    // ==========================================================================
-    // Typed Access Tests
-    // ==========================================================================
 
     #[test]
     fn as_f32_packed_should_return_typed_slice() {
@@ -601,10 +581,6 @@ mod tests {
         }
         assert_eq!(frame.channel_as_i16(0).unwrap()[0], 32767);
     }
-
-    // ==========================================================================
-    // All Sample Formats Tests
-    // ==========================================================================
 
     #[test]
     fn all_packed_formats_should_have_one_plane_and_nonempty_data() {

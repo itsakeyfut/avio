@@ -198,10 +198,6 @@ impl AudioFrame {
         }
     }
 
-    // ==========================================================================
-    // Metadata Accessors
-    // ==========================================================================
-
     /// Returns the number of samples per channel.
     ///
     /// # Examples
@@ -656,24 +652,20 @@ mod tests {
         let mut original = AudioFrame::empty(1024, 2, 48000, SampleFormat::F32).unwrap();
         original.set_timestamp(Timestamp::new(1000, Rational::new(1, 1000)));
 
-        // Modify some data
         if let Some(data) = original.plane_mut(0) {
             data[0] = 42;
         }
 
         let cloned = original.clone();
 
-        // Verify metadata matches
         assert_eq!(cloned.samples(), original.samples());
         assert_eq!(cloned.channels(), original.channels());
         assert_eq!(cloned.sample_rate(), original.sample_rate());
         assert_eq!(cloned.format(), original.format());
         assert_eq!(cloned.timestamp(), original.timestamp());
 
-        // Verify data was cloned
         assert_eq!(cloned.plane(0).unwrap()[0], 42);
 
-        // Verify it's a deep clone
         let mut cloned = cloned;
         if let Some(data) = cloned.plane_mut(0) {
             data[0] = 99;

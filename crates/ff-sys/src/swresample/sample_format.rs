@@ -11,7 +11,6 @@ use crate::{
     av_sample_fmt_is_planar as ffi_av_sample_fmt_is_planar,
 };
 
-// Re-export common sample formats
 pub const NONE: AVSampleFormat = AVSampleFormat_AV_SAMPLE_FMT_NONE;
 pub const U8: AVSampleFormat = AVSampleFormat_AV_SAMPLE_FMT_U8;
 pub const S16: AVSampleFormat = AVSampleFormat_AV_SAMPLE_FMT_S16;
@@ -20,7 +19,6 @@ pub const S64: AVSampleFormat = AVSampleFormat_AV_SAMPLE_FMT_S64;
 pub const FLT: AVSampleFormat = AVSampleFormat_AV_SAMPLE_FMT_FLT;
 pub const DBL: AVSampleFormat = AVSampleFormat_AV_SAMPLE_FMT_DBL;
 
-// Planar formats
 pub const U8P: AVSampleFormat = AVSampleFormat_AV_SAMPLE_FMT_U8P;
 pub const S16P: AVSampleFormat = AVSampleFormat_AV_SAMPLE_FMT_S16P;
 pub const S32P: AVSampleFormat = AVSampleFormat_AV_SAMPLE_FMT_S32P;
@@ -89,12 +87,10 @@ mod tests {
 
     #[test]
     fn test_sample_format_is_planar() {
-        // Packed formats
         assert!(!is_planar(U8));
         assert!(!is_planar(S16));
         assert!(!is_planar(FLT));
 
-        // Planar formats
         assert!(is_planar(U8P));
         assert!(is_planar(S16P));
         assert!(is_planar(FLTP));

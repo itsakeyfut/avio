@@ -76,7 +76,6 @@ fn main() {
         process::exit(1);
     });
 
-    // Parse timestamps
     let timestamps: Vec<f64> = times_str
         .split(',')
         .map(|s| {
@@ -96,7 +95,6 @@ fn main() {
         }
     };
 
-    // Filter timestamps that are within the file duration
     let valid_timestamps: Vec<f64> = timestamps
         .iter()
         .copied()

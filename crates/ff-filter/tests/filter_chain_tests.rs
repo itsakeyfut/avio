@@ -59,7 +59,6 @@ fn full_filter_chain_should_produce_valid_output() {
         }
     };
 
-    // Push 10 video frames.
     let mut video_push_ok = 0usize;
     for _ in 0..10 {
         let frame = make_yuv420p_frame(64, 64);
@@ -76,7 +75,6 @@ fn full_filter_chain_should_produce_valid_output() {
         "all 10 video frames must push successfully"
     );
 
-    // Push 10 audio frames.
     let mut audio_push_ok = 0usize;
     for _ in 0..10 {
         let frame = make_audio_frame();
@@ -93,7 +91,6 @@ fn full_filter_chain_should_produce_valid_output() {
         "all 10 audio frames must push successfully"
     );
 
-    // Pull all video output frames.
     let mut video_out = Vec::new();
     loop {
         match graph.pull_video() {
@@ -133,7 +130,6 @@ fn full_filter_chain_should_produce_valid_output() {
         );
     }
 
-    // Pull all audio output frames.
     let mut audio_sample_count = 0usize;
     loop {
         match graph.pull_audio() {

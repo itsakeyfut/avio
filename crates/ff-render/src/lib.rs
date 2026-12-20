@@ -71,8 +71,6 @@ pub mod context;
 #[cfg(feature = "wgpu")]
 mod pool;
 
-// Top-level re-exports
-
 #[cfg(feature = "wgpu")]
 pub use compositor::{Compositor, FrameLayer, LayerTransform};
 pub use error::RenderError;

@@ -6,7 +6,7 @@
 //! it would pass a test of the model alone.
 //!
 //! The render needs the composition graph, which CI's minimal Linux FFmpeg cannot
-//! build. The tests skip on that reason alone (RK-002).
+//! build. The tests skip on that reason alone.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod fixtures;

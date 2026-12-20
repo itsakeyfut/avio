@@ -83,7 +83,6 @@ fn audio_codec_opt_unknown_key_should_fail_the_build() {
 fn test_audio_encoder_aac_stereo() {
     let output_path = "test_output_audio_stereo.m4a";
 
-    // Create encoder with audio only
     let mut encoder = match AudioEncoder::create(output_path)
         .audio(48000, 2)
         .audio_codec(AudioCodec::Aac)
@@ -97,17 +96,14 @@ fn test_audio_encoder_aac_stereo() {
         }
     };
 
-    // Verify codec is selected
     assert_eq!(encoder.actual_codec(), "aac");
 
-    // Create test audio frames
     let num_frames = 100;
     let samples_per_frame = 1024;
 
     for i in 0..num_frames {
         let mut frame = AudioFrame::empty(samples_per_frame, 2, 48000, SampleFormat::F32).unwrap();
 
-        // Fill with test data (sine wave)
         if let Some(samples) = frame.as_f32_mut() {
             for (j, sample) in samples.iter_mut().enumerate() {
                 let t = (i * samples_per_frame + j / 2) as f32 / 48000.0;
@@ -184,13 +180,11 @@ fn test_audio_encoder_planar_format() {
     let _ = std::fs::remove_file(output_path);
 }
 
-// ============================================================================
 // Encode-from-synthetic-PCM tests (formerly MP3 → lossy/lossless transcode)
 //
 // These tests verify that AudioEncoder accepts a stream of AudioFrame objects
 // and writes a valid output file.  Synthetic 440 Hz sine-wave frames replace
 // the decoded MP3 source so that ff-decode is not needed as a dev-dependency.
-// ============================================================================
 
 #[test]
 fn synthetic_pcm_to_aac_should_produce_valid_output() {
@@ -271,8 +265,6 @@ fn aac_encoder_with_non_multiple_frame_count_should_succeed() {
     encoder.finish().expect("Failed to finish encoding");
     assert_valid_output_file(&output);
 }
-
-// AudioCodecOptions integration tests
 
 #[test]
 fn opus_audio_options_should_produce_valid_output() {
@@ -638,8 +630,6 @@ fn flac_level_0_should_produce_larger_file_than_level_12() {
     );
 }
 
-// FLAC OutputContainer Tests
-
 #[test]
 fn flac_auto_default_codec_should_not_return_container_codec_error() {
     // No explicit audio_codec — builder should auto-select FLAC.
@@ -711,8 +701,6 @@ fn flac_flac_codec_should_produce_valid_output() {
     encoder.finish().expect("Failed to finish encoding");
     assert_valid_output_file(output.path());
 }
-
-// OGG OutputContainer Tests
 
 #[test]
 fn ogg_auto_default_codec_should_not_return_container_codec_error() {

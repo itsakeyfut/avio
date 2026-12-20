@@ -54,7 +54,7 @@ pub enum TimelineError {
     ///
     /// Raised by [`TimelineBuilder::build`](crate::TimelineBuilder::build), which the
     /// builder reaches with no command at all, so [`apply`](crate::apply)'s guard is
-    /// not enough (ADR-0023). The advisory twin is
+    /// not enough. The advisory twin is
     /// [`TimelineIssue::DegenerateFrameRate`](crate::TimelineIssue::DegenerateFrameRate),
     /// and the edit path returns
     /// [`EditError::InvalidFrameRate`](crate::EditError::InvalidFrameRate).
@@ -71,7 +71,7 @@ pub enum TimelineError {
     /// Either libavformat could not open it, or it carries no stream of the kind the
     /// track needs that this build has a decoder for. Raised by
     /// [`TimelineBuilder::build`](crate::TimelineBuilder::build) so the failure lands
-    /// when the clip is added rather than at export (ADR-0023, #1850).
+    /// when the clip is added rather than at export (#1850).
     ///
     /// A source that does **not** exist is not reported here: a project reopened with
     /// a moved file is a relink case, and refusing to build the document would be the
@@ -92,7 +92,7 @@ pub enum TimelineError {
     /// same rule on the edit path is
     /// [`EditError::ClipCannotServeTrack`](crate::EditError::ClipCannotServeTrack),
     /// and [`TimelineIssue::ClipCannotServeTrack`](crate::TimelineIssue::ClipCannotServeTrack)
-    /// reports it for a timeline that reached neither (ADR-0023).
+    /// reports it for a timeline that reached neither.
     #[error("clip {clip_index} on {kind:?} track \"{track}\" has a source that cannot serve it")]
     ClipCannotServeTrack {
         /// Name of the track the clip was placed on.

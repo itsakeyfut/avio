@@ -67,8 +67,6 @@ fn main() {
         process::exit(1);
     });
 
-    // Open source decoders
-
     let mut video_dec = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -95,8 +93,6 @@ fn main() {
     println!();
     println!("Connecting...");
 
-    // Open SrtOutput
-
     let mut builder = SrtOutput::new(&url)
         .video(width, height, fps_display)
         .video_bitrate(bitrate);
@@ -119,8 +115,6 @@ fn main() {
 
     println!("Connected. Streaming frames...");
     println!();
-
-    // Frame loop
 
     let start = std::time::Instant::now();
     let mut video_frames: u64 = 0;

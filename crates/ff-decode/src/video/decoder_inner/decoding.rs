@@ -41,7 +41,6 @@ impl VideoDecoderInner {
 
         unsafe {
             loop {
-                // Try to receive a frame from the decoder
                 match self.codec_ctx.receive_frame(&mut self.frame).map_err(|e| {
                     DecodeError::DecodingFailed {
                         timestamp: Some(self.position),
@@ -52,7 +51,6 @@ impl VideoDecoderInner {
                         // Successfully received a frame — reset corrupt-stream counter.
                         self.consecutive_invalid = 0;
 
-                        // Check if this is a hardware frame and transfer to CPU memory if needed
                         self.transfer_hardware_frame_if_needed()?;
 
                         let w = self.frame.width() as u32;
@@ -69,7 +67,6 @@ impl VideoDecoderInner {
 
                         let video_frame = self.convert_frame_to_video_frame()?;
 
-                        // Update position based on frame timestamp
                         let pts = self.frame.pts();
                         if pts != ff_sys::AV_NOPTS_VALUE
                             && let Some(stream) = self.format_ctx.stream(self.stream_index as usize)
@@ -92,8 +89,6 @@ impl VideoDecoderInner {
                             return Ok(None);
                         }
 
-                        // Need to send more packets to the decoder
-                        // Read a packet from the file
                         match self.format_ctx.read_frame(&mut self.packet) {
                             Ok(()) => {}
                             Err(e) if e.is_eof() => {
@@ -125,9 +120,7 @@ impl VideoDecoderInner {
                             }
                         }
 
-                        // Check if this packet belongs to the video stream
                         if self.packet.stream_index() == self.stream_index {
-                            // Send the packet to the decoder
                             let send_result = self.codec_ctx.send_packet(&self.packet);
                             let pkt_pts = self.packet.pts();
                             self.packet.unref();
@@ -157,12 +150,10 @@ impl VideoDecoderInner {
                                 }
                             }
                         } else {
-                            // Not our stream, unref and continue
                             self.packet.unref();
                         }
                     }
                     ff_sys::ReceiveOutcome::Drained => {
-                        // Decoder has been fully flushed
                         self.drained = true;
                         return Ok(None);
                     }
@@ -185,10 +176,8 @@ impl VideoDecoderInner {
             src_format
         };
 
-        // Determine output dimensions
         let (dst_width, dst_height) = self.resolve_output_dims(src_width, src_height);
 
-        // Check if conversion or scaling is needed
         let needs_conversion =
             src_format != dst_format || dst_width != src_width || dst_height != src_height;
 
@@ -251,7 +240,6 @@ impl VideoDecoderInner {
         let height = frame.height() as u32;
         let format = Self::convert_pixel_format(frame.format());
 
-        // Extract timestamp
         let pts = frame.pts();
         let timestamp = if pts != ff_sys::AV_NOPTS_VALUE {
             match self.format_ctx.stream(self.stream_index as usize) {
@@ -268,7 +256,6 @@ impl VideoDecoderInner {
             Timestamp::default()
         };
 
-        // Convert frame to planes and strides.
         // SAFETY: `format` is derived from `frame.format()`, so it matches the frame.
         let (planes, strides) =
             unsafe { self.extract_planes_and_strides(frame, width, height, format)? };
@@ -318,7 +305,6 @@ impl VideoDecoderInner {
         height: u32,
         format: PixelFormat,
     ) -> Result<(Vec<PooledBuffer>, Vec<usize>), DecodeError> {
-        // Bytes per pixel constants for different pixel formats
         const BYTES_PER_PIXEL_RGBA: usize = 4;
         const BYTES_PER_PIXEL_RGB24: usize = 3;
 
@@ -333,7 +319,6 @@ impl VideoDecoderInner {
         #[allow(clippy::match_same_arms)]
         match format {
             PixelFormat::Rgba | PixelFormat::Bgra | PixelFormat::Rgb24 | PixelFormat::Bgr24 => {
-                // Packed formats - single plane
                 let bytes_per_pixel = if matches!(format, PixelFormat::Rgba | PixelFormat::Bgra) {
                     BYTES_PER_PIXEL_RGBA
                 } else {
@@ -357,7 +342,6 @@ impl VideoDecoderInner {
                 strides.push(row_size);
             }
             PixelFormat::Yuv420p | PixelFormat::Yuv422p | PixelFormat::Yuv444p => {
-                // Planar YUV formats
                 let (chroma_width, chroma_height) = match format {
                     PixelFormat::Yuv420p => (width / 2, height / 2),
                     PixelFormat::Yuv422p => (width / 2, height),
@@ -365,7 +349,6 @@ impl VideoDecoderInner {
                     _ => unreachable!(),
                 };
 
-                // Y plane
                 let y_stride = width as usize;
                 let mut y_data = self.allocate_buffer(y_stride * height as usize);
                 // SAFETY: `y_stride` / `height` match the luma plane; `y_data` fits it.
@@ -376,7 +359,6 @@ impl VideoDecoderInner {
                 planes.push(y_data);
                 strides.push(y_stride);
 
-                // U / V chroma planes
                 let chroma_stride = chroma_width as usize;
                 for plane_idx in 1..=2 {
                     let mut chroma_data =
@@ -398,7 +380,6 @@ impl VideoDecoderInner {
                 }
             }
             PixelFormat::Gray8 => {
-                // Single plane grayscale
                 let stride = width as usize;
                 let mut plane_data = self.allocate_buffer(stride * height as usize);
                 // SAFETY: `stride` / `height` match the grayscale plane; `plane_data` fits it.
@@ -410,10 +391,8 @@ impl VideoDecoderInner {
                 strides.push(stride);
             }
             PixelFormat::Nv12 | PixelFormat::Nv21 => {
-                // Semi-planar formats
                 let uv_height = height / 2;
 
-                // Y plane
                 let y_stride = width as usize;
                 let mut y_data = self.allocate_buffer(y_stride * height as usize);
                 // SAFETY: `y_stride` / `height` match the luma plane; `y_data` fits it.
@@ -424,7 +403,6 @@ impl VideoDecoderInner {
                 planes.push(y_data);
                 strides.push(y_stride);
 
-                // Interleaved UV plane
                 let uv_stride = width as usize;
                 let mut uv_data = self.allocate_buffer(uv_stride * uv_height as usize);
                 // SAFETY: `uv_stride` / `uv_height` match the interleaved chroma plane;

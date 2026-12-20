@@ -70,7 +70,6 @@ fn main() {
         process::exit(1);
     });
 
-    // Create output directory
     if let Err(e) = std::fs::create_dir_all(&output) {
         eprintln!("Error: cannot create output directory: {e}");
         process::exit(1);
@@ -81,7 +80,6 @@ fn main() {
         .and_then(|n| n.to_str())
         .unwrap_or(&input);
 
-    // Print header
     println!("Input:    {in_name}");
     println!("Output:   {output}");
     println!("Segment:  {segment_secs} s");
@@ -94,8 +92,6 @@ fn main() {
     println!();
     println!("Writing HLS segments...");
 
-    // Build HLS output
-    //
     // keyframe_interval(N) forces an IDR frame every N frames.
     // The default is 48; for clean segment alignment use fps × segment_duration.
 
@@ -127,7 +123,6 @@ fn main() {
     println!("Done.");
     println!();
 
-    // List output directory
     let entries = match std::fs::read_dir(&output) {
         Ok(e) => e,
         Err(e) => {

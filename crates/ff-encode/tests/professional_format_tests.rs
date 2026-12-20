@@ -20,8 +20,6 @@ use fixtures::{
 };
 use std::path::Path;
 
-// Skip helpers
-
 /// Returns `true` when `prores_ks` is compiled into this FFmpeg build.
 fn is_prores_ks_available() -> bool {
     ff_sys::Codec::find_encoder_by_name("prores_ks").is_some()
@@ -31,8 +29,6 @@ fn is_prores_ks_available() -> bool {
 fn is_dnxhd_available() -> bool {
     ff_sys::Codec::find_encoder_by_name("dnxhd").is_some()
 }
-
-// ffprobe CLI helpers
 
 /// Parses `max_content` (MaxCLL) from `ffprobe -show_streams` output.
 ///
@@ -63,8 +59,6 @@ fn probe_max_fall(path: &Path) -> Option<u32> {
         .and_then(|l| l.strip_prefix("max_average="))
         .and_then(|v| v.trim().parse().ok())
 }
-
-// ProRes
 
 /// Encodes 1920×1080 ProRes 422 HQ in a `.mov` container, then probes the
 /// output to confirm `yuv422p10le` is the stored pixel format and that at
@@ -126,8 +120,6 @@ fn prores_422hq_roundtrip_should_preserve_yuv422p10le_pixel_format() {
     );
 }
 
-// DNxHD
-
 /// Encodes 1920×1080 DNxHD 145 Mbps in a `.mov` container, then probes the
 /// output to confirm `yuv422p` (8-bit) is the stored pixel format.
 #[test]
@@ -179,8 +171,6 @@ fn dnxhd_145_roundtrip_should_preserve_yuv422p_pixel_format() {
         get_file_size(&output_path)
     );
 }
-
-// HDR10 in MKV
 
 /// Encodes with H.265 Main10 + HDR10 static metadata (MaxCLL=1000, MaxFALL=400)
 /// in an MKV container, then:

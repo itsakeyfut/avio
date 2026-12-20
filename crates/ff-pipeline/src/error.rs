@@ -103,8 +103,6 @@ mod tests {
 
     use super::PipelineError;
 
-    // --- Display messages: unit variants ---
-
     #[test]
     fn no_input_should_display_correct_message() {
         let err = PipelineError::NoInput;
@@ -122,8 +120,6 @@ mod tests {
         let err = PipelineError::Cancelled;
         assert_eq!(err.to_string(), "pipeline cancelled by caller");
     }
-
-    // --- Display messages: wrapping variants ---
 
     #[test]
     fn decode_should_prefix_inner_message() {
@@ -146,8 +142,6 @@ mod tests {
         assert_eq!(err.to_string(), "encode failed: Encoding cancelled by user");
     }
 
-    // --- From conversions ---
-
     #[test]
     fn decode_error_should_convert_into_pipeline_error() {
         let inner = ff_decode::DecodeError::decoding_failed("test error");
@@ -168,8 +162,6 @@ mod tests {
         let err: PipelineError = inner.into();
         assert!(matches!(err, PipelineError::Encode(_)));
     }
-
-    // --- std::error::Error::source() ---
 
     #[test]
     fn decode_should_expose_source() {
@@ -195,8 +187,6 @@ mod tests {
         assert!(PipelineError::NoOutput.source().is_none());
         assert!(PipelineError::Cancelled.source().is_none());
     }
-
-    // --- Io variant ---
 
     #[test]
     fn io_error_should_convert_into_pipeline_error() {

@@ -9,8 +9,6 @@ use fixtures::*;
 use ff_decode::{DecodeError, VideoDecoder};
 use ff_format::NetworkOptions;
 
-// File-backed decoder is unaffected by UDP changes
-
 #[test]
 fn file_video_decoder_should_not_be_live_udp_regression() {
     // Regression guard: the UDP buffer-size logic must not affect file decoders.
@@ -22,8 +20,6 @@ fn file_video_decoder_should_not_be_live_udp_regression() {
         "File-backed VideoDecoder must report is_live=false (UDP regression guard)"
     );
 }
-
-// UDP URL bypasses file-existence check
 
 #[test]
 fn udp_url_open_should_not_return_file_not_found() {
@@ -47,8 +43,6 @@ fn udp_multicast_url_open_should_not_return_file_not_found() {
         panic!("udp:// multicast URL must not produce FileNotFound; path={path:?}");
     }
 }
-
-// Non-UDP URLs are not affected
 
 #[test]
 fn http_url_open_should_not_return_file_not_found() {

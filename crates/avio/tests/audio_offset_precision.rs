@@ -80,7 +80,7 @@ fn sources(tag: &str, rate: u32) -> Option<(PathBuf, FileGuard, PathBuf, FileGua
 /// `None` means this build cannot run the measurement, and the caller skips. The gate
 /// turns on the **reason** rather than the variant: a misplaced clip still renders
 /// `Ok`, so skipping on `CompositionFailed` alone would also skip the failure this
-/// test exists to catch (RK-002).
+/// test exists to catch.
 fn onset(tag: &str, rate: u32, off: Duration) -> Option<u64> {
     let (video, _gv, tone, _gt) = sources(tag, rate)?;
     let out = test_output_path(&format!("aoff_out_{tag}.mkv"));
@@ -105,7 +105,7 @@ fn onset(tag: &str, rate: u32, off: Duration) -> Option<u64> {
     // FLAC so the onset is not blurred by a lossy codec's pre-echo, whose position
     // depends on the frame grid and so would differ between the two renders rather
     // than cancelling. Forced onto the CPU route because that is where the audio
-    // graph this exercises is built, said out loud rather than relied on (RK-030).
+    // graph this exercises is built, said out loud rather than relied on.
     let cfg = EncoderConfig::builder()
         .audio_codec(AudioCodec::Flac)
         .build();

@@ -9,8 +9,6 @@ use fixtures::*;
 use ff_decode::{DecodeError, SeekMode, VideoDecoder};
 use ff_format::NetworkOptions;
 
-// File-backed decoder is not a DASH live stream
-
 #[test]
 fn file_video_decoder_should_not_be_live_dash() {
     // Re-verify the baseline: a file-backed decoder never reports is_live=true,
@@ -23,8 +21,6 @@ fn file_video_decoder_should_not_be_live_dash() {
         "File-backed VideoDecoder must report is_live=false (DASH regression guard)"
     );
 }
-
-// MPD URL does not produce FileNotFound
 
 #[test]
 fn dash_mpd_open_should_not_return_file_not_found() {

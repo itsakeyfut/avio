@@ -11,10 +11,6 @@ use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use ff_encode::{Preset, VideoCodec, VideoEncoder};
 use ff_format::{PixelFormat, VideoFrame};
 
-// ============================================================================
-// Test Helpers
-// ============================================================================
-
 /// Returns the path to the test output directory.
 fn bench_output_dir() -> PathBuf {
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
@@ -32,10 +28,6 @@ fn bench_output_path(filename: &str) -> PathBuf {
 fn create_black_frame(width: u32, height: u32) -> VideoFrame {
     VideoFrame::empty(width, height, PixelFormat::Yuv420p).expect("Failed to create frame")
 }
-
-// ============================================================================
-// Encode Benchmarks
-// ============================================================================
 
 /// Benchmark encoding a single frame.
 fn bench_encode_single_frame(c: &mut Criterion) {
@@ -133,7 +125,6 @@ fn bench_encode_resolutions(c: &mut Criterion) {
                         (encoder, create_black_frame(width, height))
                     },
                     |(mut encoder, frame)| {
-                        // Encode 30 frames (1 second at 30fps)
                         for _ in 0..30 {
                             encoder
                                 .push_video(black_box(&frame))
@@ -175,7 +166,6 @@ fn bench_encode_presets(c: &mut Criterion) {
                     (encoder, create_black_frame(640, 480))
                 },
                 |(mut encoder, frame)| {
-                    // Encode 30 frames
                     for _ in 0..30 {
                         encoder
                             .push_video(black_box(&frame))
@@ -227,7 +217,6 @@ fn bench_complete_workflow(c: &mut Criterion) {
 
             let frame = create_black_frame(640, 480);
 
-            // Encode 30 frames
             for _ in 0..30 {
                 encoder
                     .push_video(black_box(&frame))

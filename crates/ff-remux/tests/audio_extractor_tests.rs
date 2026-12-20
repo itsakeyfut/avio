@@ -32,7 +32,6 @@ fn audio_extractor_should_fail_when_input_has_no_audio_stream() {
     let _guard_v = FileGuard::new(video_only_path.clone());
     let _guard_o = FileGuard::new(output_path.clone());
 
-    // Build a video-only file (no audio stream).
     let mut encoder = match VideoEncoder::create(&video_only_path)
         .video(160, 120, 15.0)
         .video_codec(VideoCodec::Mpeg4)
@@ -167,7 +166,6 @@ fn audio_extractor_should_produce_audio_file() {
         return;
     }
 
-    // Extract audio.
     let result = AudioExtractor::new(&source_path, &output_path).run();
     match result {
         Ok(()) => {}

@@ -11,7 +11,7 @@
 //! Fallback: the GPU compositor returns `None` (never panics) for every unsupported
 //! input, and the preview runner keeps advancing (never hangs) when it falls back.
 //!
-//! Double-gated (RK-002 / RK-020): the GPU leg needs an adapter and the CPU leg needs
+//! Double-gated: the GPU leg needs an adapter and the CPU leg needs
 //! an `FFmpeg` built with filters (`RealtimeComposer` is libavfilter-based). Each leg
 //! skips gracefully when unavailable, so the suite is green on headless / minimal CI
 //! and the real parity runs on a full dev build (and macOS CI). Tolerances are
@@ -87,7 +87,7 @@ const TOL_SHARPEN_MEAN: f64 = 5.0;
 // GPU VignetteNode (smoothstep radius/feather) vs FFmpeg `vignette` (cos^4 angle):
 // different darkening profiles, so a loose calibrated tolerance (~21 here; effect vs
 // input ~56, so a skipped vignette diverges past this). Tested on a colored gradient
-// (RK-022): vignette scales every channel equally, so it is color-consistent.
+// because the vignette scales every channel equally, so it is color-consistent.
 const TOL_VIGNETTE_MEAN: f64 = 45.0;
 // Film grain: GPU (Wang hash) and CPU (`noise` RNG) produce different patterns, so
 // parity compares grain *strength* (std of output - input), not pixels. Calibrated
@@ -97,28 +97,28 @@ const TOL_FILMGRAIN_STD: f64 = 6.0;
 // Glow: GPU GlowNode (extract -> blur -> add) vs the CPU compound `split`/`curves`/
 // `gblur`/`blend` chain. Different bloom implementations, so a loose calibrated
 // tolerance: ~4.4 here (effect vs input ~7.4). Tested on a coloured highlight
-// (RK-022): glow spreads the highlight colour, so the two paths stay colour-comparable.
+// because glow spreads the highlight colour, so the two paths stay colour-comparable.
 const TOL_GLOW_MEAN: f64 = 15.0;
 // ColorWheels: GPU ColorWheelsNode (luma-region-weighted lift/gamma/gain) vs the CPU
 // `curves` chain (per-channel 3-point curves). Different lift/gamma/gain models, so a
 // loose calibrated tolerance: ~8.8 here (effect vs input ~7.7). Tested on a colour
-// gradient (RK-022): the corrector shifts each channel, so it is colour-relevant.
+// gradient: the corrector shifts each channel, so it is colour-relevant.
 const TOL_COLOR_WHEELS_MEAN: f64 = 20.0;
 // Curves: GPU CurvesNode (Steffen monotone-cubic LUT) vs the CPU `curves` filter
 // (its own spline). Both interpolate the same control points, so they agree closely:
-// ~1.4 here (effect vs input ~23). Tested on a colour gradient (RK-022): the per-channel
+// ~1.4 here (effect vs input ~23). Tested on a colour gradient: the per-channel
 // curves shift colour.
 const TOL_CURVES_MEAN: f64 = 8.0;
 // HSL: GPU HslNode (true HSL space) vs the CPU `hue` filter (YUV chroma rotation
 // for hue/saturation, a luma add for brightness). The colour models differ but
 // still agree closely for a modest adjustment: ~6.7 here (effect vs input ~21).
-// Tested on a colour gradient (RK-022) where the hue/saturation shift moves every
+// Tested on a colour gradient where the hue/saturation shift moves every
 // channel.
 const TOL_HSL_MEAN: f64 = 20.0;
 // LUT: GPU LutNode vs the CPU `lut3d` filter, both trilinear over the same .cube
 // grid, so they agree almost exactly: ~0.27 here (effect vs input ~10, max 1). The
-// RK-005-verified axis order matches FFmpeg's, so a transposition would push the
-// mean to tens. Tested on a colour gradient (RK-022) with a per-channel-shifting LUT.
+// axis order matches FFmpeg's, so a transposition would push the
+// mean to tens. Tested on a colour gradient with a per-channel-shifting LUT.
 const TOL_LUT_MEAN: f64 = 4.0;
 // ChromaKey: GPU ChromaKeyNode (RGB chroma distance) vs the CPU `chromakey` filter
 // (YUV chroma distance). ChromaKey rewrites *alpha*, but the GPU compositor's blend
@@ -143,28 +143,28 @@ const TOL_LUMAMASK_MEAN: f64 = 6.0;
 // mask is position-based (hard edges, colour-independent) and both paths use the same
 // inclusive rectangle bounds, so they agree almost exactly. As with the other masks
 // the compositor discards composited alpha, so the masked foreground is composited
-// over an opaque background; a centre vertical band pins the rectangle's x-bounds
-// (RK-015), not merely that a mask was applied.
+// over an opaque background; a centre vertical band pins the rectangle's x-bounds,
+// not merely that a mask was applied.
 const TOL_SHAPEMASK_MEAN: f64 = 4.0;
 // MotionBlur: GPU MotionBlurNode (IIR: mix(current, accumulated prev)) vs the CPU
 // `tblend` filter (FIR-2: a weighted blend of the two most recent frames). Different
 // temporal models, but over two frames at shutter 180 / sub_frames 8 both reduce to
 // `0.5*prev + 0.5*current`, so they align at that calibration point (the CPU tblend
 // ignores sub_frames): measured mean 0.0 here (bit-exact). Temporal, so the parity drives
-// two frames; a single frame is unblended on both paths and would be vacuous (RK-015).
+// two frames; a single frame is unblended on both paths and would be vacuous.
 // The margin covers GPU-driver rounding on other machines.
 const TOL_MOTIONBLUR_MEAN: f64 = 15.0;
-// Placement (ADR-0016): the GPU places a layer via `LayerTransform` (bilinear sampling in
+// Placement: the GPU places a layer via `LayerTransform` (bilinear sampling in
 // `transform.wgsl`) where the CPU builds `scale=canvas*s` + `overlay` (sws). The geometry
 // is identical on both, so only the resampling of a scaled layer differs; a native-size
 // or canvas-sized layer is not resampled at all and measures bit-exact. The name is
-// historical (it certified the letterbox fit before ADR-0016); the tolerance covers
-// GPU-driver rounding elsewhere for the placement, clipping and native-size tests.
+// historical (it certified the letterbox fit before layers were placed in canvas space);
+// the tolerance covers GPU-driver rounding
+// elsewhere for the placement, clipping and native-size tests.
 const TOL_LETTERBOX_MEAN: f64 = 12.0;
 
 /// A deterministic non-uniform pattern: R ramps in x, G in y, B in x+y. A stretch,
 /// letterbox, axis-swap, or channel bug shows up here where a flat fill would not
-/// (RK-015).
 fn gradient_rgba(w: u32, h: u32) -> Vec<u8> {
     let (wu, hu) = (w as usize, h as usize);
     let mut v = Vec::with_capacity(wu * hu * 4);
@@ -180,7 +180,7 @@ fn gradient_rgba(w: u32, h: u32) -> Vec<u8> {
 }
 
 /// A high-frequency `block`-sized checkerboard (black/white). A blur visibly smooths
-/// it, so a parity test on it is non-vacuous (RK-015): a GPU that failed to blur would
+/// it, so a parity test on it is non-vacuous: a GPU that failed to blur would
 /// keep the sharp squares and diverge far from the CPU-blurred reference.
 fn checkerboard_rgba(w: u32, h: u32, block: u32) -> Vec<u8> {
     let (wu, hu) = (w as usize, h as usize);
@@ -198,7 +198,7 @@ fn checkerboard_rgba(w: u32, h: u32, block: u32) -> Vec<u8> {
 /// Two flat halves: the left is pure key green (0x00FF00), the right a non-key red.
 /// ChromaKey must drive the left half transparent (revealing the background it is
 /// composited over) and leave the right opaque, so a parity over this fixture is
-/// non-vacuous (RK-015): a GPU that failed to key would keep green in the left half and
+/// non-vacuous: a GPU that failed to key would keep green in the left half and
 /// diverge from the CPU reference.
 fn key_split_rgba(w: u32, h: u32) -> Vec<u8> {
     let (wu, hu) = (w as usize, h as usize);
@@ -215,7 +215,7 @@ fn key_split_rgba(w: u32, h: u32) -> Vec<u8> {
     v
 }
 
-/// Three vertical bands driving the luma mask non-vacuously (RK-015 / RK-022):
+/// Three vertical bands driving the luma mask non-vacuously:
 /// white (luma 1.0 -> opaque), pure red (BT.709 luma ~0.21 -> a *partial* alpha), and
 /// black (luma 0.0 -> transparent). The red band is the important one: its mid alpha
 /// exercises the continuous blend (a threshold key would clear it entirely), and its
@@ -426,7 +426,7 @@ fn gpu_composite2(
 ///
 /// The placement tests assert this as well as a mean diff: a mean-only assertion passes
 /// for two *equally wrong* renders, and a layer in the wrong place is exactly that
-/// failure (RK-015).
+/// failure.
 fn lit_bbox(buf: &[u8], w: u32, h: u32) -> Option<(u32, u32, u32, u32)> {
     let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0u32, 0u32);
     let mut any = false;
@@ -498,7 +498,7 @@ fn overlay_placement_gpu_should_match_cpu_within_tolerance() {
 
 #[test]
 fn overlay_over_a_smaller_base_gpu_should_match_cpu_within_tolerance() {
-    // The fixture that pins the multiplier against the **canvas** (ADR-0016): a
+    // The fixture that pins the multiplier against the **canvas**: a
     // 0.5-scaled overlay over a 64x32 base in a 64x64 canvas is 32x32 at (0, 0), on both
     // routes. The base itself sits at its native size in the top half; nothing is
     // letterboxed.
@@ -581,9 +581,9 @@ fn offset_overlay_over_a_smaller_base_gpu_should_match_cpu_within_tolerance() {
 
 #[test]
 fn an_overlay_hanging_off_the_canvas_should_clip_like_the_cpu() {
-    // The canvas is the clipping bound on both paths (ADR-0016): `overlay` clips to its
+    // The canvas is the clipping bound on both paths: `overlay` clips to its
     // canvas-sized accumulator, the GPU to its target. An overhang used to fall back
-    // (RK-020, when the base's letterbox band was the CPU's bound); now it is drawn and
+    // (when the base's letterbox band was the CPU's bound); now it is drawn and
     // clipped identically. 40 + 0.5 * 64 = 72 > 64, so the visible part is (40, 0)..(63, 31).
     let canvas = (64, 64);
     let base = flat_frame(64, 64, 0);
@@ -614,7 +614,7 @@ fn an_overlay_hanging_off_the_canvas_should_clip_like_the_cpu() {
 #[test]
 fn a_positioned_single_layer_gpu_should_match_cpu_within_tolerance() {
     // A lone layer is the compositor's base, and its transform renders in canvas space on
-    // every route (ADR-0016): (10, 4) scaled 0.5 on a 64x64 canvas lights
+    // every route: (10, 4) scaled 0.5 on a 64x64 canvas lights
     // (10, 4)..(41, 35) inclusive. This used to pin "ignored", which the CPU export never
     // was; the four-route check lives in `base_transform_tests`.
     let canvas = (64, 64);
@@ -648,7 +648,7 @@ fn a_positioned_single_layer_gpu_should_match_cpu_within_tolerance() {
 #[test]
 fn a_rotated_overlay_should_still_fall_back() {
     // Deliberately unmapped: the CPU `rotate` fills the corners it exposes with
-    // `fillcolor` while the GPU transform leaves them transparent (RK-020). This pins
+    // `fillcolor` while the GPU transform leaves them transparent. This pins
     // that lifting the placement gate did not quietly enable rotation too.
     let canvas = (64, 64);
     let base = flat_frame(64, 64, 0);
@@ -724,7 +724,7 @@ fn passthrough_gpu_should_match_cpu_within_tolerance() {
 #[test]
 fn a_base_smaller_than_the_canvas_gpu_should_match_cpu_at_native_size() {
     // A 64x36 layer on a 64x64 canvas used to be letterboxed by both routes (#1661).
-    // Framing is a `FitMode` effect now (ADR-0016): the base sits at its native size from
+    // Framing is a `FitMode` effect now: the base sits at its native size from
     // the top-left and the rest of the canvas stays black, on both routes. Double-gated
     // (adapter + filters).
     let (fw, fh) = (64, 36);
@@ -848,7 +848,6 @@ fn apply_temp_tint_offset(rgba: &[u8], temperature: f32, tint: f32) -> Vec<u8> {
         px[0] = (r.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
         px[1] = (g.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
         px[2] = (b.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
-        // alpha unchanged
     }
     out
 }
@@ -877,7 +876,7 @@ fn color_grade_temperature_tint_gpu_should_match_cpu_reference() {
     let Some(mut gpu) = GpuCompositor::new() else {
         return; // no adapter
     };
-    // The CPU leg must actually run, not silently skip = false green (RK-024 / RK-002).
+    // The CPU leg must actually run, not silently skip = false green.
     let Some(cpu_neutral) = cpu_composite(&layer, &frame, (w, h)) else {
         return; // FFmpeg filters unavailable: skip
     };
@@ -973,7 +972,7 @@ fn scale_gpu_should_match_cpu_within_tolerance() {
         "the scaled output must be the target size"
     );
     assert_eq!(gpu_out.len(), cpu.len());
-    // Non-vacuity (RK-015): the downscaled gradient is not flat, so a bypassed scale (or a
+    // Non-vacuity: the downscaled gradient is not flat, so a bypassed scale (or a
     // constant frame) would not produce this spread.
     assert!(
         max_abs_diff_rgb(&gpu_out, &vec![gpu_out[0]; gpu_out.len()]) > 20,
@@ -999,7 +998,7 @@ fn sharpen_gpu_should_match_cpu_within_tolerance() {
     // A *mid-tone* checkerboard (90/160, not 0/255): a pure black/white board is
     // saturated, so an unsharp overshoot clamps and the effect is a no-op (a vacuous
     // test). Mid-tone edges have headroom, so sharpening visibly overshoots them and
-    // a GPU that did not sharpen would diverge (non-vacuous, RK-015).
+    // a GPU that did not sharpen would diverge (non-vacuous).
     let (w, h) = (64, 48);
     let mut mid = vec![0u8; (w * h * 4) as usize];
     for (i, px) in mid.as_chunks_mut::<4>().0.iter_mut().enumerate() {
@@ -1038,7 +1037,7 @@ fn sharpen_gpu_should_match_cpu_within_tolerance() {
         "sharpen GPU vs CPU: mean={mean:.3} max={} (GPU vs input: {effect:.3})",
         max_abs_diff_rgb(&gpu_out, &cpu)
     );
-    // Non-vacuous (RK-015): the sharpen must actually change the frame, so a GPU that
+    // Non-vacuous: the sharpen must actually change the frame, so a GPU that
     // silently skipped it would fail here even though the flat regions match the CPU.
     assert!(
         effect > 1.0,
@@ -1056,10 +1055,10 @@ fn vignette_gpu_should_match_cpu_within_tolerance() {
     // `vignette` filter. The falloff profiles differ (smoothstep vs cos^4), so a loose
     // calibrated tolerance. Double-gated (adapter + filters).
     //
-    // A colored gradient (RK-022): a vignette scales every channel by the same factor,
+    // A colored gradient: a vignette scales every channel by the same factor,
     // so GPU (all-RGB node) and CPU (FFmpeg) stay color-consistent here, unlike a
     // channel-subset effect. The corners darken, so a GPU that skipped the vignette
-    // would keep the bright gradient and diverge (non-vacuous, RK-015).
+    // would keep the bright gradient and diverge (non-vacuous).
     let (w, h) = (64, 48);
     let input = gradient_rgba(w, h);
     let frame = VideoFrame::from_rgba(w, h, input.clone()).unwrap();
@@ -1088,7 +1087,7 @@ fn vignette_gpu_should_match_cpu_within_tolerance() {
         "vignette GPU vs CPU: mean={mean:.3} max={} (GPU vs input: {effect:.3})",
         max_abs_diff_rgb(&gpu_out, &cpu)
     );
-    // Non-vacuous (RK-015): the vignette must actually darken the frame.
+    // Non-vacuous: the vignette must actually darken the frame.
     assert!(
         effect > 2.0,
         "the GPU vignette must visibly darken the frame; got {effect}"
@@ -1105,7 +1104,7 @@ fn film_grain_gpu_should_match_cpu_grain_strength() {
     // the CPU `noise` filter use different RNGs, so their grain patterns never match.
     // Instead compare the grain *magnitude* (std of output - input) on a flat mid-grey
     // frame, which both must move by a comparable amount. Double-gated (adapter +
-    // filters). Non-vacuous (RK-015): a GPU that added no grain gives std 0 and fails.
+    // filters). Non-vacuous: a GPU that added no grain gives std 0 and fails.
     let (w, h) = (64, 48);
     let mut input = vec![0u8; (w * h * 4) as usize];
     for px in input.as_chunks_mut::<4>().0 {
@@ -1149,10 +1148,10 @@ fn glow_gpu_should_match_cpu_within_tolerance() {
     // Different bloom implementations, so a loose calibrated tolerance. Double-gated
     // (adapter + filters).
     //
-    // A coloured highlight (bright cyan rect on a dark background, RK-022): glow
+    // A coloured highlight (bright cyan rect on a dark background): glow
     // extracts the highlight, blurs it, and adds it back, spreading its colour. The
     // corners around the rect gain a glow halo, so a GPU that skipped the glow would
-    // keep the dark background and diverge (non-vacuous, RK-015). radius <= 20 keeps
+    // keep the dark background and diverge (non-vacuous). radius <= 20 keeps
     // it within the GPU blur node's sigma range.
     let (w, h) = (64, 48);
     let mut input = vec![0u8; (w * h * 4) as usize];
@@ -1190,7 +1189,7 @@ fn glow_gpu_should_match_cpu_within_tolerance() {
         "glow GPU vs CPU: mean={mean:.3} max={} (GPU vs input: {effect:.3})",
         max_abs_diff_rgb(&gpu_out, &cpu)
     );
-    // Non-vacuous (RK-015): the glow must actually change the frame.
+    // Non-vacuous: the glow must actually change the frame.
     assert!(
         effect > 2.0,
         "the GPU glow must visibly add a halo; got {effect}"
@@ -1206,8 +1205,8 @@ fn color_wheels_gpu_should_match_cpu_within_tolerance() {
     // ColorWheels parity: GPU ColorWheelsNode vs the CPU `curves`-based ThreeWayCC.
     // The lift/gamma/gain models differ (luma-region weighting vs per-channel curves),
     // so a loose calibrated tolerance. Double-gated (adapter + filters). A colour
-    // gradient (RK-022) exercises the per-channel correction; the corrector changes the
-    // frame, so a GPU that skipped it would diverge (non-vacuous, RK-015).
+    // gradient exercises the per-channel correction; the corrector changes the
+    // frame, so a GPU that skipped it would diverge (non-vacuous).
     let (w, h) = (64, 48);
     let input = gradient_rgba(w, h);
     let frame = VideoFrame::from_rgba(w, h, input.clone()).unwrap();
@@ -1249,7 +1248,7 @@ fn color_wheels_gpu_should_match_cpu_within_tolerance() {
         "color-wheels GPU vs CPU: mean={mean:.3} max={} (GPU vs input: {effect:.3})",
         max_abs_diff_rgb(&gpu_out, &cpu)
     );
-    // Non-vacuous (RK-015): the corrector must actually change the frame.
+    // Non-vacuous: the corrector must actually change the frame.
     assert!(
         effect > 2.0,
         "the GPU ColorWheels must visibly grade the frame; got {effect}"
@@ -1265,9 +1264,9 @@ fn curves_gpu_should_match_cpu_within_tolerance() {
     // Curves parity: GPU CurvesNode (map_scene maps `Curves`) vs the CPU `curves`
     // filter. Both interpolate the same control points but with different splines
     // (Steffen monotone cubic vs FFmpeg's), so a loose calibrated tolerance.
-    // Double-gated (adapter + filters). A colour gradient (RK-022) exercises the
+    // Double-gated (adapter + filters). A colour gradient exercises the
     // per-channel tone shift; the curve changes the frame, so a GPU that skipped it
-    // would diverge (non-vacuous, RK-015).
+    // would diverge (non-vacuous).
     let (w, h) = (64, 48);
     let input = gradient_rgba(w, h);
     let frame = VideoFrame::from_rgba(w, h, input.clone()).unwrap();
@@ -1298,7 +1297,7 @@ fn curves_gpu_should_match_cpu_within_tolerance() {
         "curves GPU vs CPU: mean={mean:.3} max={} (GPU vs input: {effect:.3})",
         max_abs_diff_rgb(&gpu_out, &cpu)
     );
-    // Non-vacuous (RK-015): the curve must actually change the frame.
+    // Non-vacuous: the curve must actually change the frame.
     assert!(
         effect > 2.0,
         "the GPU curves must visibly grade the frame; got {effect}"
@@ -1314,9 +1313,9 @@ fn hsl_gpu_should_match_cpu_within_tolerance() {
     // HSL parity: GPU HslNode (map_scene maps `Hsl`) vs the CPU `hue` filter. The
     // node works in HSL space; `hue` works in YUV (chroma rotation + a luma-add
     // brightness), so they only agree within a wide calibrated tolerance.
-    // Double-gated (adapter + filters). A colour gradient (RK-022) exercises the
+    // Double-gated (adapter + filters). A colour gradient exercises the
     // hue/saturation shift across channels; the adjustment changes the frame, so a
-    // GPU that skipped it would diverge (non-vacuous, RK-015).
+    // GPU that skipped it would diverge (non-vacuous).
     let (w, h) = (64, 48);
     let input = gradient_rgba(w, h);
     let frame = VideoFrame::from_rgba(w, h, input.clone()).unwrap();
@@ -1346,7 +1345,7 @@ fn hsl_gpu_should_match_cpu_within_tolerance() {
         "hsl GPU vs CPU: mean={mean:.3} max={} (GPU vs input: {effect:.3})",
         max_abs_diff_rgb(&gpu_out, &cpu)
     );
-    // Non-vacuous (RK-015): the HSL adjustment must actually change the frame.
+    // Non-vacuous: the HSL adjustment must actually change the frame.
     assert!(
         effect > 2.0,
         "the GPU HSL adjustment must visibly change the frame; got {effect}"
@@ -1380,9 +1379,9 @@ fn write_cube(n: usize, shift: impl Fn(f32, f32, f32) -> [f32; 3]) -> std::path:
 fn lut_gpu_should_match_cpu_within_tolerance() {
     // LUT parity: GPU LutNode (map_scene maps `Lut3d`) vs the CPU `lut3d` filter,
     // both loading the same .cube and interpolating trilinearly. Double-gated
-    // (adapter + filters). A colour gradient (RK-022) with a per-channel-shifting
+    // (adapter + filters). A colour gradient with a per-channel-shifting
     // LUT; the LUT changes the frame, so a GPU that skipped it would diverge
-    // (non-vacuous, RK-015).
+    // (non-vacuous).
     let (w, h) = (64, 48);
     let input = gradient_rgba(w, h);
     let frame = VideoFrame::from_rgba(w, h, input.clone()).unwrap();
@@ -1413,7 +1412,7 @@ fn lut_gpu_should_match_cpu_within_tolerance() {
         "lut GPU vs CPU: mean={mean:.3} max={} (GPU vs input: {effect:.3})",
         max_abs_diff_rgb(&gpu_out, &cpu)
     );
-    // Non-vacuous (RK-015): the LUT must actually change the frame.
+    // Non-vacuous: the LUT must actually change the frame.
     assert!(
         effect > 2.0,
         "the GPU LUT must visibly change the frame; got {effect}"
@@ -1433,7 +1432,7 @@ fn chroma_key_gpu_should_match_cpu_within_tolerance() {
     // comparison of the keyed layer alone is vacuous. Instead the keyed foreground is
     // composited over an *opaque* background: the compositor's `mix(base, overlay,
     // overlay.a)` turns the keyed alpha into an RGB difference (background shows through
-    // the keyed green half), making an RGB parity non-vacuous (RK-015). Double-gated
+    // the keyed green half), making an RGB parity non-vacuous. Double-gated
     // (adapter + filters).
     let (w, h) = (64, 48);
     let bg_rgb = [30u8, 60, 200]; // opaque blue background
@@ -1464,7 +1463,7 @@ fn chroma_key_gpu_should_match_cpu_within_tolerance() {
         panic!("a supported chroma-key composite must render on the GPU");
     };
     assert_eq!(gpu_out.len(), cpu.len());
-    // Non-vacuity guard (RK-015): the keyed green half must show the blue background
+    // Non-vacuity guard: the keyed green half must show the blue background
     // through it, while the non-key red half stays red. A GPU that failed to key would
     // keep green in the left half and diverge here.
     let key_half = region_mean_rgb(&gpu_out, w, true);
@@ -1496,7 +1495,7 @@ fn luma_mask_gpu_should_match_cpu_within_tolerance() {
     // ChromaKey the compositor discards composited alpha, so the masked foreground is
     // composited over an opaque background: the bright (opaque) half shows the
     // foreground, the dark (transparent) half reveals the background, making an RGB
-    // parity non-vacuous (RK-015). Double-gated (adapter + filters).
+    // parity non-vacuous. Double-gated (adapter + filters).
     let (w, h) = (64, 48);
     let third = w / 3;
     let bg_rgb = [30u8, 60, 200]; // opaque blue background
@@ -1519,7 +1518,7 @@ fn luma_mask_gpu_should_match_cpu_within_tolerance() {
         panic!("a supported luma-mask composite must render on the GPU");
     };
     assert_eq!(gpu_out.len(), cpu.len());
-    // Non-vacuity guards (RK-015 / RK-022): the white band stays opaque, the black band
+    // Non-vacuity guards: the white band stays opaque, the black band
     // reveals the background, and the red band is a *partial* blend (not pure red, not
     // pure background) whose exact value depends on the BT.709 coefficients. A GPU that
     // skipped the mask, thresholded instead of blending, or used other coefficients
@@ -1616,7 +1615,7 @@ fn shape_mask_gpu_should_match_cpu_within_tolerance() {
     // rectangle mask. The mask keeps the interior opaque and clears the exterior, so
     // the masked foreground is composited over an opaque background: the rectangle
     // interior shows the foreground, the exterior reveals the background. A centre
-    // *box* (bounded in x AND y) pins both axes (RK-015): a full-height band would
+    // *box* (bounded in x AND y) pins both axes: a full-height band would
     // leave the y-bounds and any x<->y / width<->height transposition unexercised.
     // Double-gated (adapter + filters).
     let (w, h) = (64, 48);
@@ -1649,7 +1648,7 @@ fn shape_mask_gpu_should_match_cpu_within_tolerance() {
         panic!("a supported shape-mask composite must render on the GPU");
     };
     assert_eq!(gpu_out.len(), cpu.len());
-    // Non-vacuity guards (RK-015): the box interior keeps the red foreground; the
+    // Non-vacuity guards: the box interior keeps the red foreground; the
     // corner (outside in both x and y) reveals the blue background. Driving both axes
     // catches a y-offset or transposition bug that a full-height band would miss.
     let interior = box_mean_rgb(&gpu_out, w, rx, ry, rx + rw, ry + rh);
@@ -1769,7 +1768,7 @@ fn effect_cache_should_reuse_for_identical_const_effects() {
 
 #[test]
 fn effect_cache_should_rebuild_on_changed_effect() {
-    // #1634 / RK-015: with the same compositor and input but a *different* effect param,
+    // #1634: with the same compositor and input but a *different* effect param,
     // the cache must rebuild — the two outputs must differ. If the cache wrongly reused
     // the first graph, they would be equal and this fails.
     let (w, h) = (64, 48);
@@ -1846,7 +1845,7 @@ fn effect_cache_should_not_panic_on_layer_count_change() {
 
 #[test]
 fn effect_cache_should_rebuild_on_input_dimension_change() {
-    // #1634 / RK-020: the cache key includes the input size, so reusing a graph across a
+    // #1634: the cache key includes the input size, so reusing a graph across a
     // different frame size (a same-effect cut to a different resolution at the same layer
     // position) must rebuild — not wrap the read-back at the stale first-frame dimensions
     // (or reuse a dimension-sized mask). Without the size in the key the second composite
@@ -1962,7 +1961,7 @@ fn motion_blur_layer(w: u32, h: u32) -> RealtimeLayer {
 fn motion_blur_gpu_should_match_cpu_within_tolerance() {
     // AC3 (Br5): the GPU MotionBlurNode and the CPU `tblend` agree within a calibrated
     // tolerance. Temporal, so two frames of different solid colours make the trail
-    // observable (a single frame is unblended on both = vacuous, RK-015). Double-gated.
+    // observable (a single frame is unblended on both = vacuous). Double-gated.
     let (w, h) = (16, 16);
     let f1 = VideoFrame::from_rgba(w, h, solid_rgba(w, h, [200, 0, 0])).unwrap(); // red
     let f2 = VideoFrame::from_rgba(w, h, solid_rgba(w, h, [0, 0, 200])).unwrap(); // blue
@@ -1972,7 +1971,7 @@ fn motion_blur_gpu_should_match_cpu_within_tolerance() {
     };
     let gpu_out = gpu_motion_blur_two_frames(&mut gpu, &layer, &f1, &f2, (w, h))
         .expect("gpu motion blur second frame");
-    // The CPU leg must actually run, not silently skip = false green (RK-024 / RK-002).
+    // The CPU leg must actually run, not silently skip = false green.
     let Some(cpu_out) = cpu_motion_blur_two_frames(&layer, &f1, &f2, (w, h)) else {
         return; // FFmpeg filters unavailable: skip
     };
@@ -2013,7 +2012,7 @@ fn motion_blur_should_accumulate_across_frames() {
 
 #[test]
 fn reset_effect_cache_should_reset_motion_blur_accumulation() {
-    // RK-025: resetting the effect cache at a clip boundary drops the stateful node, so a
+    // Resetting the effect cache at a clip boundary drops the stateful node, so a
     // new clip's first frame is unblended (no white trail bleeds across the cut). Without
     // the reset the third composite would reuse the accumulated trail. Adapter-gated.
     let (w, h) = (8, 8);
@@ -2185,8 +2184,6 @@ fn a_cached_effect_graph_should_survive_a_different_stack_at_the_same_position()
     );
 }
 
-// Transition mapping parity (#1657)
-
 /// Mean per-channel difference allowed between a GPU transition node and the CPU
 /// reference the preview runs (`ff_preview::apply_xfade`).
 ///
@@ -2288,7 +2285,7 @@ fn cpu_transition_output(
 fn every_mapped_transition_should_match_the_cpu_reference() {
     // AC2: each mapped kind, against the CPU path the GPU node replaces. Progress 0.5
     // plus both endpoints — 0 and 1 are what pin direction, since several kinds look
-    // alike at the midpoint (RK-015).
+    // alike at the midpoint.
     //
     // For `dissolve` this is also the check that `dissolve.wgsl`'s hash matches the Rust
     // one bit for bit: a different hash reveals the same *proportion* of clip B while
@@ -2360,7 +2357,7 @@ fn gpu_compositor_should_fall_back_not_panic_for_unsupported_inputs() {
     };
 
     // A positioned layer and a mixed-aspect stack both used to be listed here. Neither
-    // is a refusal any more: every layer is placed in canvas space (ADR-0016), so they
+    // is a refusal any more: every layer is placed in canvas space, so they
     // are covered by `a_positioned_single_layer_gpu_should_match_cpu_within_tolerance`
     // and `overlay_over_a_smaller_base_gpu_should_match_cpu_within_tolerance`, which
     // assert the placement against the CPU instead of asserting a refusal.
@@ -2377,7 +2374,7 @@ fn gpu_compositor_should_fall_back_not_panic_for_unsupported_inputs() {
     );
 
     // A 64x1 sliver on a square canvas used to fall back because its *fit* rounded away
-    // to nothing (#1661). Nothing is fitted any more (ADR-0016): it sits at its native
+    // to nothing (#1661). Nothing is fitted any more: it sits at its native
     // size on the top row on both routes, so it is a parity case now, not a refusal.
     // Solid white, not a gradient: a one-row gradient's dim columns sit near the lit
     // threshold and the two routes' resampling can disagree on them (measured once in
@@ -2429,7 +2426,7 @@ fn gpu_compositor_should_fall_back_not_panic_for_unsupported_inputs() {
 fn preview_runner_should_fall_back_and_advance_on_unsupported_clip() {
     // A positioned clip makes the GPU compositor return None every frame, so the
     // runner falls back to its CPU compositor. It must keep advancing and terminate
-    // (never hang) — the RK-019 hang guard, now over the GPU-attached runner. Skips
+    // (never hang) — the hang guard, now over the GPU-attached runner. Skips
     // without an adapter or filters.
     if GpuCompositor::new().is_none() {
         println!("skipping: no GPU adapter");
@@ -2505,7 +2502,7 @@ fn preview_runner_should_fall_back_and_advance_on_unsupported_clip() {
 /// frame 1's luma, which is exactly the pattern the two halves below detect.
 ///
 /// Composited over an opaque background so the keyed alpha becomes an RGB difference
-/// (RK-024): a mask writes alpha only, and the blend shader outputs the canvas alpha.
+/// because a mask writes alpha only, and the blend shader outputs the canvas alpha.
 /// Adapter-gated; no CPU filters needed, since the reference is the *other* frame.
 #[test]
 fn a_cached_luma_mask_graph_should_follow_the_frame() {

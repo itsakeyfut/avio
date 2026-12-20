@@ -35,10 +35,6 @@ use ff_format::{AudioFrame, VideoFrame};
 use crate::error::StreamError;
 use crate::output::StreamOutput;
 
-// ============================================================================
-// FanoutOutput — safe multi-target wrapper
-// ============================================================================
-
 /// A [`StreamOutput`] wrapper that fans frames out to multiple targets.
 ///
 /// Create with [`FanoutOutput::new`], passing a `Vec<Box<dyn StreamOutput>>`.
@@ -69,10 +65,6 @@ impl FanoutOutput {
         Self { targets }
     }
 }
-
-// ============================================================================
-// StreamOutput impl
-// ============================================================================
 
 impl StreamOutput for FanoutOutput {
     fn push_video(&mut self, frame: &VideoFrame) -> Result<(), StreamError> {
@@ -148,16 +140,10 @@ impl StreamOutput for FanoutOutput {
     }
 }
 
-// ============================================================================
-// Unit tests
-// ============================================================================
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use ff_format::{PixelFormat, SampleFormat, VideoFrame};
-
-    // Mock helpers
 
     struct OkOutput;
 

@@ -15,10 +15,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use ff_decode::{AudioDecoder, HardwareAccel, VideoDecoder};
 
-// ============================================================================
-// Asset Path Helpers
-// ============================================================================
-
 /// Returns the path to the test assets directory.
 pub fn assets_dir() -> PathBuf {
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
@@ -40,10 +36,6 @@ pub fn test_jpeg_path() -> PathBuf {
     assets_dir().join("img/hello-triangle.jpg")
 }
 
-// ============================================================================
-// Decoder Creation Helpers
-// ============================================================================
-
 /// Creates a basic video decoder with default settings.
 ///
 /// Uses software decoding (no hardware acceleration) for consistent behavior
@@ -58,10 +50,6 @@ pub fn create_decoder() -> Result<VideoDecoder, ff_decode::DecodeError> {
 pub fn create_audio_decoder() -> Result<AudioDecoder, ff_decode::DecodeError> {
     AudioDecoder::open(&test_audio_path()).build()
 }
-
-// ============================================================================
-// In-process HTTP test server
-// ============================================================================
 
 /// Handles one HTTP connection: reads request headers, parses an optional
 /// `Range:` header, and writes a `200 OK` or `206 Partial Content` response.

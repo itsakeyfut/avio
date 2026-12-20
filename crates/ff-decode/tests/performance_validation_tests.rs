@@ -15,10 +15,6 @@ use std::time::{Duration, Instant};
 
 use ff_decode::{HardwareAccel, SeekMode, VideoDecoder};
 
-// ============================================================================
-// Test Helpers
-// ============================================================================
-
 /// Returns the path to the test assets directory.
 fn assets_dir() -> PathBuf {
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
@@ -49,16 +45,11 @@ where
     (result, duration)
 }
 
-// ============================================================================
-// Seek Performance Tests
-// ============================================================================
-
 #[test]
 #[ignore = "performance thresholds are environment-dependent; run explicitly with -- --include-ignored"]
 fn test_seek_performance_target() {
     let mut decoder = create_decoder();
 
-    // Decode a few frames first to initialize
     for _ in 0..5 {
         let _ = decoder.decode_one();
     }
@@ -126,10 +117,6 @@ fn test_repeated_seek_performance() {
     );
 }
 
-// ============================================================================
-// Decode Performance Tests
-// ============================================================================
-
 #[test]
 fn test_decode_performance_target() {
     let mut decoder = create_decoder();
@@ -189,10 +176,6 @@ fn test_sequential_decode_performance() {
         AVG_THRESHOLD_MS
     );
 }
-
-// ============================================================================
-// Combined Workflow Performance Tests
-// ============================================================================
 
 #[test]
 #[ignore = "performance thresholds are environment-dependent; run explicitly with -- --include-ignored"]
@@ -305,20 +288,14 @@ fn test_batch_thumbnail_performance() {
     );
 }
 
-// ============================================================================
-// Performance Consistency Tests
-// ============================================================================
-
 #[test]
 #[ignore = "performance thresholds are environment-dependent; run explicitly with -- --include-ignored"]
 fn test_performance_consistency() {
-    // Verify that performance is consistent across multiple operations
     let mut decoder = create_decoder();
 
     const ITERATIONS: usize = 20;
     let mut durations = Vec::with_capacity(ITERATIONS);
 
-    // Initialize decoder
     let _ = decoder.decode_one();
 
     // Measure decode time for multiple frames
@@ -327,7 +304,6 @@ fn test_performance_consistency() {
         durations.push(duration.as_micros());
     }
 
-    // Calculate statistics
     let avg = durations.iter().sum::<u128>() / durations.len() as u128;
     let max = *durations.iter().max().unwrap();
     let min = *durations.iter().min().unwrap();

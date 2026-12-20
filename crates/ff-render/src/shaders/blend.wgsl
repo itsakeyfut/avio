@@ -1,7 +1,7 @@
 // Blend mode compositing.
 //
 // Every mode except the four HSL ones reproduces FFmpeg's `blend` filter, so a
-// frame composited here matches the CPU compositor that ADR-0007 keeps as the
+// frame composited here matches the CPU compositor, which stays the
 // correctness reference. The formulas come from the `DEPTH == 32` branch of
 // `libavfilter/blend_modes.c` (identical in release/7.1 and release/8.0), which
 // is already normalised to [0, 1].
@@ -36,8 +36,6 @@ fn vs_main(@builtin(vertex_index) vertex_idx: u32) -> VertexOutput {
     return out;
 }
 
-// Bindings
-
 @group(0) @binding(0) var tex_base:    texture_2d<f32>;
 @group(0) @binding(1) var tex_overlay: texture_2d<f32>;
 @group(0) @binding(2) var tex_sampler: sampler;
@@ -57,8 +55,6 @@ struct BlendUniforms {
 }
 
 const PI: f32 = 3.14159265358979323846;
-
-// HSL helpers
 
 fn hue_to_rgb(p: f32, q: f32, t_in: f32) -> f32 {
     var t = t_in;
@@ -135,8 +131,6 @@ fn from_u8v(v: vec3<u32>) -> vec3<f32> {
     return vec3<f32>(v) / 255.0;
 }
 
-// Per-channel blend helpers
-
 fn overlay_ch(a: f32, b: f32) -> f32 {
     if a < 0.5 { return multiply_f(2.0, a, b); }
     return screen_f(2.0, a, b);
@@ -198,8 +192,6 @@ fn vivid_light_ch(a: f32, b: f32) -> f32 {
     if a < 0.5 { return burn(2.0 * a, b); }
     return dodge(2.0 * (a - 0.5), b);
 }
-
-// Fragment
 
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
@@ -390,7 +382,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     // The blend above is deliberately *not* reweighted by the backdrop alpha the
     // way W3C's `Cs' = (1 - ab) * Cs + ab * B(Cb, Cs)` would: it blends against
     // an opaque black backdrop, which is what the CPU compositor's
-    // `color=c=#000000` canvas does, and ADR-0007 keeps that the reference. The
+    // `color=c=#000000` canvas does, and the CPU compositor is the reference. The
     // clamp reproduces the float-to-8-bit conversion for the modes the
     // `DEPTH == 32` branch leaves outside [0, 1]; `FrameLayer.opacity` is not
     // clamped either, so an out-of-range value extrapolates and the

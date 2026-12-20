@@ -2,7 +2,7 @@
 //! -> readback -> existing encoder) and the force-CPU `MultiTrackComposer` path must
 //! each produce a decodable, canvas-sized video from the same single-clip timeline.
 //!
-//! Probe-gated (RK-002): the source encode needs `FFmpeg` codecs and the GPU leg needs
+//! Probe-gated: the source encode needs `FFmpeg` codecs and the GPU leg needs
 //! an adapter; both are skipped gracefully when unavailable so the suite is green on
 //! a headless / minimal-`FFmpeg` CI. Only environment-unavailable errors are skipped;
 //! a structural failure (e.g. `TimelineRenderFailed`) fails the test.
@@ -99,8 +99,7 @@ fn render_or_skip(result: Result<(), TimelineError>) -> bool {
 /// Bounding box of the "bright" pixels (the overlay) against a dark base, inclusive.
 ///
 /// The placement tests assert this rather than a mean difference: two equally-wrong
-/// renders have the same mean, and an overlay in the wrong place is exactly that failure
-/// (RK-015).
+/// renders have the same mean, and an overlay in the wrong place is exactly that failure.
 fn bright_bbox(rgba: &[u8], w: u32, h: u32) -> Option<(u32, u32, u32, u32)> {
     let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0u32, 0u32);
     let mut any = false;
@@ -780,7 +779,7 @@ const TOL_TRANSITION_MEAN: f64 = 6.0;
 ///
 /// Deliberately not `make_source_file`'s flat fill. On a solid colour a fade, a wipe and
 /// a dissolve produce near-identical frames, so a flat fixture cannot tell a correct
-/// blend from a mirrored or mis-keyed one (RK-022).
+/// blend from a mirrored or mis-keyed one.
 fn make_structured_source(path: &std::path::Path, frames: usize, phase: u8) -> Option<()> {
     use ff_encode::VideoEncoder;
     use ff_format::VideoFrame;
@@ -874,7 +873,7 @@ fn gpu_export_should_match_the_cpu_export_for_every_rendered_transition() {
     const CLIP_FRAMES: usize = 30; // 1 s at 30 fps
     const WINDOW: usize = 15; // 0.5 s at 30 fps
     // The blend reads the outgoing clip's handle -- its frames past the out-point
-    // (ADR-0009) -- so the source has to hold more than the clip trims out of it.
+    // -- so the source has to hold more than the clip trims out of it.
     const SOURCE_FRAMES: usize = CLIP_FRAMES + 2 * WINDOW;
 
     let a = test_output_path("gpuexport_tr_a.mp4");
@@ -937,7 +936,7 @@ fn gpu_export_should_match_the_cpu_export_for_every_rendered_transition() {
             return; // decoder unavailable -> skip
         }
 
-        // The transition preserves the timeline length (ADR-0009): both clips are
+        // The transition preserves the timeline length: both clips are
         // trimmed to a second, so the track runs for two whatever the transition does.
         // Its own length is what the two routes must agree on frame for frame below;
         // this is the guard that the drain did not silently drop or double the window.
@@ -1003,8 +1002,8 @@ fn render_with_progress_forcing_cpu_should_report_progress_and_export() {
 #[cfg(feature = "gpu")]
 #[test]
 fn a_positioned_base_clip_should_export_the_same_on_both_routes() {
-    // A lone clip at (10, 4) scaled 0.5: the CPU export has always placed it, and since
-    // ADR-0016 the GPU export places it too, in the same canvas space. Before, the GPU
+    // A lone clip at (10, 4) scaled 0.5: the CPU export has always placed it, and the GPU export now
+    // also places it too, in the same canvas space. Before, the GPU
     // route ignored the placement, so the export changed with the adapter.
     let bright = test_output_path("placed_base_src.mp4");
     let _gs = FileGuard::new(bright.clone());
@@ -1054,7 +1053,7 @@ fn a_positioned_base_clip_should_export_the_same_on_both_routes() {
 #[cfg(feature = "gpu")]
 #[test]
 fn a_rotated_base_clip_should_take_the_cpu_route() {
-    // The GPU declines rotation (the corner fill differs, RK-020), so a rotated lone clip
+    // The GPU declines rotation (the corner fill differs), so a rotated lone clip
     // must make the timeline ineligible and render through the CPU composer on `render`
     // too: the two outputs then show the same black corner.
     let bright = test_output_path("rotated_base_src.mp4");

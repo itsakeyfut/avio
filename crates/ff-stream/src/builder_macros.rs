@@ -4,10 +4,6 @@
 //! Loaded via `#[macro_use] mod builder_macros` in `lib.rs` so every stream
 //! output module can invoke the macros without a path prefix.
 
-// ============================================================================
-// impl_frame_push_stream_output!
-// ============================================================================
-
 /// Generates the [`StreamOutput`] implementation for a frame-push stream output
 /// type.
 ///
@@ -72,10 +68,6 @@ macro_rules! impl_frame_push_stream_output {
         }
     };
 }
-
-// ============================================================================
-// impl_live_stream_setters!
-// ============================================================================
 
 /// Generates the common setter methods for a live stream output builder.
 ///

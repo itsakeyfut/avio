@@ -30,8 +30,6 @@ use ff_sys::{
 use crate::error::DecodeError;
 use crate::shared::guards_inner::open_input_ctx;
 
-// ImageDecoderInner
-
 /// Internal state for the image decoder.
 ///
 /// Holds raw FFmpeg pointers and is responsible for proper cleanup in `Drop`.
@@ -55,22 +53,11 @@ unsafe impl Send for ImageDecoderInner {}
 
 impl ImageDecoderInner {
     /// Opens an image file and prepares the decoder.
-    ///
-    /// Performs the full FFmpeg initialization sequence:
-    /// 1. `avformat_open_input`
-    /// 2. `avformat_find_stream_info`
-    /// 3. `av_find_best_stream(AVMEDIA_TYPE_VIDEO)`
-    /// 4. `avcodec_find_decoder`
-    /// 5. `avcodec_alloc_context3`
-    /// 6. `avcodec_parameters_to_context`
-    /// 7. `avcodec_open2`
     pub(crate) fn new(path: &Path) -> Result<Self, DecodeError> {
         ff_sys::ensure_initialized();
 
-        // 1. avformat_open_input
         let mut ctx = open_input_ctx(path)?;
 
-        // 2. avformat_find_stream_info
         ctx.find_stream_info().map_err(|e| DecodeError::Ffmpeg {
             code: e.code(),
             message: format!(
@@ -79,13 +66,11 @@ impl ImageDecoderInner {
             ),
         })?;
 
-        // 3. Find the video stream.
         let (stream_index, codec_id) =
             Self::find_video_stream(&ctx).ok_or_else(|| DecodeError::NoVideoStream {
                 path: path.to_path_buf(),
             })?;
 
-        // 4. avcodec_find_decoder
         // SAFETY: codec_id comes from FFmpeg.
         // SAFETY: avcodec_get_name is safe for any codec ID value and returns a static C string.
         let codec_name = unsafe {
@@ -101,7 +86,7 @@ impl ImageDecoderInner {
                 codec: format!("{codec_name} (codec_id={codec_id:?})"),
             })?;
 
-        // 5. avcodec_alloc_context3 (freed on drop by CodecContext).
+        // Freed on drop by CodecContext.
         let mut codec_ctx =
             ff_sys::CodecContext::new(Some(codec)).map_err(|e| DecodeError::Ffmpeg {
                 code: e.code(),
@@ -111,7 +96,6 @@ impl ImageDecoderInner {
                 ),
             })?;
 
-        // 6. avcodec_parameters_to_context
         let codecpar = ctx
             .stream(stream_index)
             .ok_or_else(|| DecodeError::NoVideoStream {
@@ -128,7 +112,6 @@ impl ImageDecoderInner {
                 ),
             })?;
 
-        // 7. avcodec_open2
         codec_ctx
             .open_codec(codec)
             .map_err(|e| DecodeError::Ffmpeg {
@@ -176,14 +159,7 @@ impl ImageDecoderInner {
     }
 
     /// Decodes the image, consuming `self` and returning a [`VideoFrame`].
-    ///
-    /// Follows the sequence:
-    /// 1. `av_read_frame`
-    /// 2. `avcodec_send_packet`
-    /// 3. `avcodec_receive_frame`
-    /// 4. Convert to [`VideoFrame`]
     pub(crate) fn decode(mut self) -> Result<VideoFrame, DecodeError> {
-        // 1. av_read_frame
         if let Err(e) = self.format_ctx.read_frame(&mut self.packet) {
             let ret = e.code();
             return Err(DecodeError::Ffmpeg {
@@ -192,7 +168,6 @@ impl ImageDecoderInner {
             });
         }
 
-        // 2. avcodec_send_packet
         let send_result = self.codec_ctx.send_packet(&self.packet);
         self.packet.unref();
         if let Err(e) = send_result {
@@ -205,7 +180,6 @@ impl ImageDecoderInner {
             });
         }
 
-        // 3. avcodec_receive_frame
         match self
             .codec_ctx
             .receive_frame(&mut self.frame)
@@ -239,7 +213,6 @@ impl ImageDecoderInner {
             }
         }
 
-        // 4. Convert to VideoFrame.
         // SAFETY: frame is valid and contains decoded image data.
         let video_frame = unsafe { self.av_frame_to_video_frame(&self.frame)? };
         Ok(video_frame)
@@ -407,7 +380,6 @@ impl ImageDecoderInner {
                 strides.push(w);
             }
             PixelFormat::Yuv420p | PixelFormat::Nv12 | PixelFormat::Nv21 => {
-                // Y plane (full size).
                 let mut y_buf = vec![0u8; w * h];
                 if !copy_plane(0, &mut y_buf, h, w) {
                     return Err(DecodeError::Ffmpeg {

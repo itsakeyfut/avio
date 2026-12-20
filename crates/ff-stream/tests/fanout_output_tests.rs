@@ -15,10 +15,6 @@ use ff_format::{AudioFrame, PixelFormat, SampleFormat, VideoFrame};
 use ff_stream::{FanoutOutput, LiveHlsOutput, StreamOutput};
 use std::time::Duration;
 
-// ============================================================================
-// Helpers
-// ============================================================================
-
 fn make_video_frame(pts_ms: i64, width: u32, height: u32) -> VideoFrame {
     VideoFrame::new_black(width, height, PixelFormat::Yuv420p, pts_ms)
 }
@@ -26,10 +22,6 @@ fn make_video_frame(pts_ms: i64, width: u32, height: u32) -> VideoFrame {
 fn make_audio_frame(pts_ms: i64, sample_rate: u32, channels: u32) -> AudioFrame {
     AudioFrame::new_silent(sample_rate, channels, SampleFormat::F32p, pts_ms)
 }
-
-// ============================================================================
-// Tests
-// ============================================================================
 
 #[test]
 fn fanout_output_should_deliver_frames_to_all_targets() {
@@ -82,7 +74,6 @@ fn fanout_output_should_deliver_frames_to_all_targets() {
     }
     Box::new(fanout).finish().expect("finish");
 
-    // Both targets must have produced valid playlists.
     for (label, dir) in [("target-a", dir_a.path()), ("target-b", dir_b.path())] {
         let playlist = dir.join("index.m3u8");
         assert!(
@@ -122,13 +113,7 @@ fn fanout_output_with_one_failing_target_should_return_fanout_failure() {
         }
     };
 
-    // Build a second target that has already been finished (simulated by
-    // calling finish() before fanout pushes any frame).  We use a second
-    // LiveHlsOutput that points to the same directory — the muxer will still
-    // open but any subsequent push will encounter state errors once we force it
-    // into a bad state by calling finish first.
-    //
-    // Simpler: use an already-finished HLS output so push_video returns an error.
+    // An already-finished HLS output makes push_video return an error.
     let dir_b = tempfile::tempdir().expect("temp dir b");
     let _guard_b = DirGuard(dir_b.path().to_path_buf());
 
@@ -148,9 +133,6 @@ fn fanout_output_with_one_failing_target_should_return_fanout_failure() {
     // Finish hls_b before it enters the fanout so its first push_video will
     // return InvalidConfig("push_video called after finish()").
     let boxed_b: Box<dyn StreamOutput> = Box::new(hls_b_built);
-    // Re-box as a raw pointer trick: call finish, then wrap back.  Since
-    // StreamOutput::finish consumes Box<Self> we need to rebuild a finished
-    // wrapper.  The simplest approach: use a wrapper that always errors.
     struct AlwaysError;
     impl StreamOutput for AlwaysError {
         fn push_video(&mut self, _: &VideoFrame) -> Result<(), StreamError> {

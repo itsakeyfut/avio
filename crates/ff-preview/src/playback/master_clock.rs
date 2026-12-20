@@ -12,8 +12,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-// MasterClock
-
 /// Reference clock for the A/V sync loop in [`PreviewPlayer::run`].
 ///
 /// - `Audio`: driven by consumed audio samples ÷ `sample_rate`.
@@ -304,7 +302,6 @@ mod tests {
         };
         assert!(clock.should_sync(), "a stepped clock is always a reference");
         assert!(clock.is_stepped());
-        // Wall time passing must not move it.
         thread::sleep(Duration::from_millis(20));
         assert_eq!(clock.current_pts(), Duration::from_millis(100));
         clock.advance(Duration::from_millis(40));
@@ -486,7 +483,6 @@ mod tests {
         };
         clock.activate_fallback_if_no_audio(Duration::from_secs(2));
         assert!(clock.should_sync(), "fallback must enable sync");
-        // Audio consumer processes 1 s of audio.
         consumed.store(48_000, Ordering::Relaxed);
         // sample_pts=1 s, fallback_pts≈2 s → max returns ≈2 s.
         let pts = clock.current_pts();
@@ -538,7 +534,6 @@ mod tests {
             fallback: None,
         };
         clock.activate_fallback_if_no_audio(Duration::from_secs(5));
-        // Simulate a seek to 10 s.
         clock.reset(Duration::from_secs(10));
         let pts = clock.current_pts();
         assert!(
@@ -587,16 +582,13 @@ mod tests {
             fallback: None,
         };
         let frozen_pts = Duration::from_secs_f64(frozen_frames as f64 / 48_000.0);
-        // Before rearm: clock is frozen at the audio EOF position.
         assert_eq!(
             clock.current_pts(),
             frozen_pts,
             "clock must be frozen at audio EOF position before rearm"
         );
-        // Re-arm at the frozen position.
         clock.rearm_fallback_at(frozen_pts);
         thread::sleep(Duration::from_millis(10));
-        // After rearm: clock must have advanced past the frozen value.
         let pts_after = clock.current_pts();
         assert!(
             pts_after > frozen_pts,

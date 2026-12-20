@@ -10,7 +10,7 @@
 //! with no GPU equivalent) or any GPU error, so the caller falls back to the CPU
 //! compositor for that frame -- never a panic, never a partial result.
 //!
-//! **Placement (ADR-0016):** `layer_transform` places every layer, the base included, in
+//! **Placement:** `layer_transform` places every layer, the base included, in
 //! **canvas space**: its top-left at `(x, y)` canvas pixels, at its native size when
 //! `scale == 1` and at `canvas * scale` otherwise, clipped at the canvas edge. That is the
 //! CPU export composer's construction, which the realtime composer now shares, so the
@@ -20,7 +20,7 @@
 //! `ff_render::LayerTransform` is UV-space / counter-clockwise radians, so the conversion
 //! lives there. A **rotated** layer still falls back: the CPU's `rotate` fills the
 //! corners it exposes with `fillcolor` while the GPU transform leaves them transparent,
-//! so there is nothing to map it to (RK-020).
+//! so there is nothing to map it to.
 //!
 //! **Per-frame cost (#1634):** an effected layer's `RenderGraph` is cached per layer
 //! position ([`CachedEffectGraph`]) and reused while its effect list compares equal, so
@@ -34,7 +34,7 @@
 //! across a clip's frames, so its cross-frame reuse *is* the accumulation. A caller
 //! that composites a sequence of clips at one layer position must call
 //! [`reset_effect_cache`](GpuCompositor::reset_effect_cache) at each clip boundary so
-//! the trail does not bleed across a cut (RK-025). The export drain does this per
+//! the trail does not bleed across a cut. The export drain does this per
 //! clip, and the preview runner does it at each cut and on every seek (#1705).
 
 use std::collections::HashMap;
@@ -86,7 +86,7 @@ enum Reuse {
 /// The comparison is *explicit* about which parameters may differ rather than loose:
 /// anything a node bakes in at build time (a mask sized to the frame, a LUT, the
 /// sub-frame count) must force a rebuild, or the graph would be reused with a stale
-/// bake (RK-025). Only parameters with a [`NodeParam`] — which a node applies to
+/// bake. Only parameters with a [`NodeParam`] — which a node applies to
 /// itself, keeping whatever state it carries — are allowed to differ.
 fn param_update(cached: &[GpuEffect], next: &[GpuEffect]) -> Option<Reuse> {
     if cached.len() != next.len() {
@@ -345,7 +345,7 @@ impl GpuCompositor {
     /// accumulates across the frames of one clip) is embedded in the cached graph, so a
     /// caller that composites a sequence of clips at the same layer position must call
     /// this **at each clip boundary** — otherwise the previous clip's accumulated trail
-    /// bleeds into the next clip's first frame (RK-025). Stateless effects are
+    /// bleeds into the next clip's first frame. Stateless effects are
     /// unaffected beyond a one-frame pipeline rebuild.
     pub fn reset_effect_cache(&mut self) {
         self.effect_cache.clear();
@@ -431,17 +431,14 @@ impl GpuCompositor {
                 }
                 // Blur preserves the frame dimensions, so out_w/out_h are unchanged.
                 GpuEffect::Blur { sigma } => graph.push(GaussianBlurNode::new(*sigma)),
-                // Sharpen preserves the frame dimensions too.
                 GpuEffect::Sharpen { radius, strength } => {
                     graph.push(SharpenNode::new(*radius, *strength))
                 }
-                // Vignette preserves the frame dimensions too.
                 GpuEffect::Vignette {
                     radius,
                     strength,
                     feather,
                 } => graph.push(VignetteNode::new(*radius, *strength, *feather)),
-                // FilmGrain preserves the frame dimensions too.
                 GpuEffect::FilmGrain {
                     luma_strength,
                     chroma_strength,
@@ -451,13 +448,11 @@ impl GpuCompositor {
                     *chroma_strength,
                     *frame_index,
                 )),
-                // Glow preserves the frame dimensions too.
                 GpuEffect::Glow {
                     threshold,
                     radius,
                     intensity,
                 } => graph.push(GlowNode::new(*threshold, *radius, *intensity)),
-                // ColorWheels preserves the frame dimensions too.
                 GpuEffect::ColorWheels {
                     shadows_lift,
                     midtones_gamma,
@@ -467,7 +462,6 @@ impl GpuCompositor {
                     *midtones_gamma,
                     *highlights_gain,
                 )),
-                // Curves preserves the frame dimensions too.
                 GpuEffect::Curves {
                     master,
                     red,
@@ -479,7 +473,6 @@ impl GpuCompositor {
                     green.clone(),
                     blue.clone(),
                 )),
-                // Hsl preserves the frame dimensions too.
                 GpuEffect::Hsl {
                     hue_shift,
                     saturation,
@@ -487,7 +480,7 @@ impl GpuCompositor {
                 } => graph.push(HslNode::new(*hue_shift, *saturation, *lightness)),
                 // Lut preserves the frame dimensions too. A file the LutNode cannot
                 // load (missing, malformed, or an unsupported extension) makes the
-                // whole frame fall back to CPU rather than render wrong output (RK-020).
+                // whole frame fall back to CPU rather than render wrong output.
                 GpuEffect::Lut { path } => graph.push(load_lut(path)?),
                 // ChromaKey preserves the frame dimensions (it only rewrites alpha).
                 GpuEffect::ChromaKey {
@@ -514,7 +507,7 @@ impl GpuCompositor {
                 // node), so it depends on the cached graph being *reused* across a
                 // clip's frames. It stays cacheable; the accumulation is reset at a
                 // clip boundary via `reset_effect_cache` so a trail never bleeds across
-                // a cut (RK-025). Preserves the frame dimensions.
+                // a cut. Preserves the frame dimensions.
                 GpuEffect::MotionBlur {
                     shutter_angle,
                     sub_frames,
@@ -527,7 +520,7 @@ impl GpuCompositor {
         //
         // Every effect is cacheable. There used to be an exclusion for `LumaMask`,
         // because its node baked the source frame's own pixels into a mask and
-        // reusing the graph would have applied a stale one (RK-025). The node now
+        // reusing the graph would have applied a stale one. The node now
         // samples the source frame per frame instead of baking anything (#1710), so
         // there is nothing left that a reused graph could hold stale. A new node that
         // *does* bake frame content would need that exclusion back.
@@ -550,7 +543,7 @@ impl GpuCompositor {
 /// Wraps each processed layer frame in a [`FrameLayer`] with the transform that places
 /// it, or `None` when a layer's placement has no GPU equivalent.
 ///
-/// Every layer, the base included, is placed in canvas space (ADR-0016), the
+/// Every layer, the base included, is placed in canvas space, the
 /// construction the CPU export composer has always used and the realtime composer now
 /// shares. Nothing is fitted or stretched to the canvas here.
 fn assemble(
@@ -589,7 +582,7 @@ fn assemble(
 /// * it keeps its native size when `scale == 1` exactly, and is `canvas * (sx, sy)`
 ///   otherwise (the multiplier is against the canvas, not the frame);
 /// * rotation returns `None`: the CPU's `rotate` fills the corners it exposes with
-///   `fillcolor` while the GPU transform leaves them transparent (RK-020).
+///   `fillcolor` while the GPU transform leaves them transparent.
 ///
 /// `transform.wgsl` puts a layer's centre at `0.5 + scale * translate` and draws it
 /// `scale` of the canvas wide, so a centre at `x/cw + sx/2` gives
@@ -646,7 +639,7 @@ fn px(v: u32) -> f32 {
 
 /// Loads a `LutNode` from a `.cube` or `.3dl` file, or `None` when the extension is
 /// unsupported or the file cannot be loaded. A `None` makes the layer fall back to
-/// the CPU path (RK-020) rather than render wrong output.
+/// the CPU path rather than render wrong output.
 fn load_lut(path: &str) -> Option<LutNode> {
     let p = std::path::Path::new(path);
     match p.extension().and_then(|e| e.to_str()) {
@@ -707,7 +700,7 @@ mod tests {
 
     #[test]
     fn layer_transform_should_place_the_base_like_any_layer() {
-        // Measured on every route (ADR-0016): a lone 64x64 layer at (10, 4) scaled 0.5 on
+        // Measured on every route: a lone 64x64 layer at (10, 4) scaled 0.5 on
         // a 64x64 canvas lights (10, 4)..(41, 35) inclusive, the half-open box
         // (10, 4)..(42, 36). The base gets no special treatment.
         let moved = plan_layer(10.0, 4.0, (0.5, 0.5), 0.0);
@@ -762,7 +755,7 @@ mod tests {
     #[test]
     fn layer_transform_should_decline_rotation_on_every_layer() {
         // The CPU's `rotate` fills the exposed corners with `fillcolor`; the GPU leaves
-        // them transparent. Nothing to map it to, so it falls back (RK-020), base or not.
+        // them transparent. Nothing to map it to, so it falls back, base or not.
         let spun = plan_layer(0.0, 0.0, (1.0, 1.0), 30.0);
         assert!(layer_transform(&spun, (64, 64), (64, 64)).is_none());
         let spun_and_scaled = plan_layer(10.0, 4.0, (0.5, 0.5), 30.0);

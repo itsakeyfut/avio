@@ -20,12 +20,8 @@ use crate::cache::FrameCache;
 use crate::error::PreviewError;
 use crate::event::PlayerEvent;
 
-// -- Constants -----------------------------------------------------------
-
 const AUDIO_MAX_BUF: usize = 96_000;
 const AUDIO_STALL_FRAMES: u32 = 5;
-
-// PlayerRunner
 
 /// Exclusive owner of the decode pipeline. Move to a background thread and
 /// call [`run`](Self::run).
@@ -190,7 +186,6 @@ impl PlayerRunner {
         let mut audio_stall_frames: u32 = 0;
 
         loop {
-            // Drain commands
             let mut pending_seek: Option<Duration> = None;
             while let Ok(cmd) = self.cmd_rx.try_recv() {
                 match cmd {
@@ -271,10 +266,8 @@ impl PlayerRunner {
                 }
             }
 
-            // Apply pending seek
             let had_seek = pending_seek.is_some();
             if let Some(pts) = pending_seek {
-                // Invalidate the frame cache when seeking outside its range.
                 if let Some(cache) = &mut self.frame_cache {
                     let in_range = cache
                         .pts_range()
@@ -317,7 +310,6 @@ impl PlayerRunner {
                 }
             }
 
-            // Surface non-fatal decode errors from the background thread.
             if let Some(buf) = self.decode_buf.as_ref() {
                 while let Ok(msg) = buf.error_events().try_recv() {
                     let _ = self.event_tx.try_send(PlayerEvent::Error(msg));
@@ -332,11 +324,9 @@ impl PlayerRunner {
                 continue;
             }
 
-            // Reverse playback path
             if self.rate < 0.0 {
                 if let Some(buf) = self.decode_buf.as_mut() {
                     let current = Duration::from_micros(self.current_pts.load(Ordering::Relaxed));
-                    // Step size = one frame at the requested speed.
                     let step =
                         Duration::from_secs_f64(self.rate.abs() / fps.max(f64::MIN_POSITIVE));
                     let target = current.saturating_sub(step);
@@ -345,7 +335,6 @@ impl PlayerRunner {
                         break;
                     }
 
-                    // Drain pop_frame until a decoded frame arrives (with timeout).
                     let deadline = std::time::Instant::now() + Duration::from_millis(300);
                     let frame = loop {
                         match buf.pop_frame() {
@@ -375,7 +364,6 @@ impl PlayerRunner {
                 continue;
             }
 
-            // Audio-only path
             if self.decode_buf.is_none() {
                 let poll_secs =
                     (10.0_f64 / self.rate.max(f64::MIN_POSITIVE)).clamp(1.0, 50.0) / 1_000.0;
@@ -399,7 +387,6 @@ impl PlayerRunner {
                 continue;
             }
 
-            // Frame cache hit
             let current = self.clock.current_pts();
             let cache_hit = self
                 .frame_cache
@@ -418,7 +405,6 @@ impl PlayerRunner {
                 continue;
             }
 
-            // Video decode path
             let pop_result = if let Some(buf) = self.decode_buf.as_mut() {
                 buf.pop_frame()
             } else {
@@ -495,7 +481,6 @@ impl PlayerRunner {
                         audio_stall_frames = 0;
                     }
 
-                    // Populate cache after conversion (rgba_buf holds the converted frame).
                     if let Some(cache) = &mut self.frame_cache
                         && !self.rgba_buf.is_empty()
                     {
@@ -620,8 +605,6 @@ impl Drop for PlayerRunner {
         }
     }
 }
-
-// spawn_audio_thread
 
 pub(crate) fn spawn_audio_thread(
     path: PathBuf,

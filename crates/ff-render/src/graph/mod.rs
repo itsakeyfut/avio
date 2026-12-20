@@ -13,8 +13,6 @@ use crate::nodes::RenderNode;
 #[cfg(feature = "wgpu")]
 use std::sync::Arc;
 
-// RenderGraph
-
 /// Linear chain of render nodes executed in insertion order.
 ///
 /// The CPU fallback path ([`process_cpu`](Self::process_cpu)) is always
@@ -157,8 +155,6 @@ impl RenderGraph {
         self.cpu_nodes.push(Box::new(node));
         self
     }
-
-    // Processing
 
     /// Run the GPU pipeline: upload `rgba` → execute all GPU nodes → download result.
     ///
@@ -612,7 +608,6 @@ mod gpu_tests {
             wgpu::TextureFormat::Rgba8Unorm,
             "8-bit RGBA input must stay Rgba8Unorm"
         );
-        // The builder reflects the same choice (no adapter required).
         assert_eq!(
             RenderGraph::new_cpu()
                 .with_pixel_format(PixelFormat::Yuv420p10le)
@@ -638,7 +633,6 @@ mod gpu_tests {
         };
         let (w, h) = (2u32, 2u32);
 
-        // Render one 10-bit luma value (neutral chroma) at Rgba16Float and return
         // the read-back R channel as f32.
         let render = |y10: u16| -> f32 {
             let mut node = YuvUploadNode::new_high_bit_depth(YuvFormat::Yuv420p, w, h);
@@ -690,7 +684,6 @@ mod gpu_tests {
         };
         let (w, h) = (2u32, 2u32);
 
-        // Render one MSB-aligned 10-bit luma value (neutral chroma) at
         // Rgba16Float and return the read-back R channel as f32.
         let render = |y10: u16| -> f32 {
             let mut node = YuvUploadNode::new_p010(w, h);

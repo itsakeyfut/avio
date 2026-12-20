@@ -16,8 +16,8 @@
 //! counters), so seating the high-water before each edit keeps a later
 //! `AddClip` / `AddTrack` / `AddMarker` / `GroupClips` / `AddEffect` from
 //! re-minting an id a discarded branch already used.
-//! This is what makes the "never reused" guarantee of ADR-0001
-//! (`docs/adr/0001-clip-and-track-identity.md`) hold across undo.
+//! This is what makes the "never reused" guarantee for clip and track ids
+//! hold across undo.
 //!
 //! All five counters travel together as one [`IdHighWater`], because when they
 //! were five fields mirrored by hand the marker and group ones were left out
@@ -27,8 +27,7 @@
 //! silences"). The label is set where the step is created
 //! ([`Editor::apply_labeled`], [`Editor::commit_group_labeled`]) and read back with
 //! [`Editor::undo_label`] / [`Editor::redo_label`]. It belongs to the history step,
-//! not to the [`Command`], because only the history has steps
-//! (`docs/adr/0027-a-history-label-belongs-to-the-editor-step.md`, #1885).
+//! not to the [`Command`], because only the history has steps (#1885).
 
 use crate::edit::{Command, EditError};
 use crate::timeline::Timeline;
@@ -548,7 +547,7 @@ mod tests {
         // One block per id-bearing entity. Each adds, discards the edit, and adds
         // again: without the session high-water the counter rewinds with the
         // snapshot and the second add re-mints the first id for a different thing.
-        // ADR-0001 states the never-reused property for ids as a whole, so a gap in
+        // The never-reused property covers ids as a whole, so a gap in
         // any one of the five makes the guarantee unusable for all of them.
 
         let mut e = ed();

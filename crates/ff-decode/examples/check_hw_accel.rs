@@ -8,7 +8,6 @@ use std::path::PathBuf;
 fn main() {
     println!("=== Hardware Acceleration Checker ===\n");
 
-    // Get test video path
     let video_path = PathBuf::from(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../assets/video/gameplay.mp4"
@@ -22,7 +21,6 @@ fn main() {
     println!("GPU Information:");
     println!("- NVIDIA GeForce RTX 3060 Laptop GPU detected\n");
 
-    // Test each hardware accelerator
     let accelerators = [
         HardwareAccel::None,
         HardwareAccel::Nvdec,
@@ -40,7 +38,6 @@ fn main() {
             Ok(mut decoder) => {
                 let active = decoder.hardware_accel();
 
-                // Try to decode one frame to verify it actually works
                 match decoder.decode_one() {
                     Ok(Some(_frame)) => {
                         if active == *accel
@@ -75,7 +72,6 @@ fn main() {
         Ok(mut decoder) => {
             let active = decoder.hardware_accel();
 
-            // Try to decode one frame
             match decoder.decode_one() {
                 Ok(Some(_frame)) => {
                     println!("✓ SUCCESS & WORKING (selected: {:?})", active);

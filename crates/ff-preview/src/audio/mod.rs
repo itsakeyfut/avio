@@ -9,15 +9,11 @@ use std::f32::consts;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-// AudioTrack (private)
-
 struct AudioTrack {
     buf: Arc<Mutex<VecDeque<f32>>>,
     volume: Arc<AtomicU32>,
     pan: Arc<AtomicU32>,
 }
-
-// AudioTrackHandle
 
 /// Cloneable handle for filling a track and adjusting its gain from any thread.
 ///
@@ -80,8 +76,6 @@ impl AudioTrackHandle {
             .clear();
     }
 }
-
-// AudioMixer
 
 /// Multi-track, constant-power-panned stereo mixer.
 ///
@@ -178,7 +172,6 @@ impl AudioMixer {
             }
         }
 
-        // Clip to [-1.0, 1.0].
         for sample in &mut out {
             *sample = sample.clamp(-1.0, 1.0);
         }

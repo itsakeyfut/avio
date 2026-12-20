@@ -99,7 +99,6 @@
 #![warn(clippy::all)]
 #![warn(clippy::pedantic)]
 
-// Module declarations
 #[cfg(feature = "tokio")]
 pub(crate) mod async_decoder;
 pub mod audio;
@@ -112,7 +111,6 @@ pub mod video;
 // Preserve crate::network path used throughout decoder_inner modules.
 pub(crate) use shared::network;
 
-// Re-exports for convenience
 pub use audio::{AudioDecoder, AudioDecoderBuilder};
 pub use error::DecodeError;
 pub use extract::{FrameExtractor, ThumbnailSelector};
@@ -175,16 +173,13 @@ mod tests {
 
     #[test]
     fn test_prelude_imports() {
-        // Verify prelude exports all expected types
         use crate::prelude::*;
 
         let _mode: SeekMode = SeekMode::default();
         let _accel: HardwareAccel = HardwareAccel::default();
 
-        // Video builder can be created
         let _video_builder: VideoDecoderBuilder = VideoDecoder::open("test.mp4");
 
-        // Audio builder can be created
         let _audio_builder: AudioDecoderBuilder = AudioDecoder::open("test.mp3");
     }
 }

@@ -146,7 +146,7 @@ fn to_pixels(value: &AnimatedValue<f64>, dim: u32) -> AnimatedValue<f64> {
 /// into the effect chain plus the **neutralized** static scalars (`scale=1.0` /
 /// `rotation=0.0`) so the compositor's static transform node is skipped and the
 /// animation is applied once, per frame, identically in preview and export
-/// (ADR-0005). A non-animated axis returns no step and its scalar unchanged.
+/// A non-animated axis returns no step and its scalar unchanged.
 fn animated_geometry(
     transform: &VideoTransform,
     canvas_width: u32,
@@ -218,7 +218,7 @@ fn fit_step(clip: &Clip, cw: u32, ch: u32) -> Option<FilterStep> {
 }
 
 /// Where a clip sits on its track's composited stream, and what its two transition
-/// boundaries cost it (ADR-0009).
+/// boundaries cost it.
 ///
 /// The caller supplies these rather than [`video_layer`] deriving them, because both
 /// durations come from `transition::effective_duration` — which probes the source for
@@ -281,7 +281,7 @@ pub(crate) fn slots_for_span(offset_secs: f64, span_secs: f64, frame_rate: f64) 
     Some((end - start).max(1.0) as u64)
 }
 
-/// **The one definition of how many frames a clip occupies** (#1972, ADR-0030).
+/// **The one definition of how many frames a clip occupies** (#1972).
 ///
 /// Its composited span (its trimmed source length over its speed) as
 /// [`slots_for_span`] counts it from the clip's offset, or `None` when the clip has no
@@ -390,7 +390,7 @@ pub(crate) fn video_layer(
         layer_effects.push(FilterStep::Trim {
             start: clip.in_point.map(|d| d.as_secs_f64()),
             // The next clip's transition blends against this clip's frames *past* its
-            // out-point, so the trim has to let them through (ADR-0009). `handle` is
+            // out-point, so the trim has to let them through. `handle` is
             // already clamped to what the source actually has, and is zero when the
             // next clip carries no transition. It is a timeline span, and this trim runs
             // before `Speed`, so it converts to source seconds first.
@@ -404,7 +404,7 @@ pub(crate) fn video_layer(
         layer_effects.push(FilterStep::Speed { factor: clip.speed });
     }
     // Make the layer exactly as long as the clip's slots, the length the canvas ends
-    // on (#1972, ADR-0030). Holding the last frame covers a source that runs out a slot
+    // on (#1972). Holding the last frame covers a source that runs out a slot
     // early, which rendered as background; the trim cuts one that runs a slot long,
     // whose extra frame the canvas cut off the export. Cut on time, not on a frame
     // count: a source at another rate is not converted to the timeline's at unity
@@ -460,7 +460,7 @@ pub(crate) fn video_layer(
     // Per-frame scale/rotation: when the model animates them, splice self-animating
     // steps here — after the temporal placement (`Trim`/`ResetPts`/`Speed`/`OffsetPts`),
     // so the `t`-expression sees timeline time — and neutralize the static layer
-    // transform below to avoid double-application (ADR-0005).
+    // transform below to avoid double-application.
     let transform = video_transform(clip, automation);
     let (geometry, scale_x, scale_y, rotation) =
         animated_geometry(&transform, canvas_width, canvas_height);
@@ -488,7 +488,7 @@ pub(crate) fn video_layer(
             Some(stream_start) => {
                 // `xfade` gives `output = offset + input1_length`, so anchoring the
                 // offset at this clip's own authored start keeps the composited stream
-                // exactly as long as a hard cut would (ADR-0009). The blend is fed by
+                // exactly as long as a hard cut would. The blend is fed by
                 // the predecessor's handle, extended above.
                 layer_effects.push(FilterStep::XFade {
                     transition: kind,
@@ -552,7 +552,7 @@ pub(crate) fn realtime_descriptor(
     let transform = video_transform(clip, automation);
     // Per-frame scale/rotation: the same self-animating steps the export path emits.
     // The preview runner stamps each pushed frame with the timeline PTS, so the
-    // `t`-expression evaluates at the same time as export (ADR-0005). Placed before
+    // `t`-expression evaluates at the same time as export. Placed before
     // the fit/colour chain, matching the export layer order.
     let (geometry, scale_x, scale_y, rotation) =
         animated_geometry(&transform, canvas_width, canvas_height);
@@ -608,7 +608,7 @@ pub(crate) fn audio_pan(clip: &Clip, automation: &TrackAutomation) -> AnimatedVa
 
 /// The per-clip pitch (semitones): a set `pitch_track` evaluated at its `t=0`
 /// value, else the static `Clip.pitch`. Per-sample pitch automation is a deferred
-/// primitive capability (see ADR-0002). Shared by the export [`audio_track`] and
+/// primitive capability. Shared by the export [`audio_track`] and
 /// the preview projection ([`Timeline::to_scene`](crate::Timeline::to_scene)) so
 /// they cannot diverge.
 pub(crate) fn audio_pitch(clip: &Clip) -> f64 {
@@ -617,7 +617,7 @@ pub(crate) fn audio_pitch(clip: &Clip) -> f64 {
     };
     let value = track.value_at(Duration::ZERO);
 
-    // Static evaluation is the contract (ADR-0002), but a caller who wrote a
+    // Static evaluation is the contract, but a caller who wrote a
     // track that moves has no way to tell it was reduced to its first value:
     // the render succeeds and the audio is whatever `t=0` asked for, which for a
     // track starting at 0 is no shift at all (#1817). Say it once per clip here,
@@ -630,7 +630,7 @@ pub(crate) fn audio_pitch(clip: &Clip) -> f64 {
     {
         log::warn!(
             "pitch track static-evaluated at t=0, per-sample pitch automation is \
-             a deferred primitive capability (ADR-0002) source={source} \
+             a deferred primitive capability source={source} \
              value={value} keyframes={n}",
             source = clip
                 .source_path()
@@ -790,8 +790,6 @@ mod tests {
         );
     }
 
-    // video_layer
-
     #[test]
     fn video_layer_file_clip_should_map_to_file_source() {
         let clip = Clip::new("a.mp4");
@@ -940,7 +938,7 @@ mod tests {
             false,
         );
         // The offset is this clip's own authored start on the stream, unshifted: the
-        // transition preserves the timeline length (ADR-0009).
+        // transition preserves the timeline length.
         assert!(layer.effects.iter().any(|s| matches!(
             s,
             FilterStep::XFade { duration, offset, .. }
@@ -970,8 +968,6 @@ mod tests {
                 .any(|s| matches!(s, FilterStep::XFade { .. }))
         );
     }
-
-    // Per-frame scale/rotation (ADR-0005)
 
     #[test]
     fn video_layer_animated_scale_should_emit_scale_animated_and_neutralize() {
@@ -1172,7 +1168,7 @@ mod tests {
     #[test]
     fn video_layer_should_extend_the_trim_by_the_handle() {
         // The handle widens the trim so the *next* clip's transition has frames to blend
-        // against (ADR-0009). Nothing else about the clip moves.
+        // against. Nothing else about the clip moves.
         let clip = Clip::new("a.mp4").trim(Duration::from_secs(1), Duration::from_secs(3));
         let layer = video_layer(
             &clip,
@@ -1283,8 +1279,6 @@ mod tests {
         assert!(matches!(e[6], FilterStep::Eq { .. }));
         assert!(matches!(e[7], FilterStep::XFade { .. }));
     }
-
-    // fit / fill framing (#1422)
 
     #[test]
     fn video_layer_fit_none_should_emit_no_framing_step() {
@@ -1436,8 +1430,6 @@ mod tests {
         );
     }
 
-    // audio_track
-
     #[test]
     fn audio_track_volume_track_should_win() {
         let mut clip = Clip::new("a.mp3").volume(-6.0);
@@ -1536,10 +1528,10 @@ mod tests {
     }
 
     /// A track that moves is still reduced to its `t=0` value. That is the
-    /// contract ADR-0002 records, not an oversight: a primitive may
-    /// static-evaluate any track it does not yet animate, and per-sample pitch
-    /// is named there as deferred follow-up work. `audio_pitch` warns when it
-    /// does this so the reduction is visible (#1817), but the value is unchanged.
+    /// contract, not an oversight: a primitive may static-evaluate any track it
+    /// does not yet animate, and per-sample pitch is deferred follow-up work.
+    /// `audio_pitch` warns when it does this so the reduction is visible (#1817),
+    /// but the value is unchanged.
     #[test]
     fn audio_track_varying_pitch_track_should_still_static_evaluate_at_t0() {
         let clip = Clip::new("a.mp3").with_pitch_track(
@@ -1560,7 +1552,7 @@ mod tests {
     #[test]
     fn audio_track_pitch_track_should_emit_pitch_shift_at_t0() {
         // A per-clip pitch track wins over the static pitch and renders at its
-        // `t=0` value (per-sample automation is deferred; see ADR-0002).
+        // `t=0` value (per-sample automation is deferred).
         let clip = Clip::new("a.mp3").with_pitch(1.0).with_pitch_track(
             AnimationTrack::new().push(Keyframe::new(Duration::ZERO, 5.0, Easing::Linear)),
         );
@@ -1582,8 +1574,6 @@ mod tests {
                 .any(|s| matches!(s, FilterStep::PitchShift { .. }))
         );
     }
-
-    // audio_volume (shared 3-way merge)
 
     #[test]
     fn audio_volume_should_fall_back_to_timeline_animation() {
@@ -1618,8 +1608,6 @@ mod tests {
             AnimatedValue::Static(x) if (x + 6.0).abs() < 1e-9
         ));
     }
-
-    // audio_pan (shared 3-way merge)
 
     #[test]
     fn audio_pan_should_prefer_static_clip_pan() {
@@ -1667,8 +1655,6 @@ mod tests {
         ));
     }
 
-    // realtime_descriptor (single derive → preview)
-
     #[test]
     fn realtime_descriptor_should_carry_no_temporal_or_xfade_steps() {
         // The preview runner realises trim/offset/speed/xfade from `ScenePlacement`;
@@ -1714,7 +1700,7 @@ mod tests {
         let clip = Clip::new("a.mp4");
         let d = realtime_descriptor(&clip, &automation, 1920, 1080, None);
         // Timeline scale/rotation animations are carried as self-animating steps and
-        // the scalars neutralize (ADR-0005), same as the export path.
+        // the scalars neutralize, same as the export path.
         assert!(matches!(d.scale_x, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
         assert!(matches!(d.scale_y, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
         assert!(matches!(d.rotation, AnimatedValue::Static(v) if v.abs() < 1e-9));
@@ -1770,8 +1756,6 @@ mod tests {
         assert!(matches!(d.composite_op, CompositeOp::Under));
     }
 
-    // per-clip scale / rotation (3-way merge)
-
     #[test]
     fn video_layer_static_scale_should_drive_both_axes() {
         let clip = Clip::new("a.mp4").with_scale(0.5);
@@ -1792,7 +1776,7 @@ mod tests {
 
     #[test]
     fn video_layer_scale_track_should_win_on_both_axes() {
-        // A per-clip scale track drives both axes. Post-ADR-0005 the animation is
+        // A per-clip scale track drives both axes. The animation is
         // carried as a self-animating ScaleAnimated (factor × canvas) and the layer
         // scalar neutralizes; both width and height reflect the 2.0 factor.
         let mut clip = Clip::new("a.mp4");
@@ -1907,7 +1891,7 @@ mod tests {
     #[test]
     fn video_layer_rotation_track_should_win() {
         // A per-clip rotation track is carried as a self-animating RotateAnimated and
-        // the layer scalar neutralizes (ADR-0005).
+        // the layer scalar neutralizes.
         let mut clip = Clip::new("a.mp4");
         clip.rotation_track =
             Some(AnimationTrack::new().push(Keyframe::new(Duration::ZERO, 90.0, Easing::Linear)));

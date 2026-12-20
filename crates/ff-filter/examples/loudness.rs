@@ -63,7 +63,6 @@ fn main() {
     );
     println!();
 
-    // Indicate compliance with common broadcast targets.
     let integrated = result.integrated_lufs;
     if integrated != f32::NEG_INFINITY {
         println!("Compliance:");

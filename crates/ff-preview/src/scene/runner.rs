@@ -31,8 +31,6 @@ use super::state::{
     db_to_linear,
 };
 
-// SceneRunner
-
 /// Exclusive owner of the timeline decode pipeline.
 ///
 /// Move to a background thread and call [`run`](Self::run). Register a
@@ -217,7 +215,6 @@ impl SceneRunner {
                 };
                 let v2_pts = tl_start + f.timestamp().as_duration().saturating_sub(clip_in);
                 if v2_pts > target_pts {
-                    // Not due yet — hold it for a later present.
                     layer.pending = Some(f);
                     break;
                 }
@@ -330,7 +327,6 @@ impl SceneRunner {
             return Some(out);
         }
 
-        // CPU compositor (cached, keyed by layer identity/size).
         if self.composer.is_none() || self.composer_key != key {
             let new_layer_set = self.composer_key != key;
             self.composer = match RealtimeComposer::with_canvas(&specs, self.canvas) {
@@ -394,7 +390,6 @@ impl SceneRunner {
         self.clock.reset(Duration::ZERO);
 
         loop {
-            // Drain commands
             let mut pending_seek: Option<Duration> = None;
             while let Ok(cmd) = self.cmd_rx.try_recv() {
                 match cmd {
@@ -453,7 +448,6 @@ impl SceneRunner {
                                     }
                                 }
                             } else {
-                                // Entering reverse: silence audio.
                                 if let Some(cancel) = &self.active_audio_cancel {
                                     cancel.store(true, Ordering::Release);
                                 }
@@ -474,7 +468,6 @@ impl SceneRunner {
                 }
             }
 
-            // Apply pending seek
             let had_seek = pending_seek.is_some();
             if let Some(target) = pending_seek {
                 self.seek_timeline(target)?;
@@ -542,7 +535,6 @@ impl SceneRunner {
                 }
             }
 
-            // Stopped / paused
             if self.stopped.load(Ordering::Acquire) {
                 break;
             }
@@ -551,7 +543,6 @@ impl SceneRunner {
                 continue;
             }
 
-            // Reverse playback path
             if self.rate < 0.0 {
                 let current = Duration::from_micros(self.current_pts.load(Ordering::Relaxed));
                 let step = Duration::from_secs_f64(self.rate.abs() / fps.max(f64::MIN_POSITIVE));
@@ -625,7 +616,6 @@ impl SceneRunner {
                 continue;
             }
 
-            // Pop frame from active clip
             let active = self.active;
             let pop_result = self.clips[active].decode_buf.pop_frame();
 
@@ -723,7 +713,7 @@ impl SceneRunner {
                     let clip_tl_end = self.clips[active].timeline_end;
                     let clip_speed = self.clips[active].speed;
                     // Frames past `out_point` that feed the crossfade into the next
-                    // clip (ADR-0009). Without it this clip ends exactly where the next
+                    // clip. Without it this clip ends exactly where the next
                     // one starts, the branch below advances, and the transition-entry
                     // check further down is never reached — which is why an
                     // engine-derived scene never blended (#1737).
@@ -745,7 +735,6 @@ impl SceneRunner {
                     } else {
                         handle.mul_f64(clip_speed)
                     };
-                    // Treat frames past out_point (plus the handle) as EOF for this clip.
                     let past_out = clip_out.is_some_and(|op| f_pts >= op + src_handle);
                     let elapsed = f_pts.saturating_sub(clip_in);
                     // Remap source PTS → timeline PTS via speed factor.
@@ -781,7 +770,7 @@ impl SceneRunner {
                             // frames and must not bleed into the next. This rides the
                             // cut detection that is already here rather than adding a
                             // second notion of a boundary, which matters because clip
-                            // progression is driven by each frame's own PTS (RK-019).
+                            // progression is driven by each frame's own PTS.
                             if let Some(c) = self.gpu_compositor.as_mut() {
                                 c.reset_effects();
                             }
@@ -793,7 +782,6 @@ impl SceneRunner {
 
                     let timeline_pts = clip_tl_start + tl_elapsed;
 
-                    // Manage audio-only decode threads
                     for at in &mut self.audio_only_tracks {
                         let should_run =
                             timeline_pts >= at.timeline_start && timeline_pts < at.timeline_end;
@@ -816,21 +804,18 @@ impl SceneRunner {
                         }
                     }
 
-                    // Primary-track volume automation for the active clip.
                     if let Some(handle) = &self.clips[active].audio_track
                         && let AnimatedValue::Track(track) = &self.clips[active].volume
                     {
                         handle.set_volume(db_to_linear(track.value_at(timeline_pts)));
                     }
 
-                    // Update shared current_pts and resume anchor.
                     self.current_pts.store(
                         u64::try_from(timeline_pts.as_micros()).unwrap_or(u64::MAX),
                         Ordering::Relaxed,
                     );
                     self.resume_pts = timeline_pts;
 
-                    // Transition zone entry check
                     if self.transition.is_none() && active + 1 < self.clips.len() {
                         let next = &self.clips[active + 1];
                         if next.xfade_dur > Duration::ZERO && timeline_pts >= next.timeline_start {
@@ -842,7 +827,6 @@ impl SceneRunner {
                                     kind: next.xfade_kind.unwrap_or(XfadeTransition::Fade),
                                 });
                             } else {
-                                // Jumped past the entire transition zone.
                                 let old_active = active;
                                 self.active = active + 1;
                                 if self.active != old_active {
@@ -854,7 +838,6 @@ impl SceneRunner {
                         }
                     }
 
-                    // A/V sync (system clock)
                     {
                         let clock_pts = self.clock.current_pts();
                         let diff = timeline_pts.as_secs_f64() - clock_pts.as_secs_f64();
@@ -880,7 +863,6 @@ impl SceneRunner {
                                 .unwrap_or((self.last_frame_w, self.last_frame_h));
                             let n = (gw * gh * 4) as usize;
                             'gap: loop {
-                                // Drain incoming commands.
                                 while let Ok(cmd) = self.cmd_rx.try_recv() {
                                     match cmd {
                                         PlayerCommand::Play => {
@@ -952,7 +934,6 @@ impl SceneRunner {
                                             Err(_) => None,
                                         }
                                     };
-                                // Manage audio-only decode threads (A1/A2…).
                                 for at in &mut self.audio_only_tracks {
                                     let should_run =
                                         gap_pts >= at.timeline_start && gap_pts < at.timeline_end;
@@ -1037,7 +1018,6 @@ impl SceneRunner {
                         self.restart_audio_at(active, local);
                     }
 
-                    // Present frame
                     let w = frame.width();
                     let h = frame.height();
                     self.last_frame_w = w;
@@ -1178,7 +1158,6 @@ impl SceneRunner {
                             self.clock.reset(timeline_pts + frame_period);
                         }
 
-                        // Advance past a completed transition.
                         if in_trans && timeline_pts >= trans_start + trans_dur {
                             let old_active = self.active;
                             self.transition = None;
@@ -1212,13 +1191,11 @@ impl SceneRunner {
     /// starting audio — the gap-fill loop in `run()` will start audio at the
     /// right time.
     pub(super) fn seek_timeline(&mut self, target: Duration) -> Result<(), PreviewError> {
-        // Try to find a clip that contains `target`.
         let clip_in_range = self
             .clips
             .iter()
             .position(|c| target >= c.timeline_start && target < c.timeline_end);
 
-        // If target is in a gap, find the next clip after `target`.
         let (clip_idx, clip_local_pts, is_gap_seek) = if let Some(ci) = clip_in_range {
             let elapsed_tl = target.saturating_sub(self.clips[ci].timeline_start);
             let local = self.clips[ci].in_point
@@ -1239,7 +1216,6 @@ impl SceneRunner {
         self.active = clip_idx;
         self.transition = None;
 
-        // Discard stale audio and restart from the seek position.
         if let Some(mixer_arc) = &self.audio_mixer {
             mixer_arc
                 .lock()
@@ -1264,7 +1240,6 @@ impl SceneRunner {
             self.restart_audio_at(clip_idx, clip_local_pts);
         }
 
-        // Seek overlay layers to the new target position.
         for layer in &mut self.overlay_layers {
             let cidx = layer
                 .clips
@@ -1326,7 +1301,6 @@ impl SceneRunner {
     /// Cancel the current audio decode thread (if any) and start a new one
     /// for `clip_idx` beginning at `start_pts`.
     fn restart_audio_at(&mut self, clip_idx: usize, start_pts: Duration) {
-        // Cancel and drop the previous thread.
         if let Some(cancel) = &self.active_audio_cancel {
             cancel.store(true, Ordering::Release);
         }

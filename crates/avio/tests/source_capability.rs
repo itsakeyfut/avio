@@ -1,6 +1,6 @@
 //! A source the render path cannot use is refused when the clip is built (#1850).
 //!
-//! `build` is where a rule that needs to read a file lives (ADR-0023): the edit path is
+//! `build` is where a rule that needs to read a file lives: the edit path is
 //! pure, so it cannot probe, and `validate` is advisory and does no file I/O. These
 //! tests drive the real thing, with real media, through `TimelineBuilder::build`.
 //!

@@ -1,7 +1,5 @@
 use super::RenderNodeCpu;
 
-// Pipeline cache
-
 #[cfg(feature = "wgpu")]
 struct CrossfadePipeline {
     render_pipeline: wgpu::RenderPipeline,
@@ -9,8 +7,6 @@ struct CrossfadePipeline {
     sampler: wgpu::Sampler,
     uniform_buf: wgpu::Buffer,
 }
-
-// CrossfadeNode
 
 /// Linear crossfade between two RGBA frames.
 ///
@@ -50,8 +46,6 @@ impl CrossfadeNode {
     }
 }
 
-// CPU path
-
 impl RenderNodeCpu for CrossfadeNode {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn process_cpu(&self, rgba: &mut [u8], _w: u32, _h: u32) {
@@ -69,8 +63,6 @@ impl RenderNodeCpu for CrossfadeNode {
         }
     }
 }
-
-// GPU path
 
 #[cfg(feature = "wgpu")]
 impl CrossfadeNode {
@@ -209,14 +201,12 @@ impl super::RenderNode for CrossfadeNode {
 
         let pd = self.get_or_create_pipeline(ctx);
 
-        // Write factor uniform.
         let uniform_bytes: Vec<u8> = [self.factor, 0.0_f32, 0.0_f32, 0.0_f32]
             .iter()
             .flat_map(|f| f.to_le_bytes())
             .collect();
         ctx.queue.write_buffer(&pd.uniform_buf, 0, &uniform_bytes);
 
-        // Upload the "to" frame to a temporary GPU texture.
         let to_tex = ctx.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Crossfade to_tex"),
             size: wgpu::Extent3d {

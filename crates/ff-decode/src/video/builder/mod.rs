@@ -251,7 +251,6 @@ impl VideoDecoderBuilder {
             });
         }
 
-        // Create the decoder inner
         let (inner, stream_info, container_info) = VideoDecoderInner::new(
             &self.path,
             self.output_format,
@@ -402,10 +401,6 @@ impl VideoDecoder {
     pub fn from_reader(source: impl ff_sys::IoSource + 'static) -> VideoDecoderBuilder {
         VideoDecoderBuilder::from_source(Box::new(source))
     }
-
-    // =========================================================================
-    // Information Methods
-    // =========================================================================
 
     /// Returns the video stream information.
     ///
@@ -613,13 +608,10 @@ mod tests {
 
         let result = VideoDecoder::open(&test_file).build();
 
-        // Clean up
         let _ = std::fs::remove_file(&test_file);
 
-        // The build should fail (not a valid video file)
         assert!(result.is_err());
         if let Err(e) = result {
-            // Should get either NoVideoStream or Ffmpeg error
             assert!(
                 matches!(e, DecodeError::NoVideoStream { .. })
                     || matches!(e, DecodeError::Ffmpeg { .. })

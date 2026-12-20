@@ -3,7 +3,7 @@
 //! # Reference
 //!
 //! Every mode except the four HSL ones reproduces `FFmpeg`'s `blend` filter, so
-//! a frame composited here matches the CPU compositor that ADR-0007 keeps as the
+//! a frame composited here matches the CPU compositor, which stays the
 //! correctness reference. The formulas are transcribed from the `DEPTH == 32`
 //! branch of `libavfilter/blend_modes.c` (identical in `release/7.1` and
 //! `release/8.0`), which is already normalised to `[0, 1]`.
@@ -20,7 +20,7 @@
 //! The `DEPTH == 32` branch applies no clamp, so several modes leave `[0, 1]`;
 //! the final `clamp` in the shader and the `Rgba8Unorm` write reproduce
 //! `FFmpeg`'s float-to-8-bit conversion. The 8-bit C path wraps instead, which is
-//! deliberately not replicated. See ADR-0010.
+//! deliberately not replicated.
 //!
 //! # Alpha
 //!
@@ -40,8 +40,6 @@ use super::helpers::{
     upload_rgba_texture,
 };
 use crate::nodes::RenderNodeCpu;
-
-// BlendMode
 
 /// Pixel-value blend modes.
 ///
@@ -154,8 +152,6 @@ pub enum BlendMode {
     Xor = 43,
 }
 
-// BlendModeNode
-
 #[cfg(feature = "wgpu")]
 struct BlendPipeline {
     render_pipeline: wgpu::RenderPipeline,
@@ -251,8 +247,6 @@ impl RenderNodeCpu for BlendModeNode {
     }
 }
 
-// GPU: BlendModeNode
-
 #[cfg(feature = "wgpu")]
 impl BlendModeNode {
     #[allow(clippy::too_many_lines)]
@@ -304,7 +298,6 @@ impl crate::nodes::RenderNode for BlendModeNode {
         };
         let pd = self.get_or_create_pipeline(ctx);
 
-        // Upload overlay frame.
         let ov_tex = upload_rgba_texture(
             ctx,
             &self.overlay_rgba,

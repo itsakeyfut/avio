@@ -17,7 +17,7 @@ use crate::effects::stabilizer::{AnalyzeOptions, Interpolation, StabilizeOptions
 
 /// Safe entry point for [`analyze_vidstab_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -108,7 +108,6 @@ unsafe fn analyze_vidstab_unsafe(
         message: "trf path contains null byte".to_string(),
     })?;
 
-    // Allocate the filter graph.
     let graph = ff_sys::avfilter_graph_alloc();
     if graph.is_null() {
         return Err(FilterError::Ffmpeg {
@@ -117,7 +116,7 @@ unsafe fn analyze_vidstab_unsafe(
         });
     }
 
-    // 1. movie source — reads the input file directly through lavfi.
+    // movie source — reads the input file directly through lavfi.
     let movie_filt = ff_sys::avfilter_get_by_name(c"movie".as_ptr());
     if movie_filt.is_null() {
         bail!(graph, 0, "filter not found: movie");
@@ -135,7 +134,7 @@ unsafe fn analyze_vidstab_unsafe(
         bail!(graph, ret, format!("movie create_filter failed code={ret}"));
     }
 
-    // 2. vidstabdetect — writes transform data to the .trf file as a side effect.
+    // vidstabdetect — writes transform data to the .trf file as a side effect.
     log::debug!(
         "filter added name=vidstabdetect args={}",
         vidstab_args.to_string_lossy()
@@ -157,7 +156,7 @@ unsafe fn analyze_vidstab_unsafe(
         );
     }
 
-    // 3. buffersink — drains output frames; vidstabdetect writes the .trf file
+    // buffersink — drains output frames; vidstabdetect writes the .trf file
     //    as frames pass through it, so the sink content is discarded.
     let buffersink_filt = ff_sys::avfilter_get_by_name(c"buffersink".as_ptr());
     if buffersink_filt.is_null() {
@@ -180,7 +179,6 @@ unsafe fn analyze_vidstab_unsafe(
         );
     }
 
-    // Link: movie → vidstabdetect → buffersink
     let ret = ff_sys::avfilter_link(src_ctx, 0, vstab_ctx, 0);
     if ret < 0 {
         bail!(
@@ -274,7 +272,7 @@ fn drain_encoded_packets(
 
 /// Safe entry point for [`transform_vidstab_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -327,7 +325,6 @@ unsafe fn transform_vidstab_unsafe(
         }};
     }
 
-    // Pre-flight: check that vidstabtransform is available
     let vstab_filt = ff_sys::avfilter_get_by_name(c"vidstabtransform".as_ptr());
     if vstab_filt.is_null() {
         return Err(FilterError::Ffmpeg {
@@ -372,7 +369,6 @@ unsafe fn transform_vidstab_unsafe(
         message: "trf path contains null byte".to_string(),
     })?;
 
-    // Allocate the filter graph
     let graph = ff_sys::avfilter_graph_alloc();
     if graph.is_null() {
         return Err(FilterError::Ffmpeg {
@@ -381,7 +377,6 @@ unsafe fn transform_vidstab_unsafe(
         });
     }
 
-    // 1. movie source
     let movie_filt = ff_sys::avfilter_get_by_name(c"movie".as_ptr());
     if movie_filt.is_null() {
         bail!(graph, 0, "filter not found: movie");
@@ -399,7 +394,6 @@ unsafe fn transform_vidstab_unsafe(
         bail!(graph, ret, format!("movie create_filter failed code={ret}"));
     }
 
-    // 2. vidstabtransform
     log::debug!(
         "filter added name=vidstabtransform args={}",
         vstab_args.to_string_lossy()
@@ -421,7 +415,7 @@ unsafe fn transform_vidstab_unsafe(
         );
     }
 
-    // 3. format — normalize to yuv420p for encoder compatibility
+    // format — normalize to yuv420p for encoder compatibility
     let format_filt = ff_sys::avfilter_get_by_name(c"format".as_ptr());
     if format_filt.is_null() {
         bail!(graph, 0, "filter not found: format");
@@ -443,7 +437,6 @@ unsafe fn transform_vidstab_unsafe(
         );
     }
 
-    // 4. buffersink
     let buffersink_filt = ff_sys::avfilter_get_by_name(c"buffersink".as_ptr());
     if buffersink_filt.is_null() {
         bail!(graph, 0, "filter not found: buffersink");
@@ -465,7 +458,6 @@ unsafe fn transform_vidstab_unsafe(
         );
     }
 
-    // Link: movie → vidstabtransform → format → buffersink
     let ret = ff_sys::avfilter_link(src_ctx, 0, vstab_ctx, 0);
     if ret < 0 {
         bail!(
@@ -538,7 +530,6 @@ unsafe fn transform_vidstab_unsafe(
     let frame_width = first_frame.width();
     let frame_height = first_frame.height();
 
-    // Find the best available H.264 encoder
     let enc_codec = {
         let candidates: &[&str] = &[
             "h264_nvenc",
@@ -569,7 +560,6 @@ unsafe fn transform_vidstab_unsafe(
         }
     };
 
-    // Allocate and configure the encoder context
     let mut enc_ctx = match ff_sys::CodecContext::new(Some(enc_codec)) {
         Ok(ctx) => ctx,
         Err(e) => {
@@ -612,7 +602,6 @@ unsafe fn transform_vidstab_unsafe(
         }
     };
 
-    // Add video stream and copy codec parameters
     let Ok(out_idx) = out_ctx.new_stream(None) else {
         let mut g = graph;
         ff_sys::avfilter_graph_free(std::ptr::addr_of_mut!(g));
@@ -631,7 +620,6 @@ unsafe fn transform_vidstab_unsafe(
         });
     }
 
-    // Open the output file
     if let Err(code) = out_ctx.open_io(output) {
         let code = code.code();
         let mut g = graph;
@@ -642,7 +630,6 @@ unsafe fn transform_vidstab_unsafe(
         });
     }
 
-    // Write container header
     if let Err(e) = out_ctx.write_header() {
         let mut g = graph;
         ff_sys::avfilter_graph_free(std::ptr::addr_of_mut!(g));
@@ -655,7 +642,6 @@ unsafe fn transform_vidstab_unsafe(
     // Read stream time base AFTER write_header — the muxer may adjust it.
     let stream_tb = out_ctx.stream_time_base(out_idx);
 
-    // Allocate encode packet
     let Ok(mut pkt) = ff_sys::Packet::new() else {
         let _ = out_ctx.write_trailer();
         let mut g = graph;
@@ -666,12 +652,10 @@ unsafe fn transform_vidstab_unsafe(
         });
     };
 
-    // Encode first frame
     let _ = enc_ctx.send_frame(Some(&first_frame));
     drain_encoded_packets(&mut enc_ctx, &mut pkt, &mut out_ctx, stream_tb);
     drop(first_frame);
 
-    // Encode remaining frames from the filter graph
     loop {
         let Ok(mut frame) = ff_sys::Frame::new() else {
             break;
@@ -687,7 +671,6 @@ unsafe fn transform_vidstab_unsafe(
         // `frame` drops at end of iteration.
     }
 
-    // Flush the encoder
     let _ = enc_ctx.send_frame(None);
     drain_encoded_packets(&mut enc_ctx, &mut pkt, &mut out_ctx, stream_tb);
 

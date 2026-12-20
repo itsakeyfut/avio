@@ -21,8 +21,6 @@ use ff_render::{
     ShapeMaskNode, TransformNode, YuvFormat, YuvUploadNode,
 };
 
-// Helpers
-
 /// A `w × h` buffer filled with a single RGBA colour.
 fn solid_rgba(r: u8, g: u8, b: u8, a: u8, w: u32, h: u32) -> Vec<u8> {
     let mut v = Vec::with_capacity((w * h * 4) as usize);
@@ -62,8 +60,6 @@ fn run_gpu(
 fn close(a: u8, b: u8, tol: i32) -> bool {
     (i32::from(a) - i32::from(b)).abs() <= tol
 }
-
-// ColorGradeNode
 
 #[test]
 fn color_grade_gpu_brightness_boost_should_increase_rgb_channels() {
@@ -128,8 +124,6 @@ fn scale_gpu_solid_input_should_preserve_color() {
     );
 }
 
-// TransformNode
-
 #[test]
 fn transform_gpu_identity_should_return_input() {
     let Some(ctx) = gpu_ctx() else { return };
@@ -150,8 +144,6 @@ fn transform_gpu_identity_should_return_input() {
     );
 }
 
-// OverlayNode
-
 #[test]
 fn overlay_gpu_opaque_overlay_should_replace_base_color() {
     let Some(ctx) = gpu_ctx() else { return };
@@ -165,8 +157,6 @@ fn overlay_gpu_opaque_overlay_should_replace_base_color() {
     );
 }
 
-// CrossfadeNode
-
 #[test]
 fn crossfade_gpu_half_factor_should_average_inputs() {
     let Some(ctx) = gpu_ctx() else { return };
@@ -179,8 +169,6 @@ fn crossfade_gpu_half_factor_should_average_inputs() {
         out[0]
     );
 }
-
-// FadeTransitionNode
 
 /// Clip A and clip B for the transition tests. Every channel differs between the two and
 /// none repeats within a frame, so a swapped pair, a dropped channel or a transposed one
@@ -237,8 +225,6 @@ fn fade_transition_gpu_progress_endpoints_should_be_each_clip() {
         );
     }
 }
-
-// DissolveTransitionNode
 
 /// A mask revealing every `nth` pixel, as an irregular stand-in for a real selection.
 ///
@@ -323,8 +309,6 @@ fn dissolve_gpu_mask_endpoints_should_be_each_clip() {
     );
 }
 
-// BlendModeNode
-
 #[test]
 fn blend_gpu_multiply_should_darken_base() {
     let Some(ctx) = gpu_ctx() else { return };
@@ -382,12 +366,12 @@ fn blend_gpu_normal_at_zero_opacity_should_leave_base_unchanged() {
 /// shader to the Rust, so the two together tie the GPU output to `FFmpeg` (#1669).
 ///
 /// The colour pairs are the same ones that table uses. They are **coloured, not
-/// grey** (RK-022), and every channel sits at least 16 LSB away from 0, 128 and
+/// grey**, and every channel sits at least 16 LSB away from 0, 128 and
 /// 255: `HardMix`, `PinLight`, `VividLight`, `HardOverlay` and `SoftDifference`
 /// are discontinuous at those points, and a one-LSB sampling difference there
 /// would flip the branch and produce a large, flaky delta. Across the nine
 /// (base, overlay) channel combinations both sides of every `< 0.5` branch are
-/// exercised, so no mode's case is vacuous (RK-015).
+/// exercised, so no mode's case is vacuous.
 ///
 /// A 3x1 texture puts every fragment centre exactly on a texel centre, so the
 /// linear sampler returns exact texels and no interpolation error enters the
@@ -574,8 +558,6 @@ const ALL_BLEND_MODES: [BlendMode; 44] = [
     BlendMode::Xor,
 ];
 
-// LumaMaskNode
-
 #[test]
 fn luma_mask_gpu_bright_frame_should_preserve_alpha() {
     // The node masks by the luma of the source frame the executor binds as its
@@ -602,8 +584,6 @@ fn luma_mask_gpu_dark_frame_should_zero_alpha() {
     );
 }
 
-// ShapeMaskNode
-
 #[test]
 fn shape_mask_gpu_covering_rectangle_should_preserve_alpha() {
     let Some(ctx) = gpu_ctx() else { return };
@@ -628,8 +608,6 @@ fn shape_mask_gpu_empty_rectangle_should_zero_alpha() {
     );
 }
 
-// AlphaMatteNode
-
 #[test]
 fn alpha_matte_gpu_transparent_fg_should_reveal_background() {
     let Some(ctx) = gpu_ctx() else { return };
@@ -642,8 +620,6 @@ fn alpha_matte_gpu_transparent_fg_should_reveal_background() {
         out[2]
     );
 }
-
-// ChromaKeyNode
 
 #[test]
 fn chroma_key_gpu_pure_key_color_should_become_transparent() {
@@ -662,8 +638,6 @@ fn chroma_key_gpu_pure_key_color_should_become_transparent() {
         out[3]
     );
 }
-
-// YuvUploadNode
 
 #[test]
 fn yuv_upload_gpu_black_frame_should_produce_near_black_rgba() {

@@ -199,7 +199,6 @@ mod tests {
         let mut guard = pool.lock().unwrap_or_else(PoisonError::into_inner);
         let allocs = guard.alloc_count();
         assert_eq!(allocs, 2, "the two scope acquires were pool misses");
-        // One texture is pooled (the untaken one): first acquire reuses it.
         let reused = guard.acquire(&device, 16, 16, format, usage);
         assert_eq!(
             guard.alloc_count(),

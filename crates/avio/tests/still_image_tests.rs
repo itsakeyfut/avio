@@ -8,7 +8,7 @@
 //!
 //! The file that came out was the right length and carried a video stream, so nothing
 //! reported it, which is why the assertions here are on the **frames** rather than on the
-//! render returning `Ok` or on the duration (RK-031).
+//! render returning `Ok` or on the duration.
 //!
 //! The three outcomes this replaces were split by route, not by format: the CPU route gave
 //! one frame of picture, the GPU route none at all, and the GPU route plus a JPEG failed
@@ -87,7 +87,7 @@ fn render_still(tag: &str, src: &PathBuf, force_cpu: bool) -> Option<Vec<f64>> {
         // The gate turns on the **reason**, not the variant: a composition that drops the
         // still still returns `Ok`, and a build with no filters reports `CompositionFailed`
         // for a reason these tests are not about, so skipping on the variant alone would
-        // hide the defect too (RK-002).
+        // hide the defect too.
         Err(TimelineError::Filter(FilterError::CompositionFailed { ref reason }))
             if reason.contains("filter not found") =>
         {
@@ -164,8 +164,8 @@ fn a_still_image_should_render_for_its_clips_duration() {
 ///
 /// The assertion is deliberately weak about *what* comes out (an unbounded still has no
 /// right length to assert) and strict about the render **returning at all**, which is the
-/// property that broke. A regression here reports as a `timeout` row from
-/// `cargo xtask test` rather than a failure, which is the only way a hang can surface.
+/// property that broke. A regression here shows up as a test run that never finishes
+/// rather than as a failure, which is the only way a hang can surface.
 #[test]
 fn an_unbounded_still_should_not_hang_the_export() {
     let src = assets_dir().join("img/hello-triangle.png");

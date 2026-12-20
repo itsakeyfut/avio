@@ -20,7 +20,7 @@
 //! **Whether a source can be used is deliberately not checked here either.** Answering
 //! it means opening the file, which this module does not do, so
 //! [`TimelineBuilder::build`](crate::TimelineBuilder::build) answers it instead and
-//! refuses a source the render path cannot use (#1850). ADR-0023 records the division:
+//! refuses a source the render path cannot use (#1850). The division is:
 //! [`apply`](crate::apply) refuses what is decidable from the document alone, `build`
 //! refuses what needs to read a file, and this module reports without refusing.
 
@@ -76,8 +76,7 @@ pub enum TimelineIssue {
     /// ([`EditError::ClipCannotServeTrack`](crate::EditError::ClipCannotServeTrack))
     /// and so does the builder
     /// ([`TimelineError::ClipCannotServeTrack`](crate::TimelineError::ClipCannotServeTrack)),
-    /// so this reports a timeline that reached neither, which deserialization can
-    /// (ADR-0023).
+    /// so this reports a timeline that reached neither, which deserialization can.
     ClipCannotServeTrack {
         /// The offending clip.
         clip: ClipId,

@@ -238,11 +238,9 @@ mod tests {
             current_fps: 50.0,
         };
 
-        // Test progress callback
         callback.on_progress(&progress);
         assert_eq!(counter.load(Ordering::Relaxed), 100);
 
-        // Test cancellation
         assert!(!callback.should_cancel());
         cancelled.store(true, Ordering::Relaxed);
         assert!(callback.should_cancel());

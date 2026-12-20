@@ -63,8 +63,6 @@ fn main() {
         process::exit(1);
     });
 
-    // Probe source
-
     let probe = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -87,11 +85,6 @@ fn main() {
         .unwrap_or(&output);
 
     println!("Input:  {in_name}  {width}×{height}  {fps:.2} fps");
-
-    // Select codec + VideoCodecOptions
-    //
-    // VideoCodecOptions is the main v0.7.0 API for per-codec configuration.
-    // Each variant holds a typed options struct specific to that codec.
 
     let (video_codec, codec_options, pixel_format, description) =
         match codec_str.to_lowercase().as_str() {
@@ -197,11 +190,6 @@ fn main() {
     println!("Output: {out_name}");
     println!();
 
-    // Build encoder
-    //
-    // .codec_options() applies the per-codec option struct.
-    // .pixel_format() overrides the default pixel format when needed (e.g. 10-bit).
-
     let mut enc_builder = VideoEncoder::create(&output)
         .video(width, height, fps)
         .video_codec(video_codec)
@@ -224,8 +212,6 @@ fn main() {
         "Encoder opened: actual_codec={}",
         encoder.actual_video_codec()
     );
-
-    // Decode + encode loop
 
     let mut decoder = match VideoDecoder::open(&input).build() {
         Ok(d) => d,

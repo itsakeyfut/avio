@@ -114,8 +114,6 @@ fn main() {
         _ => ScaleAlgorithm::Fast,
     };
 
-    // Build filter graph
-
     let filter_result = match effect.as_str() {
         "vignette" => {
             println!("Input:   {in_name}");
@@ -171,8 +169,6 @@ fn main() {
     };
 
     println!();
-
-    // Assemble pipeline
 
     let config = EncoderConfig::builder()
         .video_codec(VideoCodec::H264)

@@ -14,7 +14,7 @@ use super::types::{Scene, SceneSource};
 /// held frame is rendered *at* the canvas size, so a live resize leaves it stale
 /// (a decoded file is canvas-independent, so `held_frame_dims` is `None` and it is
 /// skipped). Rebuilt via [`ClipVideoSource::held`] so the synthetic advancing PTS
-/// is preserved (RK-019). A `(0, 0)` canvas (no size to render into) is a no-op.
+/// is preserved. A `(0, 0)` canvas (no size to render into) is a no-op.
 fn rebuild_held_on_resize(
     decode_buf: &mut ClipVideoSource,
     source: &SceneSource,
@@ -52,7 +52,6 @@ impl SceneRunner {
     ) -> Result<(), PreviewError> {
         let v_tracks = &scene.video_tracks;
 
-        // Validate V1
         let new_v1_len = v_tracks.first().map_or(0, |t| t.placements.len());
         if new_v1_len != self.clips.len() {
             return Err(PreviewError::Ffmpeg {
@@ -79,7 +78,6 @@ impl SceneRunner {
         let canvas = super::resolve_canvas_dims(scene);
         let fps = scene.fps.max(1.0);
 
-        // Update V1 clip positions
         for (i, p) in v_tracks[0].placements.iter().enumerate() {
             let new_speed = p.speed;
             let old_scaled_dur = self.clips[i]
@@ -114,7 +112,6 @@ impl SceneRunner {
             );
         }
 
-        // Update overlay layers (V2+)
         let new_overlay_count = v_tracks.len().saturating_sub(1);
         if new_overlay_count == self.overlay_layers.len() {
             for (layer_i, v_track) in v_tracks.iter().skip(1).enumerate() {
@@ -143,7 +140,6 @@ impl SceneRunner {
             }
         }
 
-        // Update audio-only tracks (A1+)
         // Collect new (timeline_start, in_point, out_point) from the scene's audio
         // tracks, matched positionally. Mismatched counts are skipped rather than
         // returning an error because audio tracks are optional.
@@ -170,7 +166,6 @@ impl SceneRunner {
             }
         }
 
-        // Seek everything to resume_pts
         // seek_timeline invalidates all mixer buffers, stops audio-only threads,
         // and repositions the active clip's DecodeBuffer to the correct
         // source-file PTS. Audio-only threads restart on the next frame tick
@@ -236,7 +231,7 @@ mod tests {
     #[ignore = "requires the color filter; run with -- --include-ignored"]
     fn layout_update_should_rebuild_generated_held_frame_on_canvas_resize() {
         // #1619: a live canvas resize of an already-open generated clip must rebuild
-        // its held frame at the new size. Probe-gated (RK-002): the color filter is
+        // its held frame at the new size. Probe-gated: the color filter is
         // absent on a minimal FFmpeg, so open yields no held frame and the test skips.
         let (mut runner, _handle) = match ScenePlayer::open(&solid_scene(16, 16)) {
             Ok(rh) => rh,

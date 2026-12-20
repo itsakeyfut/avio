@@ -11,8 +11,6 @@ use std::path::PathBuf;
 use ff_encode::{AudioCodec, VideoCodec, VideoEncoder};
 use ff_format::{AudioFrame, PixelFormat, PooledBuffer, SampleFormat, Timestamp, VideoFrame};
 
-// FileGuard
-
 /// Deletes the wrapped path when dropped.
 pub struct FileGuard {
     path: PathBuf,
@@ -36,16 +34,12 @@ impl Drop for FileGuard {
     }
 }
 
-// Output path helpers
-
 /// Returns a writable path inside `target/test-output/` for the given filename.
 pub fn test_output_path(filename: &str) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/test-output");
     std::fs::create_dir_all(&dir).ok();
     dir.join(filename)
 }
-
-// Synthetic frame factories
 
 /// YUV420P frame filled with a solid colour specified as (Y, U, V).
 pub fn yuv420p_frame(width: u32, height: u32, y: u8, u: u8, v: u8) -> VideoFrame {
@@ -69,8 +63,6 @@ pub fn silent_audio_frame(samples: usize, sample_rate: u32) -> AudioFrame {
     AudioFrame::empty(samples, 2, sample_rate, SampleFormat::F32)
         .expect("failed to create silent audio frame")
 }
-
-// Source file generator
 
 /// Encodes `frame_count` synthetic frames to `path` as an MP4 with H.264 video
 /// and AAC audio.  Returns `None` (and prints a skip message) if the encoder

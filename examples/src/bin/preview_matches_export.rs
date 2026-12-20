@@ -102,7 +102,7 @@ fn preview_stats(timeline: &Timeline, cap: usize) -> Result<PreviewStats, String
         TimelinePlayer::open(timeline).map_err(|e| format!("preview unavailable: {e}"))?;
     let stats = Arc::new(Mutex::new(PreviewStats::default()));
     // Unpaced: the real-time clock drops late frames, so a paced run would compare the
-    // export against whatever this machine kept up with (ADR-0015).
+    // export against whatever this machine kept up with.
     runner.set_pacing(Pacing::Unpaced);
     runner.set_sink(Box::new(StatsSink {
         stats: Arc::clone(&stats),

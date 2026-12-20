@@ -1,4 +1,4 @@
-//! The one rule for where a transition sits and how long it lasts (ADR-0009).
+//! The one rule for where a transition sits and how long it lasts.
 //!
 //! A transition into clip `B` occupies `[B.offset, B.offset + D)` and is fed by the
 //! outgoing clip's *handle* -- its frames past its out-point. The timeline length never

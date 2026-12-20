@@ -6,8 +6,6 @@ use super::helpers::{
 };
 use crate::nodes::RenderNodeCpu;
 
-// ChromaKeyNode
-
 #[cfg(feature = "wgpu")]
 struct ChromaKeyPipeline {
     render_pipeline: wgpu::RenderPipeline,
@@ -46,8 +44,6 @@ impl ChromaKeyNode {
         }
     }
 }
-
-// CPU helpers
 
 pub(super) fn bt709_luma(r: f32, g: f32, b: f32) -> f32 {
     0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -212,10 +208,8 @@ mod tests {
         let (mut rgba, w, _h) = tagged_frame();
         let node = ChromaKeyNode::new([0.0, 1.0, 0.0], 0.1, 0.05);
         node.process_cpu(&mut rgba, w, 2);
-        // Green region (both rows) → transparent.
         assert!(alpha_at(&rgba, w, 0, 0) < 30, "green (0,0) must be keyed");
         assert!(alpha_at(&rgba, w, 1, 1) < 30, "green (1,1) must be keyed");
-        // Red region (both rows) → opaque.
         assert!(alpha_at(&rgba, w, 2, 0) > 200, "red (2,0) must stay opaque");
         assert!(alpha_at(&rgba, w, 3, 1) > 200, "red (3,1) must stay opaque");
     }
@@ -305,7 +299,6 @@ mod gpu_tests {
             .process_gpu(&frame, w, h)
             .expect("gpu chroma key");
 
-        // Green region → transparent; red region → opaque (validates the shader).
         assert!(
             alpha_at(&out, w, 0, 0) < 30,
             "green (0,0) must be keyed on GPU"

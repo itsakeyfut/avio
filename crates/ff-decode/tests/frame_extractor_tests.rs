@@ -117,7 +117,6 @@ fn frame_extractor_each_frame_within_interval_window_of_target() {
         }
     };
 
-    // Each frame[i] should be close to i * interval.
     let window = interval + Duration::from_secs(1);
     for (i, frame) in frames.iter().enumerate() {
         let target = interval * i as u32;

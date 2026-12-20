@@ -1,13 +1,13 @@
-//! A clip renders exactly the frames it occupies, on both routes (#1972, ADR-0030).
+//! A clip renders exactly the frames it occupies, on both routes (#1972).
 //!
 //! A clip occupies the frames between its rounded start and its rounded end on the
 //! timeline. Before this, what a layer delivered was left to the filters, and #1974
 //! measured that it disagreed with the canvas in 36 of 54 cells: an extra slot rendered
 //! as background, or the canvas cut the clip's last picture frame. These tests render
-//! those 54 cells and read the decoded frames, never the length alone (RK-031).
+//! those 54 cells and read the decoded frames, never the length alone.
 //!
 //! The renders need the composition graph, which CI's minimal Linux FFmpeg cannot build;
-//! they skip on that reason alone (RK-002).
+//! they skip on that reason alone.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod fixtures;

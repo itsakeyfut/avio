@@ -57,8 +57,6 @@ fn main() {
         .and_then(|n| n.to_str())
         .unwrap_or(&output);
 
-    // Probe source
-
     let probe = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -102,8 +100,6 @@ fn main() {
             process::exit(1);
         }
     };
-
-    // Build encoder
 
     let mut enc_builder = VideoEncoder::create(&output)
         .video(out_w, out_h, fps)
@@ -218,8 +214,6 @@ fn main() {
             }
         }
     }
-
-    // Finalise
 
     if let Err(e) = encoder.finish() {
         eprintln!("Error finalising output: {e}");

@@ -12,10 +12,10 @@
 //! The route takes a **single active video track** at unity speed whose every clip is a
 //! file source. Several restrictions the first version had are gone: a source whose frame
 //! rate differs from the timeline's is conformed by the drain (#1660), one whose size
-//! differs from the canvas sits at its native size on it like every layer (ADR-0016), a
+//! differs from the canvas sits at its native size on it like every layer, a
 //! **cross-fade at any boundary** is rendered by the drain rather than rejected (#1659),
 //! and a clip carrying a position or scale is placed by the shared core in canvas space,
-//! the CPU composer's own geometry (ADR-0016; see `gpu_compositor::layer_transform`). A
+//! the CPU composer's own geometry (see `gpu_compositor::layer_transform`). A
 //! rotated clip, and a cross-fade between two clips of which either is placed, still take
 //! the CPU route.
 //!
@@ -68,7 +68,7 @@ use crate::track::Track;
 /// libms do: measured worst-frame mean 3.6 between the routes on Windows but 6.6 on
 /// macOS, i.e. a different set of pixels turning over. A viewer toggling force-CPU would
 /// see different noise for the same timeline, so the export declines it rather than
-/// render what the other route would not (RK-020). Nothing else here depends on libm
+/// render what the other route would not. Nothing else here depends on libm
 /// agreement -- the blends are arithmetic and the wipes are integer comparisons.
 ///
 /// This was `Fade`-only before #1732, when the nodes were pinned to
@@ -76,7 +76,7 @@ use crate::track::Track;
 /// `Dissolve` chose a different set of pixels (mean 54) and the dips followed a
 /// different curve (mean 78). The function stays as the export's explicit policy point:
 /// a kind that maps to a node but does *not* reproduce `FFmpeg` belongs on the CPU, and
-/// this is where it would be excluded (RK-020).
+/// this is where it would be excluded.
 fn export_maps_to_gpu(kind: XfadeTransition) -> bool {
     !matches!(kind, XfadeTransition::Dissolve) && map_transition(kind).is_some()
 }
@@ -94,7 +94,7 @@ fn window_frames(d: Duration, frame_rate: f64) -> u64 {
 /// A clip's output-frame budget, or `None` when the clip runs to end-of-file.
 ///
 /// The clip's slots as `derive::clip_slots` defines them, the same count the canvas ends
-/// on and the CPU layer is cut to (#1972, ADR-0030). This used to round the trimmed
+/// on and the CPU layer is cut to (#1972). This used to round the trimmed
 /// duration on its own while the canvas took the ceiling, so the two could disagree by a
 /// slot.
 fn budget_frames(clip: &Clip, frame_rate: f64) -> Option<u64> {
@@ -182,7 +182,7 @@ fn transitionless_layer(
 ///   nor the aspect has to *match* the timeline any more: the drain conforms the rate
 ///   (#1660), repeating or skipping source frames so the clip keeps its on-screen
 ///   duration, and the shared compositing core places a differently-sized frame on the
-///   canvas at its native size like every layer (ADR-0016).
+///   canvas at its native size like every layer.
 pub(crate) fn eligible_tracks(
     video_tracks: &[Track],
     lavfi_overlay: Option<&str>,
@@ -231,9 +231,9 @@ fn eligible_one_track(
     // placed-size content; the GPU places via `layer_transform` *after* the blend, which
     // for a non-base track would either apply the transform twice or reorder the
     // resampling against the blend. Neither is measured, so it falls back rather than
-    // approximate (RK-020). On the base track the drain composites each clip to the
+    // approximate. On the base track the drain composites each clip to the
     // canvas and blends the two canvas frames, which is what the CPU does as long as
-    // neither clip is placed (ADR-0016); a placed pair is declined in the transition
+    // neither clip is placed; a placed pair is declined in the transition
     // pass below for the same reason as the non-base case.
     if !is_base && track.clips.iter().skip(1).any(|c| c.transition.is_some()) {
         return None;
@@ -252,7 +252,7 @@ fn eligible_one_track(
         if (clip.speed - 1.0).abs() > 1e-9 {
             return None;
         }
-        // A rotated layer has no GPU placement (`layer_transform` declines it, RK-020):
+        // A rotated layer has no GPU placement (`layer_transform` declines it):
         // decline the export up front rather than fail it mid-drain.
         if clip.rotation.abs() > f64::EPSILON
             || clip.rotation_track.is_some()
@@ -266,12 +266,12 @@ fn eligible_one_track(
             return None;
         };
         // Placement needs no gate: `layer_transform` places every layer in canvas space,
-        // which is the CPU composer's geometry (ADR-0016), so a positioned or scaled clip
+        // which is the CPU composer's geometry, so a positioned or scaled clip
         // renders identically on either route.
         // A stateful node keeps its state in the cached effect graph, and the stack
         // scheduler alternates the compositor between a one-layer solo composite (the
         // base) and an N-layer stack composite every output frame, which evicts that
-        // cache each time (RK-025). A MotionBlur trail would restart every frame instead
+        // cache each time. A MotionBlur trail would restart every frame instead
         // of accumulating, so a stacked export declines it rather than rendering a
         // different blur than the CPU does.
         if stacked
@@ -352,7 +352,7 @@ fn eligible_one_track(
 
     // Probe pass (I/O): each source's frame rate must be usable. Its size no longer
     // has to match the canvas: the shared compositing core places it in canvas space
-    // like every layer (ADR-0016).
+    // like every layer.
     for clip in &track.clips {
         let src = clip.source_path()?;
         let Ok(decoder) = VideoDecoder::open(src).build() else {
@@ -362,7 +362,7 @@ fn eligible_one_track(
         // timeline rate from the frames' own timestamps (#1660). The rate is still
         // required to be usable, since a source that reports none is one whose timing
         // cannot be trusted at all — it stays on the CPU path rather than risking wrong
-        // output (RK-020).
+        // output.
         let src_fps = decoder.frame_rate();
         if !src_fps.is_finite() || src_fps <= 0.0 {
             return None;
@@ -374,8 +374,8 @@ fn eligible_one_track(
 
 /// Whether an effect's node carries state across the frames it processes.
 ///
-/// Only [`GpuEffect::MotionBlur`], whose exposure trail *is* its cross-frame reuse
-/// (RK-025). Every other mapped effect is fully determined by its `GpuEffect` value, so
+/// Only [`GpuEffect::MotionBlur`], whose exposure trail *is* its cross-frame reuse.
+/// Every other mapped effect is fully determined by its `GpuEffect` value, so
 /// two clips sharing one cached graph get the same output either way.
 fn is_stateful_effect(effect: &GpuEffect) -> bool {
     matches!(effect, GpuEffect::MotionBlur { .. })
@@ -392,7 +392,7 @@ fn is_stateful_effect(effect: &GpuEffect) -> bool {
 /// already darkened, while on the CPU it only sets clip B's alpha -- which `xfade`
 /// ignores, mixing full-strength RGB and letting the overlay apply the opacity
 /// afterwards. Measured on a 0.5 s `Fade`: luma diverged by 26 at a static opacity of
-/// 0.5 and by 42 with an animated one, *inside the window only* (RK-020).
+/// 0.5 and by 42 with an animated one, *inside the window only*.
 ///
 /// A non-`Normal` blend mode composes against the canvas in the same place and so has
 /// the same problem. `CompositeOp` needs no check here: `map_scene` already rejects
@@ -403,7 +403,7 @@ fn is_neutral_composite(plan: &GpuLayerPlan) -> bool {
 
 /// Whether `clip` (with `track`'s automation merged in by the derive) is placed anywhere
 /// but the identity, statically or by a track. Placement is applied by a clip's own
-/// canvas pass (ADR-0016), so a cross-fade between placed clips cannot be blended on
+/// canvas pass, so a cross-fade between placed clips cannot be blended on
 /// canvas frames the way the CPU blends the placed chains.
 fn is_placed(clip: &Clip, track: &Track) -> bool {
     clip.x.abs() > f64::EPSILON
@@ -428,7 +428,7 @@ fn is_placed(clip: &Clip, track: &Track) -> bool {
 /// the whole export on the CPU route, which handles all of these.
 ///
 /// A transition on any clip qualifies. The "last clip only" restriction this carried
-/// before ADR-0009 existed because the CPU route shrank its output by the transition's
+/// existed because the CPU route shrank its output by the transition's
 /// duration while later clips kept their absolute `OffsetPts`, which opened a hole
 /// (measured: 15 frames of pure black for a 0.5 s transition at 30 fps) and made chained
 /// transitions fire early. Placement now preserves the timeline length on both routes,
@@ -440,8 +440,8 @@ fn is_placed(clip: &Clip, track: &Track) -> bool {
 /// - **A window of at least one frame that fits the incoming clip head.** A sub-frame
 ///   duration has no frames to blend, and a window longer than the incoming clip would
 ///   consume more head than it has. The outgoing clip's *body* is deliberately not a
-///   bound: the blend reads its handle, not its on-screen frames. RK-020: the degenerate
-///   corner of a reproduced formula is exactly where silent wrong output comes from.
+///   bound: the blend reads its handle, not its on-screen frames. A degenerate corner of a
+///   reproduced formula is where silent wrong output comes from.
 /// - **A handle long enough to cover the whole window.** When it is not,
 ///   `transition::effective_duration` shortens the blend on both routes; the GPU one
 ///   declines the timeline rather than reproduce a clamp, which costs only a fallback.
@@ -451,8 +451,7 @@ fn is_placed(clip: &Clip, track: &Track) -> bool {
 /// - **Both clips are `blendable`** ([`is_neutral_composite`] and no stateful effect).
 ///   The window composites the two alternately at the *same* layer position and blends
 ///   the results, so a cached effect graph would evict its neighbour's every frame
-///   (RK-025) and a non-identity solo composite would reach the blend already applied
-///   (RK-020).
+///   and a non-identity solo composite would reach the blend already applied.
 fn eligible_transition(outgoing: &Clip, incoming: &Clip, blendable: bool, frame_rate: f64) -> bool {
     if !blendable {
         return false;
@@ -489,14 +488,14 @@ fn eligible_transition(outgoing: &Clip, incoming: &Clip, blendable: bool, frame_
 /// `transition::effective_durations`, which the caller resolves once for the whole track.
 ///
 /// The window comes out of neither body: it is fed by the outgoing handle and the
-/// incoming head, so the track still runs for the sum of the two budgets (ADR-0009). The
+/// incoming head, so the track still runs for the sum of the two budgets. The
 /// duration is the same rule the CPU route derives its `xfade` from, so the two cannot
 /// blend across different spans.
 ///
 /// Only reached for a track [`eligible_track`] accepted, so a transition here is already
 /// known to be a mapped kind with a window that fits. One that is not would otherwise be
 /// rendered as a cross-fade in place of what the model asked for, so it surfaces as an
-/// error instead (RK-020).
+/// error instead.
 fn transition_window(
     incoming: &Clip,
     effective: Duration,
@@ -553,7 +552,7 @@ struct ClipSource {
     ///
     /// [`allow_handle`](ClipSource::allow_handle) raises it for the transition window:
     /// the blend reads the outgoing clip *past* its out-point, so the extra frames are
-    /// its handle rather than part of its on-screen body (ADR-0009).
+    /// its handle rather than part of its on-screen body.
     budget: Option<u64>,
     produced: u64,
     frame_rate: f64,
@@ -628,7 +627,7 @@ impl ClipSource {
     ///
     /// With a budget the clip produces exactly that many outputs: a source that runs
     /// out first holds its last frame for the rest, so the clip fills the slots the
-    /// canvas gives it (#1972, ADR-0030). Without one (a clip running to end-of-file)
+    /// canvas gives it (#1972). Without one (a clip running to end-of-file)
     /// it ends when its source does.
     fn next(&mut self) -> Result<Option<Pulled<'_>>, TimelineError> {
         if self.budget.is_some_and(|b| self.produced >= b) {
@@ -739,7 +738,7 @@ fn fell_back(what: &str) -> TimelineError {
 /// the unchanged encoder. `on_progress` is invoked after each pushed frame;
 /// returning `false` cancels with [`TimelineError::Cancelled`].
 ///
-/// Clips are concatenated, and a transition changes none of that length (ADR-0009):
+/// Clips are concatenated, and a transition changes none of that length:
 /// each clip runs its whole budget, and the window that follows is fed by the outgoing
 /// clip's *handle* (frames past its out-point) blended against the incoming clip's head.
 /// The incoming clip then resumes from where the window left it, so the track still runs
@@ -762,8 +761,8 @@ struct TrackSource<'a> {
     frame_rate: f64,
     /// The bottom of the stack. Only the base is pre-composited to the canvas; every
     /// other track hands the stack its raw decoded frame, so its effects, opacity, blend
-    /// and placement are applied exactly once, by `layer_transform` in canvas space
-    /// (ADR-0016). A solo composite would instead place it once and bake that in, and
+    /// and placement are applied exactly once, by `layer_transform` in canvas space.
+    /// A solo composite would instead place it once and bake that in, and
     /// the stack would place the placed frame again.
     is_base: bool,
     /// `transition::effective_durations`, resolved once for the track: each boundary is
@@ -844,7 +843,7 @@ impl<'a> TrackSource<'a> {
         let inc = ClipSource::open(next, self.frame_rate)?;
         let inc_layer = transitionless_layer(next, self.track, self.canvas, self.frame_rate);
         // Start each clip with a clean effect cache: a stateful effect (MotionBlur's
-        // exposure trail) must not accumulate across a cut into the next clip (RK-025).
+        // exposure trail) must not accumulate across a cut into the next clip.
         core.reset_effect_cache();
         self.node = next.transition.and_then(map_transition);
         self.window = window;
@@ -983,7 +982,7 @@ impl<'a> TrackSource<'a> {
 /// Only the base is composited to the canvas before the stack (it has to be: a
 /// transition blends two canvas frames, and the stack composites in canvas space, which
 /// must stay the canvas whether or not a window is open). That pass applies its
-/// effects, opacity, blend mode **and placement** (ADR-0016), so the stack pass must not
+/// effects, opacity, blend mode **and placement**, so the stack pass must not
 /// apply any of them a second time: the composited base is a canvas-sized frame at the
 /// identity.
 fn stack_layer_for(is_base: bool, cur_layer: &VideoLayer) -> VideoLayer {
@@ -1233,8 +1232,7 @@ mod tests {
         // The CPU scales each clip to its placed size *before* `xfade`, while the GPU
         // places after the blend. On the base track that only agrees for unplaced clips
         // (a placed pair is declined too); for an overlay it never does, and no
-        // measurement backs a reordering, so it falls back rather than approximate
-        // (RK-020).
+        // measurement backs a reordering, so it falls back rather than approximate.
         let src = std::env::temp_dir().join("avio_eligible_mt_xfade_probe.mp4");
         if !probe_source_or_skip(&src, 64, 64, 30.0) {
             return;
@@ -1278,9 +1276,9 @@ mod tests {
     fn eligible_tracks_should_reject_a_stateful_effect_once_a_second_track_is_stacked() {
         // A MotionBlur trail lives in the cached effect graph, and a stacked export makes
         // the compositor alternate between a one-layer solo composite and an N-layer
-        // stack composite every output frame, which evicts that cache each time
-        // (RK-025). The trail would restart every frame instead of accumulating, so the
-        // export declines rather than rendering a blur the CPU never produces.
+        // stack composite every output frame, which evicts that cache each time. The
+        // trail would restart every frame instead of accumulating, so the export
+        // declines rather than rendering a blur the CPU never produces.
         let src = std::env::temp_dir().join("avio_eligible_mt_stateful_probe.mp4");
         if !probe_source_or_skip(&src, 64, 64, 30.0) {
             return;
@@ -1437,7 +1435,7 @@ mod tests {
             .ok()?;
         // Two seconds' worth. The header (size, rate) would fit in a handful of
         // frames, but eligibility also asks how much material sits past a clip's
-        // out-point (ADR-0009), and a 4-frame file has none -- which would make every
+        // out-point, and a 4-frame file has none -- which would make every
         // transition here clamp to a hard cut and reject.
         for i in 0..60 {
             let frame = VideoFrame::new_black(w, h, PF::Yuv420p, i);
@@ -1473,7 +1471,7 @@ mod tests {
             }
         }
         // Minimal-`FFmpeg` CI encodes `Mpeg4` but cannot always decode it, and the
-        // timeline refuses a source it cannot decode (RK-002): skip, do not fail.
+        // timeline refuses a source it cannot decode: skip, do not fail.
         if enc.finish().is_err() || VideoDecoder::open(&src).build().is_err() {
             let _ = std::fs::remove_file(&src);
             return;
@@ -1504,7 +1502,7 @@ mod tests {
     /// Encodes `src` and confirms it can be read back, so a probe-gated eligibility test
     /// can tell "this environment cannot run the check" (skip) from "the gate rejected
     /// the source" (fail). Minimal-`FFmpeg` CI has the `Mpeg4` encoder but not always the
-    /// decoder the probe pass opens (RK-002), and gating on the encoder alone reads that
+    /// decoder the probe pass opens, and gating on the encoder alone reads that
     /// miss as a rejection.
     fn probe_source_or_skip(src: &std::path::Path, w: u32, h: u32, fps: f64) -> bool {
         let _ = std::fs::remove_file(src);
@@ -1547,7 +1545,7 @@ mod tests {
     #[test]
     fn eligible_track_should_accept_a_source_whose_aspect_differs_from_the_canvas() {
         // The probe pass does not require the source size to match the canvas: the
-        // shared compositing core places it at its native size (ADR-0016), so a 16:9
+        // shared compositing core places it at its native size, so a 16:9
         // source on a square canvas stays on the GPU route instead of falling back to
         // CPU. This is the direct evidence the gate is open; the end-to-end export
         // cannot show it, because the CPU route places it the same way.
@@ -1579,7 +1577,7 @@ mod tests {
         // The number the whole transition path is built on: a 0.5 s transition at 30 fps
         // blends across 15 outputs. It comes out of neither clip's body -- the outgoing
         // clip's handle feeds it -- so two 1 s clips still produce 60 frames, the
-        // hard-cut length (ADR-0009). Before that decision the same 15 frames were
+        // hard-cut length. Before that decision the same 15 frames were
         // *subtracted*, giving 45.
         let window = window_frames(Duration::from_millis(500), 30.0);
         assert_eq!(window, 15);
@@ -1722,7 +1720,7 @@ mod tests {
         // This used to be rejected, and had to be: the CPU route placed a clip *after* a
         // transitioned one at its own absolute offset while the xfade output had shrunk,
         // opening a hole (measured: 15 black frames). Reproducing that here would have
-        // fixed the bug in place. ADR-0009 removed the shrink, so the restriction has
+        // fixed the bug in place. The shrink is gone, so the restriction has
         // nothing left to guard and a middle-clip transition belongs on the GPU route
         // like any other (#1731).
         //
@@ -1815,7 +1813,7 @@ mod tests {
     fn eligible_track_should_accept_a_transition_longer_than_the_outgoing_clip_body() {
         // This used to be rejected, because the window was taken *out of* the outgoing
         // clip and a 0.3 s clip has no 0.5 s to give. The window now comes from the
-        // handle instead (ADR-0009), so the clip's on-screen length stops being a bound
+        // handle instead, so the clip's on-screen length stops being a bound
         // and only the source's material past the out-point matters -- which this
         // 2-second fixture has plenty of.
         let src = std::env::temp_dir().join("avio_eligible_short_body_probe.mp4");
@@ -1839,8 +1837,8 @@ mod tests {
 
     #[test]
     fn eligible_track_should_reject_a_sub_frame_transition() {
-        // A window of zero frames has nothing to blend (RK-020: the degenerate corner of
-        // a reproduced formula is where silent wrong output comes from).
+        // A window of zero frames has nothing to blend (a degenerate corner of a
+        // reproduced formula is where silent wrong output comes from).
         let t = square_timeline(vec![
             placed("a.mp4", 0.0, 1.0),
             placed("b.mp4", 1.0, 1.0)
@@ -1866,7 +1864,7 @@ mod tests {
     fn eligible_track_should_reject_a_transition_beside_a_stateful_effect() {
         // The window composites both clips at the same layer position, so their cached
         // effect graphs evict each other every frame -- restarting a MotionBlur trail on
-        // both (RK-025). Only a stateful node cares, so only it is gated.
+        // both. Only a stateful node cares, so only it is gated.
         let t = square_timeline(vec![
             placed("a.mp4", 0.0, 1.0).with_video_effect(FilterStep::MotionBlur {
                 shutter_angle_degrees: 180.0,
@@ -1886,7 +1884,7 @@ mod tests {
         // canvas, where the CPU's `xfade` would have mixed its full-strength RGB.
         // Measured on a 0.5 s Fade: luma diverged by 26 at opacity 0.5 (42 animated),
         // inside the window only. Nothing panics and no frame falls back, so only this
-        // gate stands between that and a silently wrong export (RK-020).
+        // gate stands between that and a silently wrong export.
         let t = square_timeline(vec![
             placed("a.mp4", 0.0, 1.0),
             placed("b.mp4", 1.0, 1.0)
@@ -1958,7 +1956,7 @@ mod tests {
 
     #[test]
     fn eligible_track_should_reject_a_rotated_clip_and_accept_a_scaled_one() {
-        // Placement is rendered by the shared core in canvas space (ADR-0016), so a
+        // Placement is rendered by the shared core in canvas space, so a
         // scaled clip is eligible; rotation has no GPU placement and is not. Both on a
         // real, probeable source: the previous version of this test used a missing file
         // and was rejected by the probe pass, not by the transform it named.

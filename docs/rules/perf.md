@@ -49,8 +49,8 @@ push frames through them. Never rebuild a filter graph or reopen a codec inside 
 
 > `FilterGraph::build()` is lazy: it validates filter *names* and builds the FFmpeg graph on the
 > first `push`. Still build it once, outside the loop. (Two step kinds do more at `build()`:
-> `parse_desc` parses its description, ADR-0012, and a `Composite` with `In`/`Out`/`Atop`/`Xor` is
-> refused outright, ADR-0014. Both are further reasons to keep `build()` out of the frame loop.)
+> `parse_desc` parses its description eagerly, and a `Composite` with `In`/`Out`/`Atop`/`Xor` is
+> refused outright. Both are further reasons to keep `build()` out of the frame loop.)
 
 ---
 

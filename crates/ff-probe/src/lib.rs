@@ -130,7 +130,6 @@
 mod error;
 mod probe;
 
-// Re-export types from ff-format for convenience
 pub use ff_format::{
     AudioCodec, AudioStreamInfo, ChannelLayout, ChapterInfo, ChapterInfoBuilder, ColorPrimaries,
     ColorRange, ColorSpace, MediaInfo, PixelFormat, Rational, SampleFormat, SubtitleCodec,
@@ -140,7 +139,6 @@ pub use ff_format::{
 pub use error::ProbeError;
 pub use ff_format::{ErrorSeverity, MediaError};
 
-// Re-export the open function at the crate level
 pub use probe::open;
 
 /// Prelude module for convenient imports.
@@ -177,7 +175,6 @@ mod tests {
 
     #[test]
     fn test_prelude_exports() {
-        // Verify prelude exports all expected types
         let _rational: Rational = Rational::default();
         let _timestamp: Timestamp = Timestamp::default();
         let _color_space: ColorSpace = ColorSpace::default();
@@ -192,7 +189,6 @@ mod tests {
         let _pixel_format: PixelFormat = PixelFormat::default();
         let _sample_format: SampleFormat = SampleFormat::default();
 
-        // Verify open function is accessible (implicitly via the imports)
         // The function signature uses impl AsRef<Path>, not &str
         let _: Result<MediaInfo, ProbeError> = Err(ProbeError::FileNotFound {
             path: std::path::PathBuf::new(),

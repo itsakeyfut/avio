@@ -80,7 +80,7 @@ fn resolve_canvas_dims(scene: &Scene) -> (u32, u32) {
 /// Builds the constant held frame for a generated source (pulled once via
 /// `ff-filter`'s `SolidSource` / `TextSource`, the same `color` / `drawtext` filters
 /// export uses), or `None` when unavailable — e.g. the filters are missing on a
-/// minimal `FFmpeg` (RK-002), so the clip renders nothing rather than failing `open`.
+/// minimal `FFmpeg`, so the clip renders nothing rather than failing `open`.
 fn generated_held_frame(source: &SceneSource, cw: u32, ch: u32, fps: f64) -> Option<VideoFrame> {
     if cw == 0 || ch == 0 {
         log::warn!("generated source has no canvas size to render into, cw={cw} ch={ch}");
@@ -187,11 +187,7 @@ impl GeneratedPull for TextSource {
     }
 }
 
-// -- Constants --
-
 const CHANNEL_CAP: usize = 64;
-
-// ScenePlayer
 
 /// Thin builder for a ([`SceneRunner`], [`PlayerHandle`]) pair backed by a
 /// [`Scene`].
@@ -252,8 +248,6 @@ impl ScenePlayer {
         // Canvas size for generated (solid/text) sources, which have no file to probe.
         let canvas = resolve_canvas_dims(scene);
         let clip_list = &v_tracks[0].placements;
-
-        // Phase 1: probe all clips
 
         let mut probes: Vec<ProbeResult> = Vec::with_capacity(clip_list.len());
         let mut has_any_audio = false;
@@ -319,8 +313,6 @@ impl ScenePlayer {
             });
         }
 
-        // Phase 2: build mixer and track handles (if audio present)
-
         let (mut mixer_arc, audio_track_handles): (
             Option<Arc<Mutex<AudioMixer>>>,
             Vec<Option<AudioTrackHandle>>,
@@ -340,8 +332,6 @@ impl ScenePlayer {
         } else {
             (None, probes.iter().map(|_| None).collect())
         };
-
-        // Phase 3: build ClipState objects
 
         let mut clip_states: Vec<ClipState> = Vec::with_capacity(probes.len());
         for (i, p) in probes.iter().enumerate() {
@@ -391,7 +381,6 @@ impl ScenePlayer {
             });
         }
 
-        // Phase 4: build overlay layers (V2, V3, …)
         // Audio from V2+ clips is routed through AudioOnlyTrack (same mechanism as
         // A1) so it is started/stopped as the playhead crosses each clip window.
 
@@ -497,8 +486,6 @@ impl ScenePlayer {
             });
         }
 
-        // Phase 5: build audio-only tracks (A1, A2, …)
-
         for track in &scene.audio_tracks {
             for p in &track.placements {
                 let in_pt = p.in_point;
@@ -552,16 +539,12 @@ impl ScenePlayer {
             }
         }
 
-        // Compute total duration
-
         let total_dur = clip_states
             .iter()
             .map(|c| c.timeline_end)
             .max()
             .unwrap_or(Duration::ZERO);
         let duration_millis = u64::try_from(total_dur.as_millis()).unwrap_or(u64::MAX);
-
-        // Build runner and handle
 
         let current_pts = Arc::new(AtomicU64::new(0));
         let paused = Arc::new(AtomicBool::new(false));
@@ -694,7 +677,7 @@ mod tests {
 
         // #1615: a generated source's held frame is built via `SolidSource` /
         // `TextSource` — the same `color` / `drawtext` filters export uses — so preview
-        // matches export. Probe-gated (RK-002): the filters are absent on a minimal
+        // matches export. Probe-gated: the filters are absent on a minimal
         // FFmpeg, so `generated_held_frame` returns `None` and the test skips.
         let red = Color::rgb(200, 30, 40);
         let Some(frame) = generated_held_frame(&SceneSource::Solid(red), 16, 16, 30.0) else {
@@ -727,8 +710,6 @@ mod tests {
         }
     }
 
-    // blend_rgba delegate
-
     #[test]
     fn inner_blend_rgba_at_zero_alpha_should_return_a() {
         let a = vec![255u8, 0, 0, 255];
@@ -737,8 +718,6 @@ mod tests {
         inner::blend_rgba(&a, &b, 0.0, &mut dst);
         assert_eq!(dst, a);
     }
-
-    // open
 
     #[test]
     fn timeline_player_open_should_fail_when_no_video_tracks() {

@@ -78,7 +78,6 @@ mod tests {
 
     #[test]
     fn ensure_initialized_should_be_idempotent() {
-        // Should not panic when called multiple times
         ensure_initialized();
         ensure_initialized();
         ensure_initialized();

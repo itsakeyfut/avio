@@ -389,7 +389,6 @@ mod tests {
 
     #[test]
     fn test_auto_channel_layout() {
-        // Should auto-detect layout from channel count
         let mono = AudioStreamInfo::builder().channels(1).build();
         assert_eq!(mono.channel_layout(), ChannelLayout::Mono);
 
@@ -399,7 +398,6 @@ mod tests {
         let surround = AudioStreamInfo::builder().channels(6).build();
         assert_eq!(surround.channel_layout(), ChannelLayout::Surround5_1);
 
-        // Explicit layout should override
         let custom = AudioStreamInfo::builder()
             .channels(6)
             .channel_layout(ChannelLayout::Other(6))

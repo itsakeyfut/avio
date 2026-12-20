@@ -10,7 +10,7 @@
 //! from Rust; its removal is visible in the diff instead.
 //!
 //! Counting is **per thread**, so the suite stays correct at default parallelism: another
-//! test's allocations are invisible to this one (RK-019).
+//! test's allocations are invisible to this one.
 //!
 //! The control below is what keeps this non-vacuous: an allocator that silently stopped
 //! counting would let a leaking node pass.
@@ -87,7 +87,7 @@ fn frame() -> Vec<u8> {
 
 #[test]
 fn the_allocation_counter_should_observe_a_real_allocation() {
-    // The control (RK-015): the assertions below only mean something if a `Vec` the size
+    // The control: the assertions below only mean something if a `Vec` the size
     // of the old mask buffer is actually counted.
     let n = count(|| {
         let buf = vec![0u8; (W * H * 4) as usize];

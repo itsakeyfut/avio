@@ -1,9 +1,6 @@
 //! Integration tests for HlsOutput::write().
 //!
-//! These tests exercise the full FFmpeg HLS muxing pipeline:
-//! 1. Create a short synthetic input video via `ff_encode`.
-//! 2. Call `HlsOutput::write()` on it.
-//! 3. Verify that `playlist.m3u8` and at least one segment file are created.
+//! These tests exercise the full FFmpeg HLS muxing pipeline.
 //!
 //! All tests skip gracefully when the required encoder/decoder is unavailable.
 
@@ -17,10 +14,6 @@ use ff_stream::{HlsOutput, StreamError};
 use fixtures::{DirGuard, create_test_video, tmp_dir};
 use std::path::PathBuf;
 use std::time::Duration;
-
-// ============================================================================
-// Helpers
-// ============================================================================
 
 /// Runs the full HLS pipeline and returns the output dir + guard if successful.
 /// Returns `None` when encoder/decoder is unavailable (test should skip).
@@ -54,10 +47,6 @@ fn run_hls_write(
         Ok(()) => Some((out_dir, guard)),
     }
 }
-
-// ============================================================================
-// Tests
-// ============================================================================
 
 #[test]
 fn write_should_produce_playlist_and_segments() {
