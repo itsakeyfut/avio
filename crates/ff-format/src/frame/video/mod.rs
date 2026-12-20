@@ -33,7 +33,7 @@
 use std::fmt;
 
 use crate::error::FrameError;
-use crate::{PixelFormat, PooledBuffer, Timestamp};
+use crate::{ColorRange, PixelFormat, PooledBuffer, Timestamp};
 
 mod planar;
 
@@ -81,6 +81,8 @@ pub struct VideoFrame {
     timestamp: Timestamp,
     /// Whether this is a key frame (I-frame)
     key_frame: bool,
+    /// The range the YUV values were recorded in; `Unknown` until a decoder says.
+    color_range: ColorRange,
 }
 
 impl VideoFrame {
@@ -158,6 +160,7 @@ impl VideoFrame {
             format,
             timestamp,
             key_frame,
+            color_range: ColorRange::Unknown,
         })
     }
 
@@ -197,6 +200,7 @@ impl VideoFrame {
             format,
             timestamp: Timestamp::default(),
             key_frame: false,
+            color_range: ColorRange::Unknown,
         })
     }
 
@@ -286,6 +290,7 @@ impl VideoFrame {
             format,
             timestamp,
             key_frame: true,
+            color_range: ColorRange::Unknown,
         }
     }
 
@@ -415,6 +420,21 @@ impl VideoFrame {
     #[inline]
     pub fn set_timestamp(&mut self, timestamp: Timestamp) {
         self.timestamp = timestamp;
+    }
+
+    /// Returns the range the frame's YUV values were recorded in, as the decoder that
+    /// produced it read it from the stream, or [`ColorRange::Unknown`] when nothing
+    /// said. A converter to RGB reads it to know where black and white sit.
+    #[must_use]
+    #[inline]
+    pub const fn color_range(&self) -> ColorRange {
+        self.color_range
+    }
+
+    /// Sets the range the frame's YUV values were recorded in.
+    #[inline]
+    pub fn set_color_range(&mut self, range: ColorRange) {
+        self.color_range = range;
     }
 
     /// Returns the number of planes in this frame.
@@ -712,6 +732,7 @@ impl fmt::Debug for VideoFrame {
             .field("format", &self.format)
             .field("timestamp", &self.timestamp)
             .field("key_frame", &self.key_frame)
+            .field("color_range", &self.color_range)
             .field("num_planes", &self.planes.len())
             .field(
                 "plane_sizes",
@@ -757,6 +778,7 @@ impl Default for VideoFrame {
             format: PixelFormat::Yuv420p,
             timestamp: Timestamp::default(),
             key_frame: false,
+            color_range: ColorRange::Unknown,
         }
     }
 }

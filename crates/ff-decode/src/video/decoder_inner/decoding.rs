@@ -188,7 +188,9 @@ impl VideoDecoderInner {
                     src_width, src_height, src_format, dst_width, dst_height, dst_format,
                 )
             } else {
-                self.av_frame_to_video_frame(&self.frame)
+                let mut frame = self.av_frame_to_video_frame(&self.frame)?;
+                frame.set_color_range(self.source_range());
+                Ok(frame)
             }
         }
     }

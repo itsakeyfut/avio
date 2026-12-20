@@ -75,8 +75,12 @@ pub(crate) struct VideoDecoderInner {
     pub(super) stream_index: i32,
     /// SwScale context for pixel format conversion and/or scaling (optional)
     pub(super) sws_ctx: Option<ff_sys::ScaleContext>,
-    /// Cache key for the main sws_ctx: (src_w, src_h, src_fmt, dst_w, dst_h, dst_fmt)
-    pub(super) sws_cache_key: Option<(u32, u32, i32, u32, u32, i32)>,
+    /// Cache key for the main sws_ctx: (src_w, src_h, src_fmt, dst_w, dst_h, dst_fmt,
+    /// input range). The range is part of the key because it is set on the context
+    /// when the context is built.
+    pub(super) sws_cache_key: Option<(u32, u32, i32, u32, u32, i32, ColorRange)>,
+    /// The colour range to read the source as, in place of what its frames record.
+    pub(super) color_range_override: Option<ColorRange>,
     /// Target output pixel format (if conversion is needed)
     pub(super) output_format: Option<PixelFormat>,
     /// Requested output scale (if resizing is needed)
@@ -318,6 +322,7 @@ impl VideoDecoderInner {
                 stream_index: stream_index as i32,
                 sws_ctx: None,
                 sws_cache_key: None,
+                color_range_override: None,
                 output_format,
                 output_scale,
                 is_live,

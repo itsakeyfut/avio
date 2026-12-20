@@ -164,6 +164,17 @@ impl VideoDecoderInner {
         }
     }
 
+    /// The range the current frame's YUV values are read in: the caller's override,
+    /// else what the frame records.
+    pub(super) fn source_range(&self) -> ColorRange {
+        self.color_range_override
+            .unwrap_or_else(|| match self.frame.color_range() {
+                ff_sys::AVColorRange_AVCOL_RANGE_JPEG => ColorRange::Full,
+                ff_sys::AVColorRange_AVCOL_RANGE_MPEG => ColorRange::Limited,
+                _ => ColorRange::Unknown,
+            })
+    }
+
     /// Converts pixel format and/or scales a frame using `libswscale`.
     ///
     /// The `sws_ctx` is cached and recreated only when the source/destination
@@ -180,8 +191,10 @@ impl VideoDecoderInner {
         // SAFETY: Caller ensures frame and context pointers are valid
         unsafe {
             // Get or create SwScale context, invalidating cache when parameters change.
+            let range = self.source_range();
+            let full_range = range == ColorRange::Full;
             let cache_key = (
-                src_width, src_height, src_format, dst_width, dst_height, dst_format,
+                src_width, src_height, src_format, dst_width, dst_height, dst_format, range,
             );
             if self.sws_cache_key != Some(cache_key) {
                 // The old context (if any) drops on reassignment.
@@ -200,6 +213,16 @@ impl VideoDecoderInner {
                         message: format!("Failed to create sws context: {e}"),
                     })?,
                 );
+                // A context reads every input as limited until told otherwise, which
+                // turns a full-range source's black grey and its white dim (#1985).
+                // Said explicitly for a known limited range too: a YUVJ pixel format
+                // reads as full by default, so a limited override has to be stated.
+                if range != ColorRange::Unknown
+                    && let Some(ctx) = self.sws_ctx.as_mut()
+                    && let Err(e) = ctx.set_input_range(full_range)
+                {
+                    log::warn!("input range not applied range={range:?} error={e}");
+                }
                 self.sws_cache_key = Some(cache_key);
             }
 

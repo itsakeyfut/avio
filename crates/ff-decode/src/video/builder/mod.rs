@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use ff_format::{ContainerInfo, NetworkOptions, PixelFormat, VideoStreamInfo};
+use ff_format::{ColorRange, ContainerInfo, NetworkOptions, PixelFormat, VideoStreamInfo};
 
 use crate::HardwareAccel;
 use crate::error::DecodeError;
@@ -122,6 +122,8 @@ pub struct VideoDecoderBuilder {
     frame_rate: Option<u32>,
     /// Network options for URL-based sources (RTMP, RTSP, HTTP, etc.).
     network_opts: Option<NetworkOptions>,
+    /// The colour range to read the source as, in place of what its frames record.
+    color_range: Option<ColorRange>,
     /// A caller-supplied byte source to demux from instead of `path`.
     ///
     /// Set by [`VideoDecoder::from_reader`]; when present it wins over `path`,
@@ -156,6 +158,7 @@ impl VideoDecoderBuilder {
             frame_pool: None,
             frame_rate: None,
             network_opts: None,
+            color_range: None,
             source: None,
         }
     }
@@ -251,7 +254,7 @@ impl VideoDecoderBuilder {
             });
         }
 
-        let (inner, stream_info, container_info) = VideoDecoderInner::new(
+        let (mut inner, stream_info, container_info) = VideoDecoderInner::new(
             &self.path,
             self.output_format,
             self.output_scale,
@@ -262,6 +265,8 @@ impl VideoDecoderBuilder {
             self.network_opts,
             self.source.map(|s| s.0),
         )?;
+
+        inner.color_range_override = self.color_range;
 
         Ok(VideoDecoder {
             path: self.path,
