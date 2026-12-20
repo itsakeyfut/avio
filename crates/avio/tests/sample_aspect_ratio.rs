@@ -297,3 +297,27 @@ fn a_square_or_untagged_clip_should_render_at_its_coded_size_as_before() {
         "square: picture spans {l}..={r}, want 0..=719"
     );
 }
+
+#[test]
+fn an_out_of_range_ratio_should_be_ignored_rather_than_allocated() {
+    // 255:1 is the widest ratio MPEG-4 can store; 720 coded pixels would become a
+    // 183 600-pixel-wide frame. The file is trusted for its pictures, not for that.
+    let Some((src, _g)) = sd_source("hostile", Some(Rational::new(255, 1))) else {
+        return;
+    };
+    let info = ff_probe::open(&src).unwrap();
+    assert_eq!(
+        info.video_streams()[0].sample_aspect_ratio(),
+        Some(Rational::new(255, 1)),
+        "the probe still reports what the file says"
+    );
+    let layer = Clip::new(&src).realtime_layer_descriptor();
+    assert!(
+        !layer
+            .effects
+            .iter()
+            .any(|s| matches!(s, FilterStep::Scale { .. })),
+        "no squaring step for an out-of-range width: {:?}",
+        layer.effects
+    );
+}
