@@ -125,6 +125,12 @@ impl CodecContext {
         unsafe { (*self.ptr.as_ptr()).height = height };
     }
 
+    /// Sets the sample (pixel) aspect ratio the encoder writes into the bitstream.
+    pub fn set_sample_aspect_ratio(&mut self, ratio: AVRational) {
+        // SAFETY: `self.ptr` is a valid owned context; the ratio is a plain field.
+        unsafe { (*self.ptr.as_ptr()).sample_aspect_ratio = ratio };
+    }
+
     /// Sets the pixel format.
     pub fn set_pix_fmt(&mut self, pix_fmt: AVPixelFormat) {
         // SAFETY: `self.ptr` is a valid owned context; `pix_fmt` is a plain field.

@@ -1228,6 +1228,7 @@ impl CodecContext {
 
     pub fn set_width(&mut self, _width: c_int) {}
     pub fn set_height(&mut self, _height: c_int) {}
+    pub fn set_sample_aspect_ratio(&mut self, _ratio: AVRational) {}
     pub fn set_pix_fmt(&mut self, _pix_fmt: AVPixelFormat) {}
     pub fn set_time_base(&mut self, _time_base: AVRational) {}
 
@@ -1639,6 +1640,7 @@ impl OutputFormatContext {
     }
 
     pub fn set_stream_time_base(&mut self, _idx: usize, _time_base: AVRational) {}
+    pub fn set_stream_sample_aspect_ratio(&mut self, _idx: usize, _ratio: AVRational) {}
 
     /// # Errors
     /// Stub; never executed on docs.rs.
@@ -1740,6 +1742,11 @@ impl<'a> StreamRef<'a> {
     }
 
     #[must_use]
+    pub fn sample_aspect_ratio(&self) -> AVRational {
+        AVRational { num: 0, den: 1 }
+    }
+
+    #[must_use]
     pub fn r_frame_rate(&self) -> AVRational {
         AVRational { num: 0, den: 1 }
     }
@@ -1796,6 +1803,11 @@ impl CodecParameters<'_> {
     #[must_use]
     pub fn width(&self) -> c_int {
         0
+    }
+
+    #[must_use]
+    pub fn sample_aspect_ratio(&self) -> AVRational {
+        AVRational { num: 0, den: 1 }
     }
 
     #[must_use]

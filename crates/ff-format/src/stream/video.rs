@@ -58,6 +58,8 @@ pub struct VideoStreamInfo {
     color_range: ColorRange,
     /// Color primaries
     color_primaries: ColorPrimaries,
+    /// Sample (pixel) aspect ratio, or `None` when the file does not record one.
+    sample_aspect_ratio: Option<Rational>,
     /// Whether the linked build has a decoder for this stream.
     ///
     /// `None` means nobody asked, which is what a hand-built value carries: only a
@@ -189,6 +191,46 @@ impl VideoStreamInfo {
         self.color_primaries
     }
 
+    /// Returns the sample (pixel) aspect ratio: how wide one stored pixel is
+    /// displayed relative to its height. A 720×576 stream at `64/45` is shown as
+    /// 16:9, at `16/15` as 4:3.
+    ///
+    /// `None` when the file does not record one, which is kept apart from an
+    /// explicit `1/1` so a caller can tell an untagged file from a square-pixel
+    /// one. Both are displayed as square pixels.
+    #[must_use]
+    #[inline]
+    pub const fn sample_aspect_ratio(&self) -> Option<Rational> {
+        self.sample_aspect_ratio
+    }
+
+    /// Returns the width the picture is displayed at: the coded width times the
+    /// [sample aspect ratio](Self::sample_aspect_ratio), rounded to the nearest
+    /// even number (4:2:0 needs it), or the coded width when there is no ratio.
+    #[must_use]
+    pub fn display_width(&self) -> u32 {
+        match self.sample_aspect_ratio {
+            Some(sar) if sar.is_positive() && sar != Rational::new(1, 1) => {
+                let exact = f64::from(self.width) * sar.as_f64();
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let even = ((exact / 2.0).round() * 2.0).max(2.0) as u32;
+                even
+            }
+            _ => self.width,
+        }
+    }
+
+    /// Returns the shape the picture is displayed at, the
+    /// [`display_width`](Self::display_width) over the height, or `0.0` when the
+    /// height is 0.
+    #[must_use]
+    pub fn display_aspect_ratio(&self) -> f64 {
+        if self.height == 0 {
+            return 0.0;
+        }
+        f64::from(self.display_width()) / f64::from(self.height)
+    }
+
     /// Returns whether the linked build has a decoder for this stream, or `None`
     /// when nobody asked (see the field's documentation).
     #[must_use]
@@ -197,7 +239,12 @@ impl VideoStreamInfo {
         self.decoder_available
     }
 
-    /// Returns the aspect ratio as width/height.
+    /// Returns the coded aspect ratio, the stored width over the stored height.
+    ///
+    /// This is the shape of the stored raster, not of the displayed picture: a
+    /// 720×576 stream is 5:4 here whether it is shown as 4:3 or 16:9. Use
+    /// [`display_aspect_ratio`](Self::display_aspect_ratio) for the shape it is
+    /// displayed at.
     #[must_use]
     #[inline]
     pub fn aspect_ratio(&self) -> f64 {
@@ -294,6 +341,7 @@ impl Default for VideoStreamInfo {
             color_space: ColorSpace::default(),
             color_range: ColorRange::default(),
             color_primaries: ColorPrimaries::default(),
+            sample_aspect_ratio: None,
             decoder_available: None,
         }
     }
@@ -315,6 +363,7 @@ pub struct VideoStreamInfoBuilder {
     color_space: ColorSpace,
     color_range: ColorRange,
     color_primaries: ColorPrimaries,
+    sample_aspect_ratio: Option<Rational>,
     decoder_available: Option<bool>,
 }
 
@@ -417,6 +466,14 @@ impl VideoStreamInfoBuilder {
         self
     }
 
+    /// Sets the sample (pixel) aspect ratio. A ratio that is not positive is
+    /// stored as `None`, `FFmpeg`'s `0/1` for "not recorded".
+    #[must_use]
+    pub fn sample_aspect_ratio(mut self, ratio: Rational) -> Self {
+        self.sample_aspect_ratio = ratio.is_positive().then_some(ratio);
+        self
+    }
+
     /// Builds the `VideoStreamInfo`.
     #[must_use]
     pub fn build(self) -> VideoStreamInfo {
@@ -434,6 +491,7 @@ impl VideoStreamInfoBuilder {
             color_space: self.color_space,
             color_range: self.color_range,
             color_primaries: self.color_primaries,
+            sample_aspect_ratio: self.sample_aspect_ratio,
             decoder_available: self.decoder_available,
         }
     }
@@ -622,5 +680,40 @@ mod tests {
         assert_eq!(info.width(), cloned.width());
         assert_eq!(info.height(), cloned.height());
         assert_eq!(info.codec_name(), cloned.codec_name());
+    }
+
+    fn sd(sar: Option<Rational>) -> VideoStreamInfo {
+        let b = VideoStreamInfo::builder().width(720).height(576);
+        match sar {
+            Some(r) => b.sample_aspect_ratio(r).build(),
+            None => b.build(),
+        }
+    }
+
+    #[test]
+    fn display_width_should_widen_an_anamorphic_raster_to_its_display_shape() {
+        let wide = sd(Some(Rational::new(64, 45)));
+        assert_eq!(wide.display_width(), 1024);
+        assert!((wide.display_aspect_ratio() - 16.0 / 9.0).abs() < 1e-9);
+        let four_three = sd(Some(Rational::new(16, 15)));
+        assert_eq!(four_three.display_width(), 768);
+        assert!((four_three.display_aspect_ratio() - 4.0 / 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn an_untagged_stream_should_keep_its_coded_width_and_report_no_ratio() {
+        let untagged = sd(None);
+        assert_eq!(untagged.sample_aspect_ratio(), None);
+        assert_eq!(untagged.display_width(), 720);
+        // `FFmpeg`'s "not recorded" is 0/1, which the builder stores as None.
+        assert_eq!(sd(Some(Rational::new(0, 1))).sample_aspect_ratio(), None);
+        let square = sd(Some(Rational::new(1, 1)));
+        assert_eq!(square.sample_aspect_ratio(), Some(Rational::new(1, 1)));
+        assert_eq!(square.display_width(), 720);
+    }
+
+    #[test]
+    fn aspect_ratio_should_stay_the_coded_shape() {
+        assert!((sd(Some(Rational::new(64, 45))).aspect_ratio() - 1.25).abs() < 1e-9);
     }
 }
