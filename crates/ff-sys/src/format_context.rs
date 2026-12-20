@@ -1185,6 +1185,14 @@ impl CodecParameters<'_> {
         unsafe { (*self.ptr.as_ptr()).sample_aspect_ratio }
     }
 
+    /// Returns the field order the stream records (`AV_FIELD_UNKNOWN` when it records
+    /// none).
+    #[must_use]
+    pub fn field_order(&self) -> crate::AVFieldOrder {
+        // SAFETY: `self.ptr` borrows valid codec parameters from a live stream.
+        unsafe { (*self.ptr.as_ptr()).field_order }
+    }
+
     /// Returns the coded height in pixels (0 for non-video streams).
     #[must_use]
     pub fn height(&self) -> c_int {

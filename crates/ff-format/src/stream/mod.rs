@@ -45,4 +45,4 @@ mod video;
 
 pub use audio::{AudioStreamInfo, AudioStreamInfoBuilder};
 pub use subtitle::{SubtitleStreamInfo, SubtitleStreamInfoBuilder};
-pub use video::{VideoStreamInfo, VideoStreamInfoBuilder};
+pub use video::{FieldOrder, VideoStreamInfo, VideoStreamInfoBuilder};

@@ -23,6 +23,7 @@ use thiserror::Error;
 use crate::clip::{Clip, ClipSource};
 use crate::effect::{ClipEffect, EffectKind};
 use crate::ids::{ClipId, EffectId, GroupId, MarkerId, TrackId, TrackKind};
+use crate::interpretation::Interpretation;
 use crate::marker::Marker;
 use crate::timeline::Timeline;
 use crate::track::Track;
@@ -201,6 +202,19 @@ pub enum Command {
         clip: ClipId,
         /// New clip value; its id is forced to `clip`.
         value: Box<Clip>,
+    },
+    /// Set how the clip with id `clip` reads its source (#1978).
+    ///
+    /// A command of its own rather than a [`Command::SetClip`], so history does not
+    /// keep a whole clip for a change of a few fields. A pixel aspect ratio that is not
+    /// positive is refused with [`EditError::InvalidPixelAspectRatio`]. To correct
+    /// every clip of one file, build the edit with
+    /// [`Timeline::interpret_source`](crate::Timeline::interpret_source).
+    SetInterpretation {
+        /// Clip to change.
+        clip: ClipId,
+        /// The new interpretation, replacing the previous one whole.
+        interpretation: Interpretation,
     },
     /// Split the clip with id `clip` at timeline position `at` into two contiguous
     /// clips (a razor cut).
@@ -559,6 +573,9 @@ pub enum EditError {
     /// infinity and `0/0` as `NaN` and so could not name back the value that was passed.
     #[error("invalid frame rate: {0}")]
     InvalidFrameRate(Rational),
+    /// A pixel aspect ratio override was not positive, so it describes no picture.
+    #[error("invalid pixel aspect ratio: {0}")]
+    InvalidPixelAspectRatio(Rational),
     /// The command at `index` of a [`Command::Batch`] failed, so the whole batch was
     /// rejected and nothing changed.
     ///
@@ -712,6 +729,19 @@ pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditErr
                     c.y = *y;
                 }
             }
+        }
+        Command::SetInterpretation {
+            clip,
+            interpretation,
+        } => {
+            if let Some(ratio) = interpretation.pixel_aspect_ratio
+                && !ratio.is_positive()
+            {
+                return Err(EditError::InvalidPixelAspectRatio(ratio));
+            }
+            find_clip_mut(&mut next, *clip)
+                .ok_or(EditError::ClipNotFound { id: *clip })?
+                .interpretation = *interpretation;
         }
         Command::SetClip { clip, value } => {
             // Reject a patch built for a different clip; an unset value id is the
@@ -1127,6 +1157,7 @@ fn locked_target(timeline: &Timeline, command: &Command) -> Option<TrackId> {
         Command::RemoveClip { clip }
         | Command::SetClipProperty { clip, .. }
         | Command::SetClip { clip, .. }
+        | Command::SetInterpretation { clip, .. }
         | Command::AddEffect { clip, .. }
         | Command::RemoveEffect { clip, .. }
         | Command::SetEffectKind { clip, .. }

@@ -21,8 +21,10 @@ use ff_format::{
 
 use crate::clip::Clip;
 use crate::derive;
+use crate::edit::Command;
 use crate::error::TimelineError;
 use crate::ids::{ClipId, EffectId, TrackId, TrackKind};
+use crate::interpretation::Interpretation;
 use crate::marker::Marker;
 use crate::source_use::{SourceRole, SourceUse};
 use crate::track::{AudioProperty, Track, VideoProperty};
@@ -330,6 +332,27 @@ impl Timeline {
             return Some(TrackKind::Audio);
         }
         None
+    }
+
+    /// Builds the edit that sets `interpretation` on every clip whose source is
+    /// `path`, as one [`Command::Batch`], so a file is corrected once and undone once
+    /// (#1978).
+    ///
+    /// Only clips that decode `path` as their source change: one that uses it as a
+    /// proxy reads its own source. A clip on a locked track fails the whole batch, as
+    /// any edit to it would. Performs no I/O.
+    #[must_use]
+    pub fn interpret_source(&self, path: &Path, interpretation: Interpretation) -> Command {
+        Command::Batch(
+            self.find_source_uses(path)
+                .into_iter()
+                .filter(|u| u.role == SourceRole::ActiveSource)
+                .map(|u| Command::SetInterpretation {
+                    clip: u.clip,
+                    interpretation,
+                })
+                .collect(),
+        )
     }
 
     /// Returns every clip that references `path` as its active source or proxy.
@@ -980,23 +1003,36 @@ pub(crate) fn clip_display_size(clip: &Clip) -> Option<(u32, u32)> {
         }
     };
     let video = info.video_streams().first()?;
-    let sar = video.sample_aspect_ratio()?;
+    // An override wins over the file, including a 1:1 that undoes a wrong tag (#1978).
+    let sar = clip
+        .interpretation
+        .pixel_aspect_ratio
+        .or_else(|| video.sample_aspect_ratio())?;
     if sar == ff_format::Rational::new(1, 1) {
         return None;
     }
-    // The ratio comes from the file, so a corrupt or hostile one could ask for a frame
-    // of any width. Past the largest frame a codec is expected to handle, render at the
-    // coded size instead of allocating it.
-    let width = video.display_width();
-    if width > MAX_DISPLAY_WIDTH {
+    let Some(width) = display_width_for(video.width(), sar) else {
         log::warn!(
-            "sample aspect ratio ignored: display width out of range \
-             path={} sar={sar} width={width}",
+            "sample aspect ratio ignored: display width out of range path={} sar={sar}",
             src.display()
         );
         return None;
-    }
+    };
     Some((width, video.height()))
+}
+
+/// The width `coded_width` pixels of `sar` are displayed at, rounded to an even number
+/// as `VideoStreamInfo::display_width` rounds a file's own ratio, or `None` outside
+/// 2..=`MAX_DISPLAY_WIDTH`. The ratio comes from the file or a caller, so a corrupt or
+/// hostile one could ask for a frame of any width; past the largest frame a codec is
+/// expected to handle, the clip renders at its coded size instead of allocating it.
+fn display_width_for(coded_width: u32, sar: ff_format::Rational) -> Option<u32> {
+    let exact = (f64::from(coded_width) * sar.as_f64() / 2.0).round() * 2.0;
+    // In range, `exact` is a whole number that fits a u32.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    (2.0..=f64::from(MAX_DISPLAY_WIDTH))
+        .contains(&exact)
+        .then_some(exact as u32)
 }
 
 /// The widest picture a non-square-pixel source may be stretched to (#1976).
@@ -1896,6 +1932,36 @@ fn source_serves_kind(info: &ff_format::MediaInfo, kind: TrackKind) -> bool {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_width_for_should_round_like_the_probe_and_refuse_what_cannot_be_allocated() {
+        use ff_format::{Rational, VideoStreamInfo};
+        // 853 x 4/3 = 1137.3, which only an even rounding turns into 1138.
+        for (coded, sar) in [(720, Rational::new(64, 45)), (853, Rational::new(4, 3))] {
+            let probed = VideoStreamInfo::builder()
+                .width(coded)
+                .height(480)
+                .sample_aspect_ratio(sar)
+                .build()
+                .display_width();
+            assert_eq!(
+                display_width_for(coded, sar),
+                Some(probed),
+                "{coded} at {sar}"
+            );
+        }
+        assert_eq!(display_width_for(720, Rational::new(64, 45)), Some(1024));
+        assert_eq!(
+            display_width_for(720, Rational::new(1000, 1)),
+            None,
+            "too wide"
+        );
+        assert_eq!(
+            display_width_for(720, Rational::new(1, 1000)),
+            None,
+            "narrower than 2"
+        );
+    }
 
     #[test]
     fn position_of_beat_should_be_none_without_a_tempo() {
