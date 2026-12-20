@@ -17,8 +17,6 @@ use crate::error::FilterError;
 use crate::graph::filter_step::FilterStep;
 use crate::graph::graph::FilterGraph;
 
-// RealtimeLayer
-
 /// One layer in a [`RealtimeComposer`], composited bottom-up in `Vec` order
 /// (index `0` is the base; later layers blend on top).
 ///
@@ -67,8 +65,6 @@ pub struct RealtimeLayer {
     /// today (the other operators land in C4b).
     pub composite_op: CompositeOp,
 }
-
-// RealtimeLayerDescriptor
 
 /// The dimension-independent part of a [`RealtimeLayer`]: every field except
 /// `width` / `height` / `pixel_format`, which are only known once a frame has been
@@ -125,8 +121,6 @@ impl RealtimeLayer {
         }
     }
 }
-
-// RealtimeComposer
 
 /// Composites externally-decoded frames from several layers into one frame,
 /// reusing a single built filter graph across frames.
@@ -248,8 +242,6 @@ impl RealtimeComposer {
         self.graph.pull_video()
     }
 }
-
-// LavfiSource
 
 /// Generates video frames from an `FFmpeg` `lavfi` filtergraph string (e.g.
 /// `color=s=1920x1080:c=black@0.0,drawtext=text='Title'`), so a host such as the

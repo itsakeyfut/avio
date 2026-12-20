@@ -28,10 +28,6 @@ mod write;
 
 use crate::error::StreamError;
 
-// ============================================================================
-// Helper: map an FFmpeg error code to StreamError::Ffmpeg
-// ============================================================================
-
 fn ffmpeg_err(code: i32) -> StreamError {
     StreamError::Ffmpeg {
         code,
@@ -45,10 +41,6 @@ fn ffmpeg_err_msg(msg: &str) -> StreamError {
         message: msg.to_owned(),
     }
 }
-
-// ============================================================================
-// Public entry point (safe wrapper)
-// ============================================================================
 
 /// Write a DASH segmented stream for the given input file.
 ///

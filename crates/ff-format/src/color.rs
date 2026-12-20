@@ -1244,8 +1244,6 @@ const FFMPEG_COLOR_NAMES: &[(&str, [u8; 3])] = &[
 mod color_value_tests {
     use super::Color;
 
-    // parse_ffmpeg
-
     #[test]
     fn parse_ffmpeg_should_read_hex_with_and_without_alpha() {
         assert_eq!(

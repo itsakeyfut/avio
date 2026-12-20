@@ -431,17 +431,14 @@ impl GpuCompositor {
                 }
                 // Blur preserves the frame dimensions, so out_w/out_h are unchanged.
                 GpuEffect::Blur { sigma } => graph.push(GaussianBlurNode::new(*sigma)),
-                // Sharpen preserves the frame dimensions too.
                 GpuEffect::Sharpen { radius, strength } => {
                     graph.push(SharpenNode::new(*radius, *strength))
                 }
-                // Vignette preserves the frame dimensions too.
                 GpuEffect::Vignette {
                     radius,
                     strength,
                     feather,
                 } => graph.push(VignetteNode::new(*radius, *strength, *feather)),
-                // FilmGrain preserves the frame dimensions too.
                 GpuEffect::FilmGrain {
                     luma_strength,
                     chroma_strength,
@@ -451,13 +448,11 @@ impl GpuCompositor {
                     *chroma_strength,
                     *frame_index,
                 )),
-                // Glow preserves the frame dimensions too.
                 GpuEffect::Glow {
                     threshold,
                     radius,
                     intensity,
                 } => graph.push(GlowNode::new(*threshold, *radius, *intensity)),
-                // ColorWheels preserves the frame dimensions too.
                 GpuEffect::ColorWheels {
                     shadows_lift,
                     midtones_gamma,
@@ -467,7 +462,6 @@ impl GpuCompositor {
                     *midtones_gamma,
                     *highlights_gain,
                 )),
-                // Curves preserves the frame dimensions too.
                 GpuEffect::Curves {
                     master,
                     red,
@@ -479,7 +473,6 @@ impl GpuCompositor {
                     green.clone(),
                     blue.clone(),
                 )),
-                // Hsl preserves the frame dimensions too.
                 GpuEffect::Hsl {
                     hue_shift,
                     saturation,

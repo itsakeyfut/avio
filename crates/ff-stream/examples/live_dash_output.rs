@@ -70,8 +70,6 @@ fn main() {
         process::exit(1);
     });
 
-    // Open source decoders
-
     let mut video_dec = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -98,8 +96,6 @@ fn main() {
     println!("Bitrate:  {bitrate} bps");
     println!();
 
-    // Open LiveDashOutput
-
     let mut builder = LiveDashOutput::new(&output)
         .video(width, height, fps_display)
         .segment_duration(Duration::from_secs(segment_secs))
@@ -116,8 +112,6 @@ fn main() {
             process::exit(1);
         }
     };
-
-    // Frame loop
 
     println!("Encoding frames...");
     let start = std::time::Instant::now();
@@ -173,8 +167,6 @@ fn main() {
     println!();
     println!("Done in {elapsed:.2} s — {video_frames} video frames, {audio_frames} audio frames");
     println!();
-
-    // List output files
 
     let entries = match std::fs::read_dir(&output) {
         Ok(e) => e,

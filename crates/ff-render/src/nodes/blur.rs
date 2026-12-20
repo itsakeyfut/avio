@@ -102,8 +102,6 @@ pub(crate) fn separable_blur_f32(rgba: &[u8], w: u32, h: u32, sigma: f32) -> Opt
     Some(out)
 }
 
-// GaussianBlurNode
-
 /// Two-pass separable Gaussian blur.
 pub struct GaussianBlurNode {
     /// Standard deviation in pixels. Effective range `[0.5, 20.0]` (values outside
@@ -173,8 +171,6 @@ impl super::RenderNode for GaussianBlurNode {
     }
 }
 
-// SharpenNode
-
 /// Unsharp-mask sharpen: `orig + (orig - blurred) * strength`.
 pub struct SharpenNode {
     /// Blur radius (as the Gaussian sigma) for the unsharp mask. Range `[0.5, 5.0]`.
@@ -204,7 +200,6 @@ impl RenderNodeCpu for SharpenNode {
         let Some(blur) = separable_blur_f32(rgba, w, h, self.radius) else {
             return;
         };
-        // Sharpen the RGB channels; leave alpha unchanged.
         for (px, blurred) in rgba
             .as_chunks_mut::<4>()
             .0
@@ -265,8 +260,6 @@ impl super::RenderNode for SharpenNode {
         encode_combine_pass(ctx, &pd.combine, input, outputs[1], outputs[2]);
     }
 }
-
-// GPU pipeline construction
 
 #[cfg(feature = "wgpu")]
 struct BlurPipeline {
@@ -577,8 +570,6 @@ fn pack_blur_uniforms(direction: [f32; 2], tap_count: u32, weights: &[f32; 16]) 
     b
 }
 
-// MotionBlurNode
-
 /// GPU-native motion blur via exponential-decay accumulation.
 ///
 /// Each frame the node blends the current frame with a persistent accumulation of
@@ -647,7 +638,6 @@ impl RenderNodeCpu for MotionBlurNode {
                 for (cur, prv) in rgba.iter_mut().zip(p.iter()) {
                     *cur = lerp_u8(f32::from(*cur), f32::from(*prv), weight);
                 }
-                // Reuse the retained buffer's allocation for the new output.
                 p.copy_from_slice(rgba);
             }
             // First frame (or a size change): no blur; seed the accumulation.
@@ -914,7 +904,6 @@ mod tests {
     #[test]
     fn sharpen_strength_zero_should_be_a_noop() {
         let (w, h) = (8u32, 8u32);
-        // A horizontal gradient.
         let mut frame = vec![0u8; (w * h * 4) as usize];
         for (i, px) in frame.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let x = (i as u32 % w) as u8;

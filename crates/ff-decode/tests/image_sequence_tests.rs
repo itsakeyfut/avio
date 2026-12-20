@@ -7,8 +7,6 @@ use ff_decode::{HardwareAccel, VideoDecoder};
 mod fixtures;
 use fixtures::assets_dir;
 
-// Helpers
-
 /// RAII guard that deletes a directory tree on drop.
 struct TempDir(PathBuf);
 

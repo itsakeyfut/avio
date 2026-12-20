@@ -223,7 +223,6 @@ impl VideoDecoderInner {
             dst_frame.set_height(dst_height as i32);
             dst_frame.set_format(dst_format);
 
-            // Allocate buffer for destination frame
             dst_frame.get_buffer(0).map_err(|e| DecodeError::Ffmpeg {
                 code: e.code(),
                 message: format!(
@@ -245,13 +244,9 @@ impl VideoDecoderInner {
                     message: format!("Failed to scale frame: {e}"),
                 })?;
 
-            // Copy timestamp
             dst_frame.set_pts(self.frame.pts());
 
-            // Convert to VideoFrame
             let video_frame = self.av_frame_to_video_frame(&dst_frame)?;
-
-            // dst_frame is automatically freed when it drops at scope end
 
             Ok(video_frame)
         }

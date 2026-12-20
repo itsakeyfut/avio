@@ -9,10 +9,6 @@ use crate::error::DecodeError;
 use super::VideoDecoder;
 
 impl VideoDecoder {
-    // =========================================================================
-    // Decoding Methods
-    // =========================================================================
-
     /// Decodes the next video frame.
     ///
     /// This method reads and decodes a single frame from the video stream.
@@ -73,7 +69,6 @@ impl VideoDecoder {
         start: Duration,
         end: Duration,
     ) -> Result<Vec<VideoFrame>, DecodeError> {
-        // Validate range
         if start >= end {
             return Err(DecodeError::DecodingFailed {
                 timestamp: Some(start),
@@ -86,18 +81,15 @@ impl VideoDecoder {
         // Seek to start position (keyframe mode for efficiency)
         self.seek(start, crate::SeekMode::Keyframe)?;
 
-        // Collect frames in the range
         let mut frames = Vec::new();
 
         while let Some(frame) = self.decode_one()? {
             let frame_time = frame.timestamp().as_duration();
 
-            // Stop if we've passed the end of the range
             if frame_time >= end {
                 break;
             }
 
-            // Only collect frames within the range
             if frame_time >= start {
                 frames.push(frame);
             }
@@ -106,10 +98,6 @@ impl VideoDecoder {
 
         Ok(frames)
     }
-
-    // =========================================================================
-    // Seeking Methods
-    // =========================================================================
 
     /// Seeks to a specified position in the video stream.
     ///
@@ -184,10 +172,6 @@ impl VideoDecoder {
         self.inner.flush();
     }
 
-    // =========================================================================
-    // Frame Extraction Methods
-    // =========================================================================
-
     /// Returns the video frame whose presentation timestamp is closest to and
     /// at or after `timestamp`.
     ///
@@ -236,10 +220,6 @@ impl VideoDecoder {
         }
     }
 
-    // =========================================================================
-    // Thumbnail Generation Methods
-    // =========================================================================
-
     /// Generates a thumbnail at a specific timestamp.
     ///
     /// This method seeks to the specified position, decodes a frame, and scales
@@ -268,10 +248,10 @@ impl VideoDecoder {
         width: u32,
         height: u32,
     ) -> Result<Option<VideoFrame>, DecodeError> {
-        // 1. Seek to the specified position (keyframe mode for speed)
+        // Keyframe mode for speed.
         self.seek(position, crate::SeekMode::Keyframe)?;
 
-        // 2. Decode one frame — Ok(None) means no frame at this position
+        // Ok(None) means no frame at this position.
         match self.decode_one()? {
             Some(frame) => self.inner.scale_frame(&frame, width, height).map(Some),
             None => Ok(None),
@@ -305,7 +285,6 @@ impl VideoDecoder {
         width: u32,
         height: u32,
     ) -> Result<Vec<VideoFrame>, DecodeError> {
-        // Validate count
         if count == 0 {
             return Err(DecodeError::DecodingFailed {
                 timestamp: None,
@@ -315,7 +294,6 @@ impl VideoDecoder {
 
         let duration = self.duration();
 
-        // Check if duration is valid
         if duration.is_zero() {
             return Err(DecodeError::DecodingFailed {
                 timestamp: None,
@@ -323,10 +301,8 @@ impl VideoDecoder {
             });
         }
 
-        // Calculate interval between thumbnails
         let interval_nanos = duration.as_nanos() / count as u128;
 
-        // Generate thumbnails
         let mut thumbnails = Vec::with_capacity(count);
 
         for i in 0..count {

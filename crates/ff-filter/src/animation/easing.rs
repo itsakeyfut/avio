@@ -81,8 +81,6 @@ impl Easing {
     }
 }
 
-// Cubic Bézier helpers (P0=0, P3=1)
-
 /// X position on the Bézier curve at parameter `t`.
 fn bez_x(t: f64, p1x: f64, p2x: f64) -> f64 {
     let u = 1.0 - t;
@@ -135,7 +133,6 @@ mod tests {
 
     #[test]
     fn linear_easing_should_return_half_at_midpoint() {
-        // Build a [0 s → 0.0, 1 s → 1.0] track with Linear easing.
         let track = AnimationTrack::new()
             .push(Keyframe::new(Duration::ZERO, 0.0_f64, Easing::Linear))
             .push(Keyframe::new(

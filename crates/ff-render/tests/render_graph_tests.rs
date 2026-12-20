@@ -10,8 +10,6 @@ use ff_render::{
     TransformNode, YuvFormat, YuvUploadNode,
 };
 
-// Helpers
-
 fn solid_rgba(r: u8, g: u8, b: u8, a: u8, w: u32, h: u32) -> Vec<u8> {
     let n = (w * h * 4) as usize;
     let mut v = Vec::with_capacity(n);
@@ -23,8 +21,6 @@ fn solid_rgba(r: u8, g: u8, b: u8, a: u8, w: u32, h: u32) -> Vec<u8> {
     }
     v
 }
-
-// ColorGradeNode
 
 #[test]
 fn color_grade_node_brightness_boost_should_increase_rgb_channels() {
@@ -66,8 +62,6 @@ fn color_grade_node_saturation_zero_should_produce_equal_rgb_channels() {
     );
 }
 
-// ScaleNode
-
 #[test]
 fn scale_node_cpu_path_is_passthrough_and_returns_input_unchanged() {
     // ScaleNode CPU path is not implemented (GPU-only resize).  The node must
@@ -77,8 +71,6 @@ fn scale_node_cpu_path_is_passthrough_and_returns_input_unchanged() {
     let out = graph.process_cpu(&rgba, 4, 4);
     assert_eq!(out, rgba, "ScaleNode CPU path must be a passthrough");
 }
-
-// OverlayNode
 
 #[test]
 fn overlay_node_fully_opaque_overlay_should_replace_base_color() {
@@ -94,8 +86,6 @@ fn overlay_node_fully_opaque_overlay_should_replace_base_color() {
     );
 }
 
-// CrossfadeNode
-
 #[test]
 fn crossfade_node_half_factor_should_average_from_and_to_colors() {
     let from = solid_rgba(0, 0, 0, 255, 2, 2);
@@ -109,8 +99,6 @@ fn crossfade_node_half_factor_should_average_from_and_to_colors() {
         "factor=0.5 must blend R to ≈100; got {r}"
     );
 }
-
-// BlendModeNode
 
 #[test]
 fn blend_mode_multiply_node_should_darken_base() {
@@ -152,8 +140,6 @@ fn blend_mode_normal_at_zero_opacity_should_leave_base_unchanged() {
     assert_eq!(out[2], 50, "opacity=0.0 must leave B unchanged");
 }
 
-// TransformNode
-
 #[test]
 fn transform_node_identity_cpu_should_return_input_unchanged() {
     let rgba = solid_rgba(77, 88, 99, 255, 4, 4);
@@ -162,8 +148,6 @@ fn transform_node_identity_cpu_should_return_input_unchanged() {
     let out = graph.process_cpu(&rgba, 4, 4);
     assert_eq!(out, rgba, "identity transform must return input unchanged");
 }
-
-// ChromaKeyNode
 
 #[test]
 fn chroma_key_node_pure_green_pixels_should_become_transparent() {
@@ -190,8 +174,6 @@ fn chroma_key_node_non_key_pixel_should_remain_opaque() {
     );
 }
 
-// ShapeMaskNode
-
 #[test]
 fn shape_mask_node_covering_rectangle_should_preserve_base_alpha() {
     let rgba = solid_rgba(128, 64, 32, 200, 2, 2);
@@ -212,8 +194,6 @@ fn shape_mask_node_should_zero_alpha_outside_the_rectangle() {
     assert_eq!(out[15], 0, "a pixel outside the rectangle must be hidden");
 }
 
-// LumaMaskNode
-
 #[test]
 fn luma_mask_node_bright_frame_should_preserve_alpha() {
     // The node masks by the luma of the frame it is handed: bright keeps.
@@ -232,8 +212,6 @@ fn luma_mask_node_dark_frame_should_zero_alpha() {
     let out = graph.process_cpu(&rgba, 2, 2);
     assert_eq!(out[3], 0, "luma≈0 must produce alpha=0");
 }
-
-// AlphaMatteNode
 
 #[test]
 fn alpha_matte_node_transparent_fg_should_reveal_background() {
@@ -268,8 +246,6 @@ fn alpha_matte_node_opaque_fg_should_show_foreground() {
         out[2]
     );
 }
-
-// YuvUploadNode
 
 #[test]
 fn yuv_upload_node_cpu_black_frame_should_produce_near_black_rgba() {
@@ -321,8 +297,6 @@ fn yuv_upload_node_cpu_white_frame_should_produce_near_white_rgba() {
         out[2]
     );
 }
-
-// Multi-node pipeline
 
 #[test]
 fn multi_node_pipeline_brightness_then_multiply_should_accumulate() {

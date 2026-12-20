@@ -15,8 +15,6 @@ use std::process::Command;
 use ff_filter::LoudnessMeter;
 use fixtures::{FileGuard, test_output_path};
 
-// Reference signal generation
-
 /// Generates a 5-second 1 kHz sine wave normalised to `target_lufs` using
 /// `ffmpeg`'s `loudnorm` filter and writes it to `path` as a WAV file.
 ///

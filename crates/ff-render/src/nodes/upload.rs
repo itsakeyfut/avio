@@ -29,8 +29,6 @@ enum PlaneLayout {
     SemiPlanar10,
 }
 
-// Pipeline cache
-
 #[cfg(feature = "wgpu")]
 struct YuvPipeline {
     render_pipeline: wgpu::RenderPipeline,
@@ -42,8 +40,6 @@ struct YuvPipeline {
     cr_tex: Option<wgpu::Texture>,
     uniform_buf: wgpu::Buffer,
 }
-
-// YuvUploadNode
 
 /// Upload raw YUV plane buffers to the GPU and convert to RGBA in a fragment
 /// shader, bypassing CPU-side `sws_scale`.
@@ -237,8 +233,6 @@ fn chroma_divs(format: YuvFormat) -> (u32, u32) {
     }
 }
 
-// CPU path
-
 impl RenderNodeCpu for YuvUploadNode {
     fn process_cpu(&self, rgba: &mut [u8], w: u32, h: u32) {
         if self.y_plane.is_empty() || self.width == 0 || self.height == 0 {
@@ -380,8 +374,6 @@ fn write_ycbcr_rgba(rgba: &mut [u8], idx: usize, y_val: f32, cb: f32, cr: f32) {
     rgba[idx + 3] = 255;
 }
 
-// GPU path
-
 #[cfg(feature = "wgpu")]
 impl YuvUploadNode {
     #[allow(clippy::too_many_lines, clippy::similar_names)]
@@ -512,7 +504,6 @@ impl YuvUploadNode {
                 })
             };
 
-            // Y luma plane (full resolution).
             let y_tex = plane_tex("YuvUpload Y", luma_format, self.width, self.height);
             // Cb, or the interleaved Cb/Cr plane for a semi-planar layout
             // (sub-sampled either way).
@@ -526,7 +517,6 @@ impl YuvUploadNode {
                 cw,
                 ch,
             );
-            // Cr chroma plane (sub-sampled) — planar layouts only.
             let cr_tex = planar.then(|| plane_tex("YuvUpload Cr", chroma_format, cw, ch));
 
             // Uniform buffer: [chroma_x_div, chroma_y_div, pad, pad] = 16 bytes.
@@ -719,7 +709,6 @@ mod tests {
     #[test]
     fn chroma_dims_420p_should_halve_both_dimensions() {
         assert_eq!(chroma_dims(YuvFormat::Yuv420p, 4, 4), (2, 2));
-        // Odd dimensions: ceiling division.
         assert_eq!(chroma_dims(YuvFormat::Yuv420p, 3, 3), (2, 2));
     }
 

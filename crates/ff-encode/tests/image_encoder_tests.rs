@@ -11,8 +11,6 @@ use fixtures::{
     test_output_path,
 };
 
-// Baseline tests
-
 #[test]
 fn encode_jpeg_should_produce_valid_output() {
     let output_path = test_output_path("test_image.jpg");
@@ -93,8 +91,6 @@ fn build_with_unsupported_extension_should_return_error() {
     let result = ImageEncoder::create("out.avi").build();
     assert!(result.is_err(), "expected error for unsupported extension");
 }
-
-// Dimension tests
 
 #[test]
 fn encode_jpeg_with_explicit_dimensions_should_produce_valid_output() {
@@ -180,8 +176,6 @@ fn encode_jpeg_with_only_width_should_produce_valid_output() {
 
     assert_valid_output_file(&output_path);
 }
-
-// Quality tests
 
 #[test]
 fn encode_jpeg_with_quality_should_produce_valid_output() {
@@ -277,8 +271,6 @@ fn encode_png_with_quality_should_produce_valid_output() {
     assert_valid_output_file(&output_path);
 }
 
-// Pixel format tests
-
 #[test]
 fn encode_jpeg_with_pixel_format_should_produce_valid_output() {
     let output_path = test_output_path("test_image_pixfmt.jpg");
@@ -334,8 +326,6 @@ fn encode_png_with_rgb24_pixel_format_should_produce_valid_output() {
 
     assert_valid_output_file(&output_path);
 }
-
-// File creation and round-trip tests
 
 #[test]
 fn new_with_missing_parent_dir_should_return_error() {

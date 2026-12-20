@@ -27,10 +27,6 @@ use crate::codec_utils_inner::{
 };
 use crate::error::StreamError;
 
-// ============================================================================
-// MuxerCore
-// ============================================================================
-
 /// Shared `FFmpeg` context owner for all streaming outputs.
 ///
 /// Created by each inner type's `open_unsafe` via [`MuxerCore::new`] after the
@@ -154,7 +150,6 @@ impl MuxerCore {
             || src_h != self.enc_height
             || src_fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_NONE;
 
-        // (Re)create SwsContext when source properties change.
         if needs_conversion
             && (self.last_sws_src_fmt != Some(src_fmt)
                 || self.last_sws_src_w != Some(src_w)
@@ -183,7 +178,6 @@ impl MuxerCore {
             self.last_sws_src_h = Some(src_h);
         }
 
-        // Configure and allocate the encoder frame (common to both paths).
         self.vid_enc_frame
             .set_format(AVPixelFormat_AV_PIX_FMT_YUV420P);
         self.vid_enc_frame.set_width(self.enc_width);
@@ -196,7 +190,6 @@ impl MuxerCore {
         }
 
         if needs_conversion {
-            // Scale/convert the source into the encoder frame.
             let src_planes: Vec<&[u8]> = frame.planes().iter().map(AsRef::as_ref).collect();
             let src_strides: Vec<i32> = frame.strides().iter().map(|&s| s as i32).collect();
 
@@ -276,7 +269,6 @@ impl MuxerCore {
         let in_rate = frame.sample_rate() as i32;
         let in_channels = frame.channels() as i32;
 
-        // (Re)create SwrContext when input parameters change.
         if self.last_swr_in_fmt != Some(in_fmt)
             || self.last_swr_in_rate != Some(in_rate)
             || self.last_swr_in_channels != Some(in_channels)
@@ -307,7 +299,6 @@ impl MuxerCore {
             self.last_swr_in_channels = Some(in_channels);
         }
 
-        // Prepare the encoder frame.
         self.aud_enc_frame
             .set_format(ff_sys::swresample::sample_format::FLTP);
         self.aud_enc_frame.set_sample_rate(self.aud_sample_rate);
@@ -321,7 +312,6 @@ impl MuxerCore {
             return;
         }
 
-        // Resample the input into the encoder frame's planes.
         let in_planes: Vec<&[u8]> = frame.planes().iter().map(Vec::as_slice).collect();
         let in_count = frame.samples() as i32;
         let samples_out = if let Some(swr) = self.swr_ctx.as_mut() {
@@ -369,7 +359,6 @@ impl MuxerCore {
     /// `self` must have been initialised by the enclosing inner type's
     /// `open_unsafe`. This method must be called at most once.
     pub(crate) unsafe fn flush_and_close_unsafe(&mut self) {
-        // Flush video encoder
         let _ = self.vid_enc_ctx.send_frame(None);
         drain_encoder(
             &mut self.vid_enc_ctx,
@@ -382,7 +371,6 @@ impl MuxerCore {
             },
         );
 
-        // Flush audio encoder
         if self.aud_out_stream_idx >= 0 && self.aud_enc_ctx.is_some() {
             // Drain any remaining resampler buffered samples.
             if self.swr_ctx.is_some() {
@@ -430,7 +418,6 @@ impl MuxerCore {
                 }
             }
 
-            // Flush the AAC encoder itself.
             if let Some(aud_ctx) = self.aud_enc_ctx.as_mut() {
                 let _ = aud_ctx.send_frame(None);
                 let aud_frame_period = AVRational {
@@ -447,7 +434,6 @@ impl MuxerCore {
             }
         }
 
-        // Write trailer
         // The owned `out_ctx` closes its `pb` (if still open, i.e. RTMP/SRT) and
         // frees the context on drop, so no manual close/free is needed here.
         let _ = self.out_ctx.write_trailer();

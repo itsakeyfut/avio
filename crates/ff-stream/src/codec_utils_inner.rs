@@ -26,10 +26,6 @@ use ff_format::{PixelFormat, SampleFormat};
 
 use crate::error::StreamError;
 
-// ============================================================================
-// Error helpers
-// ============================================================================
-
 /// Map an `FFmpeg` negative return code to [`StreamError::Ffmpeg`].
 pub(crate) fn ffmpeg_err(code: i32) -> StreamError {
     StreamError::Ffmpeg {
@@ -45,10 +41,6 @@ pub(crate) fn ffmpeg_err_msg(msg: &str) -> StreamError {
         message: msg.to_owned(),
     }
 }
-
-// ============================================================================
-// Encoder selection helpers
-// ============================================================================
 
 /// Return the best available H.264 encoder.
 ///
@@ -113,10 +105,6 @@ pub(crate) unsafe fn open_aac_encoder(
     );
     Ok(enc)
 }
-
-// ============================================================================
-// Format conversion helpers
-// ============================================================================
 
 /// Map a [`PixelFormat`] to the corresponding `AVPixelFormat` constant.
 ///
@@ -218,7 +206,6 @@ pub(crate) fn drain_encoder(
             pkt.set_duration(frame_dur_enc_tb);
         }
 
-        // Rescale pts/dts/duration from encoder time_base to stream time_base.
         pkt.rescale_ts(enc_tb, stream_tb);
 
         pkt.set_stream_index(stream_idx as i32);

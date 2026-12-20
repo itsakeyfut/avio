@@ -13,10 +13,6 @@ use super::context::RenditionState;
 use super::streams::{detect_fps, open_aac_encoder, select_h264_encoder};
 use super::{ffmpeg_err, ffmpeg_err_msg};
 
-// ============================================================================
-// Single-rendition DASH write loop
-// ============================================================================
-
 pub(super) unsafe fn write_dash_unsafe(
     input_path: &str,
     output_dir: &str,
@@ -24,7 +20,6 @@ pub(super) unsafe fn write_dash_unsafe(
 ) -> Result<(), StreamError> {
     ff_sys::ensure_initialized();
 
-    // 1. Open input
     // The owned demux context frees itself (closing the input) on every early
     // return below, so no manual teardown is needed on any path.
     let mut input_ctx = ff_sys::InputFormatContext::open(std::path::Path::new(input_path))
@@ -34,7 +29,6 @@ pub(super) unsafe fn write_dash_unsafe(
         .find_stream_info()
         .map_err(|e| ffmpeg_err(e.code()))?;
 
-    // 2. Locate video and audio streams
     let nb_streams = input_ctx.nb_streams() as usize;
     let mut video_stream_idx: i32 = -1;
     let mut audio_stream_idx: i32 = -1;
@@ -57,7 +51,6 @@ pub(super) unsafe fn write_dash_unsafe(
         });
     }
 
-    // 3. Read video stream properties
     let vid_stream = input_ctx
         .stream(video_stream_idx as usize)
         .ok_or_else(|| ffmpeg_err_msg("video stream not found"))?;
@@ -72,10 +65,8 @@ pub(super) unsafe fn write_dash_unsafe(
     );
     let fps_int = video_fps.round().max(1.0) as i32;
 
-    // Compute keyframe interval from segment duration and fps
     let keyframe_interval = (segment_duration_secs * fps_int as f64).round().max(1.0) as u32;
 
-    // 4. Open input video decoder
     let vid_codec_id = vid_par.codec_id();
     let vid_decoder = ff_sys::Codec::find_decoder(vid_codec_id)
         .ok_or_else(|| ffmpeg_err_msg("no video decoder available for input stream"))?;
@@ -91,7 +82,6 @@ pub(super) unsafe fn write_dash_unsafe(
         .open_codec(vid_decoder)
         .map_err(|e| ffmpeg_err(e.code()))?;
 
-    // 5. Open input audio decoder (optional)
     let mut aud_dec_ctx: Option<ff_sys::CodecContext> = None;
     let mut aud_sample_rate: i32 = 44100;
     let mut aud_nb_channels: i32 = 2;
@@ -128,7 +118,6 @@ pub(super) unsafe fn write_dash_unsafe(
         }
     }
 
-    // 6. Allocate DASH output context
     // Both `input_ctx` and `out_ctx` are owned: every early return below drops
     // them (closing the input / the output's `pb` and freeing) with no manual
     // teardown on any path.
@@ -138,7 +127,6 @@ pub(super) unsafe fn write_dash_unsafe(
         ff_sys::OutputFormatContext::new(Some("dash"), std::path::Path::new(&manifest_path))
             .map_err(|e| ffmpeg_err(e.code()))?;
 
-    // 7. Set DASH muxer options
     let seg_duration_str = format!("{}", segment_duration_secs as u32);
     if let Ok(c_seg_dur) = CString::new(seg_duration_str.as_str())
         && let Err(e) = out_ctx.set_opt(c"seg_duration", &c_seg_dur)
@@ -150,7 +138,6 @@ pub(super) unsafe fn write_dash_unsafe(
         );
     }
 
-    // 8. Open H.264 video encoder
     let vid_enc_codec = select_h264_encoder().ok_or_else(|| {
         ffmpeg_err_msg("no H.264 encoder available (tried h264_nvenc, h264_qsv, h264_amf, h264_videotoolbox, libx264, mpeg4)")
     })?;
@@ -177,7 +164,6 @@ pub(super) unsafe fn write_dash_unsafe(
         .open_codec(vid_enc_codec)
         .map_err(|e| ffmpeg_err(e.code()))?;
 
-    // 9. Add video output stream
     let vid_out_stream_idx = out_ctx
         .new_stream(Some(&vid_enc_codec))
         .map_err(|e| ffmpeg_err(e.code()))? as i32;
@@ -186,7 +172,6 @@ pub(super) unsafe fn write_dash_unsafe(
         .apply_stream_params_from_context(vid_out_stream_idx as usize, &vid_enc_ctx)
         .map_err(|e| ffmpeg_err(e.code()))?;
 
-    // 10. Open AAC audio encoder and add audio stream (optional)
     let mut aud_enc_ctx: Option<ff_sys::CodecContext> = None;
     let mut aud_out_stream_idx: i32 = -1;
     let mut swr_ctx: Option<ff_sys::ResampleContext> = None;
@@ -211,7 +196,6 @@ pub(super) unsafe fn write_dash_unsafe(
                         log::warn!("dash audio stream codecpar copy failed");
                     }
 
-                    // Set up resampler: decoded audio → FLTP at aud_sample_rate.
                     if let Some(dec) = aud_dec_ctx.as_ref() {
                         if let Ok(swr) = ff_sys::ResampleContext::new(
                             ctx.ch_layout(),
@@ -245,7 +229,6 @@ pub(super) unsafe fn write_dash_unsafe(
         }
     }
 
-    // 11. Open output file and write header
     if let Err(e) = out_ctx.open_io(std::path::Path::new(&manifest_path)) {
         return Err(ffmpeg_err(e.code()));
     }
@@ -266,7 +249,6 @@ pub(super) unsafe fn write_dash_unsafe(
         audio_stream_idx >= 0
     );
 
-    // 12. Allocate frame and packet buffers
     // Owned frames/packet: each frees exactly once on drop. On the error arm any
     // successfully-allocated locals drop at the end of this statement.
     let (
@@ -288,7 +270,6 @@ pub(super) unsafe fn write_dash_unsafe(
         return Err(ffmpeg_err_msg("cannot allocate frame or packet"));
     };
 
-    // 13. Decode–encode loop
     let mut video_frame_count: u64 = 0;
     let mut audio_sample_count: i64 = 0;
     let mut sws_ctx: Option<ff_sys::ScaleContext> = None;
@@ -324,7 +305,6 @@ pub(super) unsafe fn write_dash_unsafe(
         let stream_idx = pkt.stream_index();
 
         if stream_idx == video_stream_idx {
-            // Video path
             if vid_dec_ctx.send_packet(&pkt).is_err() {
                 pkt.unref();
                 continue;
@@ -332,7 +312,6 @@ pub(super) unsafe fn write_dash_unsafe(
             pkt.unref();
 
             while let Ok(ReceiveOutcome::Frame) = vid_dec_ctx.receive_frame(&mut vid_dec_frame) {
-                // Force keyframe at intervals
                 vid_dec_frame.set_pict_type(
                     if video_frame_count.is_multiple_of(u64::from(keyframe_interval)) {
                         AVPictureType_AV_PICTURE_TYPE_I
@@ -341,12 +320,10 @@ pub(super) unsafe fn write_dash_unsafe(
                     },
                 );
 
-                // Convert decoded frame to YUV420P at encoder dimensions
                 let src_fmt = vid_dec_frame.format();
                 let src_w = vid_dec_frame.width();
                 let src_h = vid_dec_frame.height();
 
-                // Recreate SwsContext when source properties change
                 if last_src_fmt != Some(src_fmt)
                     || last_src_w != Some(src_w)
                     || last_src_h != Some(src_h)
@@ -371,7 +348,6 @@ pub(super) unsafe fn write_dash_unsafe(
                     }
                 }
 
-                // Prepare encoder frame
                 vid_enc_frame.set_format(AVPixelFormat_AV_PIX_FMT_YUV420P);
                 vid_enc_frame.set_width(enc_width);
                 vid_enc_frame.set_height(enc_height);
@@ -390,7 +366,6 @@ pub(super) unsafe fn write_dash_unsafe(
                     continue;
                 }
 
-                // Scale decoded frame into encoder frame
                 let scaled = if let Some(sws) = sws_ctx.as_mut() {
                     sws.scale_frames(&vid_dec_frame, &mut vid_enc_frame).is_ok()
                 } else {
@@ -415,7 +390,6 @@ pub(super) unsafe fn write_dash_unsafe(
             && let Some(aud_dec) = aud_dec_ctx.as_mut()
             && let Some(aud_enc) = aud_enc_ctx.as_mut()
         {
-            // Audio path
             if aud_dec.send_packet(&pkt).is_err() {
                 pkt.unref();
                 continue;
@@ -439,7 +413,6 @@ pub(super) unsafe fn write_dash_unsafe(
                     continue;
                 }
 
-                // Resample the decoded planes into the encoder frame.
                 let in_planes: Vec<&[u8]> =
                     (0..).map_while(|i| aud_dec_frame.audio_plane(i)).collect();
                 let in_count = aud_dec_frame.nb_samples();
@@ -475,7 +448,6 @@ pub(super) unsafe fn write_dash_unsafe(
         }
     }
 
-    // 14. Flush encoders
     let _ = vid_enc_ctx.send_frame(None);
     crate::codec_utils_inner::drain_encoder(
         &mut vid_enc_ctx,
@@ -486,7 +458,6 @@ pub(super) unsafe fn write_dash_unsafe(
     );
 
     if let Some(aud_enc) = aud_enc_ctx.as_mut() {
-        // Flush resampler
         if swr_ctx.is_some() {
             let enc_frame_size = if aud_enc.frame_size() > 0 {
                 aud_enc.frame_size()
@@ -536,7 +507,6 @@ pub(super) unsafe fn write_dash_unsafe(
         );
     }
 
-    // 15. Finalize
     let _ = out_ctx.write_trailer();
     // pb was already closed via close_io after the header; skip double-close.
 
@@ -551,10 +521,6 @@ pub(super) unsafe fn write_dash_unsafe(
     Ok(())
 }
 
-// ============================================================================
-// ABR multi-representation DASH write loop
-// ============================================================================
-
 pub(super) unsafe fn write_dash_abr_unsafe(
     input_path: &str,
     output_dir: &str,
@@ -563,7 +529,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
 ) -> Result<(), StreamError> {
     ff_sys::ensure_initialized();
 
-    // 1. Open input
     // The owned demux context frees itself (closing the input) on every early
     // return below, so no manual teardown is needed on any path.
     let mut input_ctx = ff_sys::InputFormatContext::open(std::path::Path::new(input_path))
@@ -573,7 +538,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
         .find_stream_info()
         .map_err(|e| ffmpeg_err(e.code()))?;
 
-    // 2. Locate video and audio streams
     let nb_streams = input_ctx.nb_streams() as usize;
     let mut video_stream_idx: i32 = -1;
     let mut audio_stream_idx: i32 = -1;
@@ -596,7 +560,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
         });
     }
 
-    // 3. Read video stream properties
     let vid_stream = input_ctx
         .stream(video_stream_idx as usize)
         .ok_or_else(|| ffmpeg_err_msg("video stream not found"))?;
@@ -610,7 +573,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
     let fps_int = video_fps.round().max(1.0) as i32;
     let keyframe_interval = (segment_duration_secs * fps_int as f64).round().max(1.0) as u32;
 
-    // 4. Open input video decoder
     let vid_codec_id = vid_par.codec_id();
     let vid_decoder = ff_sys::Codec::find_decoder(vid_codec_id)
         .ok_or_else(|| ffmpeg_err_msg("no video decoder available for input stream"))?;
@@ -626,7 +588,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
         .open_codec(vid_decoder)
         .map_err(|e| ffmpeg_err(e.code()))?;
 
-    // 5. Open input audio decoder (optional)
     let mut aud_dec_ctx: Option<ff_sys::CodecContext> = None;
     let mut aud_sample_rate: i32 = 44100;
     let mut aud_nb_channels: i32 = 2;
@@ -663,7 +624,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
         }
     }
 
-    // 6. Allocate DASH output context
     // Both `input_ctx` and `out_ctx` are owned: every early return below drops
     // them (closing the input / the output's `pb` and freeing) with no manual
     // teardown on any path.
@@ -673,7 +633,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
         ff_sys::OutputFormatContext::new(Some("dash"), std::path::Path::new(&manifest_path))
             .map_err(|e| ffmpeg_err(e.code()))?;
 
-    // 7. Set DASH muxer options
     let seg_duration_str = format!("{}", segment_duration_secs as u32);
     if let Ok(c_seg_dur) = CString::new(seg_duration_str.as_str())
         && let Err(e) = out_ctx.set_opt(c"seg_duration", &c_seg_dur)
@@ -685,7 +644,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
         );
     }
 
-    // 8. Select H.264 encoder (shared across all renditions)
     let Some(vid_enc_codec) = select_h264_encoder() else {
         return Err(ffmpeg_err_msg(
             "no H.264 encoder available (tried h264_nvenc, h264_qsv, h264_amf, \
@@ -693,7 +651,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
         ));
     };
 
-    // 9. Create one encoder + output stream per rendition
     // On any error the `rendition_states` Vec drops all prior renditions'
     // owned encoder / scale contexts; only the raw format contexts need
     // explicit teardown.
@@ -749,7 +706,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
         });
     }
 
-    // 10. Open AAC audio encoder and add audio stream (optional)
     let mut aud_enc_ctx: Option<ff_sys::CodecContext> = None;
     let mut aud_out_stream_idx: i32 = -1;
     let mut swr_ctx: Option<ff_sys::ResampleContext> = None;
@@ -810,7 +766,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
         }
     }
 
-    // 11. Open output file and write header
     if let Err(e) = out_ctx.open_io(std::path::Path::new(&manifest_path)) {
         return Err(ffmpeg_err(e.code()));
     }
@@ -831,7 +786,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
         audio_stream_idx >= 0
     );
 
-    // 12. Allocate frame and packet buffers
     // Owned frames/packet: each frees exactly once on drop. On the error arm any
     // successfully-allocated locals drop at the end of this statement.
     let (
@@ -853,7 +807,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
         return Err(ffmpeg_err_msg("cannot allocate frame or packet"));
     };
 
-    // 13. Decode–encode loop
     let mut video_frame_count: u64 = 0;
     let mut audio_sample_count: i64 = 0;
 
@@ -884,7 +837,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
         let stream_idx = pkt.stream_index();
 
         if stream_idx == video_stream_idx {
-            // Video path
             if vid_dec_ctx.send_packet(&pkt).is_err() {
                 pkt.unref();
                 continue;
@@ -905,7 +857,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
                 let src_h = vid_dec_frame.height();
 
                 for state in &mut rendition_states {
-                    // Recreate SwsContext when source properties change
                     if state.last_src_fmt != Some(src_fmt)
                         || state.last_src_w != Some(src_w)
                         || state.last_src_h != Some(src_h)
@@ -972,7 +923,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
             && let Some(aud_dec) = aud_dec_ctx.as_mut()
             && let Some(aud_enc) = aud_enc_ctx.as_mut()
         {
-            // Audio path
             if aud_dec.send_packet(&pkt).is_err() {
                 pkt.unref();
                 continue;
@@ -996,7 +946,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
                     continue;
                 }
 
-                // Resample the decoded planes into the encoder frame.
                 let in_planes: Vec<&[u8]> =
                     (0..).map_while(|i| aud_dec_frame.audio_plane(i)).collect();
                 let in_count = aud_dec_frame.nb_samples();
@@ -1032,7 +981,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
         }
     }
 
-    // 14. Flush encoders
     for state in &mut rendition_states {
         let _ = state.vid_enc_ctx.send_frame(None);
         crate::codec_utils_inner::drain_encoder(
@@ -1094,7 +1042,6 @@ pub(super) unsafe fn write_dash_abr_unsafe(
         );
     }
 
-    // 15. Finalize
     let _ = out_ctx.write_trailer();
 
     // Owned frames/packet, encoder / decoder / resample / scale contexts (including

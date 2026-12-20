@@ -1,9 +1,6 @@
 //! Integration tests for DashOutput::write().
 //!
-//! These tests exercise the full FFmpeg DASH muxing pipeline:
-//! 1. Create a short synthetic input video via `ff_encode`.
-//! 2. Call `DashOutput::write()` on it.
-//! 3. Verify that `manifest.mpd` and at least one segment file are created.
+//! These tests exercise the full FFmpeg DASH muxing pipeline.
 //!
 //! All tests skip gracefully when the required encoder/decoder is unavailable.
 
@@ -17,10 +14,6 @@ use ff_stream::{DashOutput, StreamError};
 use fixtures::{DirGuard, create_test_video, tmp_dir};
 use std::path::PathBuf;
 use std::time::Duration;
-
-// ============================================================================
-// Helpers
-// ============================================================================
 
 /// Runs the full DASH pipeline and returns the output dir + guard if successful.
 /// Returns `None` when encoder/decoder is unavailable (test should skip).
@@ -49,10 +42,6 @@ fn run_dash_write(test_name: &str, segment_secs: u64) -> Option<(PathBuf, DirGua
         Ok(()) => Some((out_dir, guard)),
     }
 }
-
-// ============================================================================
-// Tests
-// ============================================================================
 
 #[test]
 fn write_should_produce_manifest_and_segments() {

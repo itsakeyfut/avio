@@ -35,8 +35,6 @@ pub use transition::{
 pub use upload::{YuvFormat, YuvUploadNode};
 pub use vignette::VignetteNode;
 
-// RenderNodeCpu
-
 /// CPU fallback processing for a render node.
 ///
 /// Implemented by all built-in nodes. Nodes that do not change frame
@@ -79,8 +77,6 @@ pub enum NodeParam {
         invert: bool,
     },
 }
-
-// RenderNode
 
 /// GPU render node. Extends [`RenderNodeCpu`] so both paths are available.
 ///

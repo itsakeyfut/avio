@@ -50,7 +50,6 @@ impl VideoDecoderInner {
         let color_primaries_val = codecpar.color_primaries();
         let codec_id = codecpar.codec_id();
 
-        // Extract frame rate
         let frame_rate = if fps_rational.den != 0 {
             Rational::new(fps_rational.num as i32, fps_rational.den as i32)
         } else {
@@ -66,19 +65,15 @@ impl VideoDecoderInner {
         // than the video holds (#1861).
         let duration = stream_duration(stream, container_micros);
 
-        // Extract pixel format
         let pixel_format = Self::convert_pixel_format(pix_fmt);
 
-        // Extract color information
         let color_space = Self::convert_color_space(color_space_val);
         let color_range = Self::convert_color_range(color_range_val);
         let color_primaries = Self::convert_color_primaries(color_primaries_val);
 
-        // Extract codec
         let codec = Self::convert_codec(codec_id);
         let codec_name = unsafe { Self::extract_codec_name(codec_id) };
 
-        // Build stream info
         let mut builder = VideoStreamInfo::builder()
             .index(stream_index as u32)
             .codec(codec)

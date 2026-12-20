@@ -790,8 +790,6 @@ mod tests {
         );
     }
 
-    // video_layer
-
     #[test]
     fn video_layer_file_clip_should_map_to_file_source() {
         let clip = Clip::new("a.mp4");
@@ -970,8 +968,6 @@ mod tests {
                 .any(|s| matches!(s, FilterStep::XFade { .. }))
         );
     }
-
-    // Per-frame scale/rotation
 
     #[test]
     fn video_layer_animated_scale_should_emit_scale_animated_and_neutralize() {
@@ -1284,8 +1280,6 @@ mod tests {
         assert!(matches!(e[7], FilterStep::XFade { .. }));
     }
 
-    // fit / fill framing (#1422)
-
     #[test]
     fn video_layer_fit_none_should_emit_no_framing_step() {
         let clip = Clip::new("a.mp4"); // fit defaults to None
@@ -1436,8 +1430,6 @@ mod tests {
         );
     }
 
-    // audio_track
-
     #[test]
     fn audio_track_volume_track_should_win() {
         let mut clip = Clip::new("a.mp3").volume(-6.0);
@@ -1583,8 +1575,6 @@ mod tests {
         );
     }
 
-    // audio_volume (shared 3-way merge)
-
     #[test]
     fn audio_volume_should_fall_back_to_timeline_animation() {
         let automation = TrackAutomation {
@@ -1618,8 +1608,6 @@ mod tests {
             AnimatedValue::Static(x) if (x + 6.0).abs() < 1e-9
         ));
     }
-
-    // audio_pan (shared 3-way merge)
 
     #[test]
     fn audio_pan_should_prefer_static_clip_pan() {
@@ -1666,8 +1654,6 @@ mod tests {
             AnimatedValue::Static(x) if (x - 0.8).abs() < 1e-9
         ));
     }
-
-    // realtime_descriptor (single derive → preview)
 
     #[test]
     fn realtime_descriptor_should_carry_no_temporal_or_xfade_steps() {
@@ -1769,8 +1755,6 @@ mod tests {
         let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080, None);
         assert!(matches!(d.composite_op, CompositeOp::Under));
     }
-
-    // per-clip scale / rotation (3-way merge)
 
     #[test]
     fn video_layer_static_scale_should_drive_both_axes() {

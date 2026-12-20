@@ -235,7 +235,6 @@ fn preview_and_export_should_agree_structurally() {
     }
     let timeline = build_timeline(&src);
 
-    // --- preview leg -------------------------------------------------------------
     // Scoped so the runner and its handle (and therefore its decoder threads, which
     // hold the source file open) are dropped before the export reads the same file.
     let state = Arc::new(Mutex::new(PreviewState::default()));
@@ -264,7 +263,6 @@ fn preview_and_export_should_agree_structurally() {
         return;
     };
 
-    // --- export leg --------------------------------------------------------------
     let out = FileGuard::new(test_output_path("preview_export_parity.mp4"));
     if !render_or_skip(timeline.render(out.path(), export_config())) {
         println!("skipping: encoder unavailable");
@@ -284,7 +282,6 @@ fn preview_and_export_should_agree_structurally() {
     // A mid-sequence frame: past any encoder warm-up, still well inside the clip.
     let export_mean = export_means[export_frames / 2];
 
-    // --- structural parity -------------------------------------------------------
     assert_eq!(
         preview_dims,
         (CANVAS_W, CANVAS_H),

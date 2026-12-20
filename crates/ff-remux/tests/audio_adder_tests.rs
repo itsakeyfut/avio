@@ -35,7 +35,6 @@ fn audio_adder_should_fail_when_audio_input_has_no_audio_stream() {
     let _guard_a = FileGuard::new(audio_only_video_path.clone());
     let _guard_o = FileGuard::new(output_path.clone());
 
-    // Build the video source (no audio).
     let mut enc = match VideoEncoder::create(&video_path)
         .video(160, 120, 15.0)
         .video_codec(VideoCodec::Mpeg4)
@@ -107,7 +106,6 @@ fn audio_adder_should_produce_output_with_both_streams() {
     let _guard_a = FileGuard::new(audio_path.clone());
     let _guard_o = FileGuard::new(output_path.clone());
 
-    // Build a silent video (1 s, 15 fps).
     let mut venc = match VideoEncoder::create(&video_path)
         .video(160, 120, 15.0)
         .video_codec(VideoCodec::Mpeg4)
@@ -133,7 +131,6 @@ fn audio_adder_should_produce_output_with_both_streams() {
         return;
     }
 
-    // Build an audio-only file (1 s, 44100 Hz, mono, MP3).
     let mut aenc = match AudioEncoder::create(&audio_path)
         .audio(44100, 1)
         .audio_codec(AudioCodec::Mp3)
@@ -168,7 +165,6 @@ fn audio_adder_should_produce_output_with_both_streams() {
         return;
     }
 
-    // Add audio to video.
     let result = AudioAdder::new(&video_path, &audio_path, &output_path).run();
     match result {
         Ok(()) => {}
@@ -255,7 +251,6 @@ fn audio_adder_loop_audio_should_produce_output_when_audio_is_shorter() {
         return;
     }
 
-    // Add with looping.
     let result = AudioAdder::new(&video_path, &audio_path, &output_path)
         .loop_audio()
         .run();

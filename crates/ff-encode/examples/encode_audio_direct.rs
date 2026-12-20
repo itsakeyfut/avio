@@ -66,8 +66,6 @@ fn main() {
         }
     };
 
-    // Probe source parameters
-
     let probe_dec = match AudioDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -96,8 +94,6 @@ fn main() {
     println!("Output:   {out_name}  codec={codec_str}  bitrate={bitrate}");
     println!();
 
-    // Build encoder directly
-    //
     // AudioEncoder::create() is the low-level entry point.
     // .audio() sets the output sample rate and channel count.
     // .audio_codec() chooses the codec.
@@ -118,8 +114,6 @@ fn main() {
 
     println!("Encoding...");
 
-    // Manual decode → encode loop
-    //
     // Open a second decoder for the actual decode loop (the first was probe-only).
     // push() feeds one decoded frame into the encoder.
 
@@ -151,8 +145,6 @@ fn main() {
         frames += 1;
     }
 
-    // Flush and finalise
-    //
     // finish() flushes buffered frames and writes the container trailer.
 
     if let Err(e) = encoder.finish() {

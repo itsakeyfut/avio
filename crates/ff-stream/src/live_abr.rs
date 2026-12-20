@@ -49,10 +49,6 @@ use crate::live_dash::LiveDashOutput;
 use crate::live_hls::LiveHlsOutput;
 use crate::output::StreamOutput;
 
-// ============================================================================
-// AbrRendition
-// ============================================================================
-
 /// One resolution/bitrate tier in an ABR ladder.
 ///
 /// Each rendition becomes an independent encoder stream. The output files are
@@ -97,10 +93,6 @@ impl AbrRendition {
     }
 }
 
-// ============================================================================
-// LiveAbrFormat
-// ============================================================================
-
 /// Output container format for the ABR ladder.
 pub enum LiveAbrFormat {
     /// Segmented HLS (`.ts` + `index.m3u8`). Writes `master.m3u8` on finish.
@@ -109,10 +101,6 @@ pub enum LiveAbrFormat {
     /// top-level `manifest.mpd` on finish.
     Dash,
 }
-
-// ============================================================================
-// LiveAbrLadder — safe builder + StreamOutput impl
-// ============================================================================
 
 /// Live ABR ladder: fans frames to multiple encoders at different resolutions.
 ///
@@ -312,10 +300,6 @@ impl LiveAbrLadder {
     }
 }
 
-// ============================================================================
-// StreamOutput impl
-// ============================================================================
-
 impl StreamOutput for LiveAbrLadder {
     fn push_video(&mut self, frame: &VideoFrame) -> Result<(), StreamError> {
         if self.finished {
@@ -380,10 +364,6 @@ impl StreamOutput for LiveAbrLadder {
     }
 }
 
-// ============================================================================
-// Playlist writers
-// ============================================================================
-
 /// Write `master.m3u8` listing all rendition variant streams.
 fn write_hls_master(output_dir: &Path, renditions: &[AbrRendition]) -> Result<(), StreamError> {
     use std::fmt::Write as _;
@@ -444,10 +424,6 @@ fn write_dash_manifest(output_dir: &Path, renditions: &[AbrRendition]) -> Result
     );
     Ok(())
 }
-
-// ============================================================================
-// Unit tests
-// ============================================================================
 
 #[cfg(test)]
 mod tests {

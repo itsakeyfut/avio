@@ -225,8 +225,6 @@ const COMPOSITE_CASES: &[(&str, CompositeOp)] = &[
     ("xor", CompositeOp::Xor),
 ];
 
-// Fixtures
-
 fn fixture_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gpu_reference")
 }
@@ -302,8 +300,6 @@ fn layer(blend_mode: BlendMode, composite_op: CompositeOp) -> RealtimeLayer {
     }
 }
 
-// Rendering
-
 /// Composites `bottom` under `top` on the CPU (`RealtimeComposer` = real
 /// libavfilter), returning rgba, or `None` when `FFmpeg` has no filters.
 fn cpu_render(
@@ -345,8 +341,6 @@ fn gpu_render(
     Some(rgba)
 }
 
-// PNG I/O
-
 fn save_rgb(path: &Path, rgba: &[u8]) {
     let mut img = RgbImage::new(SIZE, SIZE);
     for (px, out) in rgba.as_chunks::<4>().0.iter().zip(img.pixels_mut()) {
@@ -380,8 +374,6 @@ fn load(path: &Path, channels: usize) -> Vec<u8> {
         n => panic!("unsupported channel count {n}"),
     }
 }
-
-// Comparison
 
 struct Deviation {
     mean: f64,
@@ -434,8 +426,6 @@ fn deviation(rgba: &[u8], expected: &[u8], channels: usize, skip_saturated: bool
     }
 }
 
-// Generation
-
 /// Regenerates every fixture. Ignored (it writes into the repo) and loud on a missing
 /// adapter or a filterless `FFmpeg`, so it can never report success without having
 /// written the references.
@@ -478,8 +468,6 @@ fn gpu_reference_fixtures_should_regenerate() {
         dir.display()
     );
 }
-
-// Verification
 
 #[test]
 fn blend_mode_gpu_render_should_match_the_ffmpeg_reference_images() {
@@ -551,8 +539,6 @@ fn composite_op_gpu_render_should_match_the_reference_images() {
         failures.join("\n  ")
     );
 }
-
-// Non-vacuity
 
 /// A reference suite passes trivially if the fixtures are all the same image, or all
 /// equal to an input. Needs no GPU, so it guards the fixtures on every machine.

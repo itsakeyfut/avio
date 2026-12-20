@@ -117,7 +117,6 @@ fn bench_context_creation(c: &mut Criterion) {
 fn bench_scaling_algorithms(c: &mut Criterion) {
     let (src_width, src_height, src_data) = load_test_image();
 
-    // Downscale to 720p
     let dst_width: i32 = 1280;
     let dst_height: i32 = 720;
 

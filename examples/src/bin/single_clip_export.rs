@@ -17,7 +17,6 @@ fn main() -> BoxResult<()> {
     let tmp = tempfile::tempdir()?;
     let input = resolve_input(&args, tmp.path())?;
 
-    // ── Probe input for canvas dimensions + duration ──────────────────────────
     let in_info = avio::open(&input)?;
     let in_video = in_info.video_streams();
     let Some(v) = in_video.first() else {
@@ -28,7 +27,6 @@ fn main() -> BoxResult<()> {
     let fps = rate.as_f64();
     let in_duration = in_info.duration();
 
-    // ── Build a single-clip timeline and render ───────────────────────────────
     let output = tmp.path().join("export.mp4");
     let timeline = Timeline::builder()
         .canvas(canvas_w, canvas_h)
@@ -41,7 +39,6 @@ fn main() -> BoxResult<()> {
     );
     timeline.render(&output, EncoderConfig::builder().build())?;
 
-    // ── Verify the rendered output ────────────────────────────────────────────
     let size = std::fs::metadata(&output).map(|m| m.len()).unwrap_or(0);
     let mut report = Report::new("single_clip_export");
     report.check("output file is non-empty", size > 0);

@@ -15,8 +15,6 @@ use std::time::Duration;
 use ff_filter::{AnimatedValue, RealtimeLayerDescriptor, XfadeTransition};
 use ff_format::{Color, TextSpec};
 
-// SceneSource
-
 /// The video source backing a [`ScenePlacement`]: a decoded media file, or a
 /// generated (solid-colour / text) source rendered without a file — the preview
 /// counterpart of the engine's `ClipSource`. Generated sources are produced by
@@ -44,8 +42,6 @@ impl SceneSource {
     }
 }
 
-// Scene
-
 /// A whole timeline's worth of playback work, described without the editing model.
 #[derive(Debug, Clone)]
 pub struct Scene {
@@ -63,8 +59,6 @@ pub struct Scene {
     pub audio_tracks: Vec<SceneAudioTrack>,
 }
 
-// SceneVideoTrack
-
 /// One video track: an ordered list of clip placements along the timeline. The
 /// track's index in [`Scene::video_tracks`] is its compositing order (`0` = base).
 #[derive(Debug, Clone)]
@@ -72,8 +66,6 @@ pub struct SceneVideoTrack {
     /// Placements in timeline order.
     pub placements: Vec<ScenePlacement>,
 }
-
-// ScenePlacement
 
 /// One video clip placed on the timeline.
 ///
@@ -134,16 +126,12 @@ pub struct ScenePlacement {
     pub pan: AnimatedValue<f64>,
 }
 
-// SceneAudioTrack
-
 /// One dedicated audio-only track (A1, A2, …).
 #[derive(Debug, Clone)]
 pub struct SceneAudioTrack {
     /// Placements in timeline order.
     pub placements: Vec<SceneAudioPlacement>,
 }
-
-// SceneAudioPlacement
 
 /// One audio-only clip placed on the timeline.
 #[derive(Debug, Clone)]

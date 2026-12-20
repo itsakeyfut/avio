@@ -167,7 +167,6 @@ fn multi_track_composition_should_produce_valid_mp4_output() {
         }
     };
 
-    // Pull video frames from the composer and push to encoder.
     let mut video_frame_count = 0usize;
     loop {
         match composer.pull_video() {
@@ -198,7 +197,6 @@ fn multi_track_composition_should_produce_valid_mp4_output() {
         }
     }
 
-    // Pull audio frames from the mixer and push to encoder.
     loop {
         match mixer.pull_audio() {
             Ok(Some(audio_frame)) => {
@@ -493,8 +491,6 @@ fn audio_concatenator_should_produce_output_longer_than_single_clip() {
     );
 }
 
-// Animation integration tests
-
 /// Verifies that `AnimatedValue::Track` for `opacity` causes the composited
 /// luma to decrease as the layer fades from fully opaque to fully transparent.
 ///
@@ -569,7 +565,6 @@ fn animated_opacity_fade_should_darken_composite_over_time() {
         }
     };
 
-    // Collect center-pixel luma for every frame
     let cx = (W / 2) as usize;
     let cy = (H / 2) as usize;
     let mut lumas: Vec<f64> = Vec::with_capacity(FADE_FRAMES);
@@ -755,8 +750,6 @@ fn compositor_should_evaluate_per_frame_scale_and_rotation() {
         FRAMES - 1
     );
 }
-
-// Packed-F32 stereo audio frame with constant amplitude
 
 fn constant_amplitude_frame(amplitude: f32, samples: usize, sample_rate: u32) -> AudioFrame {
     let channels = 2usize;

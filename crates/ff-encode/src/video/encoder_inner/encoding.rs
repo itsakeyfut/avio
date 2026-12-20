@@ -44,7 +44,6 @@ impl VideoEncoderInner {
         loop {
             match codec_ctx.receive_packet(&mut packet) {
                 Ok(ff_sys::ReceiveOutcome::Frame) => {
-                    // Discard — do not write to the format context.
                     packet.unref();
                 }
                 Ok(ff_sys::ReceiveOutcome::NeedInput | ff_sys::ReceiveOutcome::Drained) => {
@@ -66,12 +65,6 @@ impl VideoEncoderInner {
     }
 
     /// Convert VideoFrame to AVFrame with pixel format conversion if needed.
-    ///
-    /// This method implements several optimizations in priority order:
-    /// 1. **Fast path**: Skips conversion entirely if format/dimensions match
-    /// 2. **Context reuse**: Reuses SwsContext when source properties unchanged
-    /// 3. **Lazy init**: Reinitializes SwsContext only when needed
-    /// 4. **Fast algorithm**: Uses BILINEAR scaling for speed/quality balance
     ///
     /// The caller supplies `codec_ctx` explicitly so this function can be used
     /// with both the regular `video_codec_ctx` and the pass-1 `pass1_codec_ctx`.
@@ -101,19 +94,16 @@ impl VideoEncoderInner {
         let src_width = src.width();
         let src_height = src.height();
 
-        // Optimization 1: Skip conversion if format and dimensions match
         if src_fmt == target_fmt && src_width == target_width && src_height == target_height {
             return self.copy_frame_direct(src, dst, target_fmt);
         }
 
-        // Optimization 2 & 3: Check if we need to reinitialize SwsContext
         let needs_new_context = self.last_src_width != Some(src_width)
             || self.last_src_height != Some(src_height)
             || self.last_src_format != Some(src_fmt);
 
         if needs_new_context || self.sws_ctx.is_none() {
             // Create a new scaling context with the fast BILINEAR algorithm.
-            // The old context (if any) drops on reassignment.
             self.sws_ctx = Some(
                 ff_sys::ScaleContext::new(
                     src_width as i32,
@@ -131,7 +121,6 @@ impl VideoEncoderInner {
             self.last_src_format = Some(src_fmt);
         }
 
-        // Perform conversion using cached SwsContext
         self.scale_frame(src, dst, target_fmt, target_width, target_height)
     }
 
@@ -142,12 +131,10 @@ impl VideoEncoderInner {
         dst: &mut ff_sys::Frame,
         target_fmt: AVPixelFormat,
     ) -> Result<(), EncodeError> {
-        // Set frame properties
         dst.set_format(target_fmt);
         dst.set_width(src.width() as i32);
         dst.set_height(src.height() as i32);
 
-        // Allocate frame buffer
         dst.get_buffer(0).map_err(|e| EncodeError::Ffmpeg {
             code: e.code(),
             message: format!(
@@ -156,13 +143,11 @@ impl VideoEncoderInner {
             ),
         })?;
 
-        // Copy each plane directly
         for (i, plane) in src.planes().iter().enumerate() {
             if i >= MAX_PLANES {
                 break;
             }
 
-            // Bounds check for strides array
             let src_stride = src
                 .strides()
                 .get(i)
@@ -173,21 +158,15 @@ impl VideoEncoderInner {
                 })?;
 
             let plane_data = plane.data();
-            // The destination stride is the frame's own linesize for plane i.
             let dst_stride = dst.linesize(i) as usize;
-            // `video_plane_mut` yields `None` for an absent plane (null data),
-            // matching the previous null-plane break; it self-sizes to the plane's
-            // `linesize * plane_height`, superseding the removed `get_plane_height`.
             let Some(dst_plane) = dst.video_plane_mut(i) else {
                 break;
             };
 
-            // Optimization: If strides match, copy the whole plane at once.
             if src_stride == dst_stride {
                 let n = plane_data.len().min(dst_plane.len());
                 dst_plane[..n].copy_from_slice(&plane_data[..n]);
             } else {
-                // Copy line by line to handle different strides.
                 let row_bytes = src_stride.min(dst_stride);
                 let num_rows = dst_plane.len() / dst_stride;
                 for row in 0..num_rows {
@@ -213,12 +192,10 @@ impl VideoEncoderInner {
         target_width: u32,
         target_height: u32,
     ) -> Result<(), EncodeError> {
-        // Set frame properties
         dst.set_format(target_fmt);
         dst.set_width(target_width as i32);
         dst.set_height(target_height as i32);
 
-        // Allocate frame buffer
         dst.get_buffer(0).map_err(|e| EncodeError::Ffmpeg {
             code: e.code(),
             message: format!(
@@ -227,7 +204,6 @@ impl VideoEncoderInner {
             ),
         })?;
 
-        // Prepare source plane slices and strides.
         let src_planes: Vec<&[u8]> = src.planes().iter().map(|p| p.data()).collect();
         let src_strides: Vec<i32> = src.strides().iter().map(|&s| s as i32).collect();
 
@@ -267,11 +243,8 @@ impl VideoEncoderInner {
                 })?
                 .receive_packet(&mut packet);
             match recv {
-                Ok(ff_sys::ReceiveOutcome::Frame) => {
-                    // Packet received successfully
-                }
+                Ok(ff_sys::ReceiveOutcome::Frame) => {}
                 Ok(ff_sys::ReceiveOutcome::NeedInput | ff_sys::ReceiveOutcome::Drained) => {
-                    // No more packets available
                     break;
                 }
                 Err(e) => {
@@ -321,7 +294,6 @@ impl VideoEncoderInner {
                 }
             }
 
-            // Write packet
             if let Err(e) = self.format_ctx.write_interleaved(&mut packet) {
                 packet.unref();
                 return Err(EncodeError::MuxingFailed {
@@ -354,7 +326,6 @@ impl VideoEncoderInner {
         let target_format = codec_ctx.sample_fmt();
         let target_ch_layout = codec_ctx.ch_layout();
 
-        // Check if we need to resample
         let src_sample_rate = src.sample_rate() as i32;
         let src_format = sample_format_to_av(src.format());
         let src_ch_layout = {
@@ -368,8 +339,6 @@ impl VideoEncoderInner {
             || !swresample::channel_layout::is_equal(&raw const src_ch_layout, target_ch_layout);
 
         if needs_resampling {
-            // Initialize resampler if needed (RAII: allocates, configures, and
-            // initializes internally; frees itself on drop).
             if self.swr_ctx.is_none() {
                 self.swr_ctx = Some(
                     ff_sys::ResampleContext::new(
@@ -384,21 +353,18 @@ impl VideoEncoderInner {
                 );
             }
 
-            // Estimate output sample count
             let out_samples = swresample::estimate_output_samples(
                 target_sample_rate,
                 src_sample_rate,
                 src.samples() as i32,
             );
 
-            // Set frame properties from the encoder's target audio format.
             dst.set_format(target_format);
             dst.set_sample_rate(target_sample_rate);
             dst.set_nb_samples(out_samples);
             dst.set_ch_layout(target_ch_layout)
                 .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
 
-            // Allocate frame buffer
             dst.get_buffer(0).map_err(|e| EncodeError::Ffmpeg {
                 code: e.code(),
                 message: format!(
@@ -407,14 +373,12 @@ impl VideoEncoderInner {
                 ),
             })?;
 
-            // Prepare input plane slices (planar: one per channel; packed: one).
             let in_planes: Vec<&[u8]> = if src.format().is_planar() {
                 src.planes().iter().map(Vec::as_slice).collect()
             } else {
                 vec![src.planes()[0].as_slice()]
             };
 
-            // Convert into the output frame's planes.
             let samples_out = self
                 .swr_ctx
                 .as_mut()
@@ -427,14 +391,12 @@ impl VideoEncoderInner {
 
             dst.set_nb_samples(samples_out);
         } else {
-            // No resampling needed, direct copy from the source's audio format.
             dst.set_format(src_format);
             dst.set_sample_rate(src_sample_rate);
             dst.set_nb_samples(src.samples() as i32);
             dst.set_ch_layout(&src_ch_layout)
                 .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
 
-            // Allocate frame buffer
             dst.get_buffer(0).map_err(|e| EncodeError::Ffmpeg {
                 code: e.code(),
                 message: format!(
@@ -443,7 +405,6 @@ impl VideoEncoderInner {
                 ),
             })?;
 
-            // Copy audio data into the destination frame's planes.
             if src.format().is_planar() {
                 for (i, plane) in src.planes().iter().enumerate() {
                     if let Some(dst_plane) = dst.audio_plane_mut(i) {
@@ -483,11 +444,8 @@ impl VideoEncoderInner {
                 })?
                 .receive_packet(&mut packet);
             match recv {
-                Ok(ff_sys::ReceiveOutcome::Frame) => {
-                    // Packet received successfully
-                }
+                Ok(ff_sys::ReceiveOutcome::Frame) => {}
                 Ok(ff_sys::ReceiveOutcome::NeedInput | ff_sys::ReceiveOutcome::Drained) => {
-                    // No more packets available
                     break;
                 }
                 Err(e) => {
@@ -520,10 +478,8 @@ impl VideoEncoderInner {
                 packet.rescale_ts(enc_tb, stream_tb);
             }
 
-            // Set stream index.
             packet.set_stream_index(self.audio_stream_index);
 
-            // Write packet
             if let Err(e) = self.format_ctx.write_interleaved(&mut packet) {
                 packet.unref();
                 return Err(EncodeError::MuxingFailed {

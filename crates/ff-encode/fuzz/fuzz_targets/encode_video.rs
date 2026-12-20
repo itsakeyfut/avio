@@ -17,7 +17,6 @@ fuzz_target!(|data: &[u8]| {
         Err(_) => return,
     };
 
-    // Fill a YUV420P frame with fuzzer-supplied bytes.
     let y_size = 64 * 64;
     let uv_size = 32 * 32;
     let total = y_size + uv_size * 2;

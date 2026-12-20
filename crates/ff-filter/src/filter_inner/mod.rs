@@ -37,8 +37,6 @@ use ff_format::AudioFrame;
 use crate::error::FilterError;
 use crate::graph::{FilterStep, HwAccel};
 
-// Time base used for the buffersrc
-
 /// The time base numerator used for the video buffersrc (1/90000).
 pub(super) const VIDEO_TIME_BASE_NUM: i32 = 1;
 /// The time base denominator used for the video buffersrc (1/90000).
@@ -46,8 +44,6 @@ pub(super) const VIDEO_TIME_BASE_DEN: i32 = 90_000;
 
 /// The time base numerator used for the audio abuffersrc (`1/sample_rate`).
 pub(super) const AUDIO_TIME_BASE_NUM: i32 = 1;
-
-// Type aliases for complex return types
 
 type FilterCtxVec = Vec<Option<NonNull<ff_sys::AVFilterContext>>>;
 type BuildResult = Result<(FilterCtxVec, NonNull<ff_sys::AVFilterContext>), FilterError>;
@@ -62,8 +58,6 @@ type VideoGraphResult = Result<
     FilterError,
 >;
 
-// FFmpeg error helper
-
 /// Convert a negative `FFmpeg` return code into a [`FilterError::Ffmpeg`].
 pub(super) fn ffmpeg_err(code: i32) -> FilterError {
     FilterError::Ffmpeg {
@@ -71,8 +65,6 @@ pub(super) fn ffmpeg_err(code: i32) -> FilterError {
         message: ff_sys::av_error_string(code),
     }
 }
-
-// Build-time validation
 
 /// Best-effort check that every [`FilterStep`]'s libavfilter name is known to
 /// the linked `FFmpeg` build.
@@ -201,8 +193,6 @@ pub(crate) fn validate_parse_descs(steps: &[FilterStep]) -> Result<(), FilterErr
     }
     Ok(())
 }
-
-// FilterGraphInner
 
 /// Low-level filter graph wrapper.
 ///
@@ -473,8 +463,6 @@ mod tests {
         assert_send::<FilterGraphInner>();
     }
 
-    // buffersrc / buffersink arg-string helpers
-
     /// The video buffersrc args string must contain all fields required by the
     /// libavfilter `buffer` filter: `video_size`, `pix_fmt`, `time_base`, and
     /// `pixel_aspect`.
@@ -557,8 +545,6 @@ mod tests {
         );
     }
 
-    // video_input_count
-
     /// Single-input steps (no overlay) require exactly one buffersrc.
     #[test]
     fn video_input_count_should_return_1_for_single_input_steps() {
@@ -602,8 +588,6 @@ mod tests {
         assert_eq!(inner.video_input_count(), 1);
     }
 
-    // ffmpeg_err helper
-
     /// `ffmpeg_err` must return the `Ffmpeg` variant carrying the original code.
     #[test]
     fn ffmpeg_err_should_return_ffmpeg_variant_with_code() {
@@ -627,8 +611,6 @@ mod tests {
             panic!("expected Ffmpeg variant");
         }
     }
-
-    // apply_animations
 
     /// `apply_animations` must be a no-op when the graph has not yet been
     /// initialised (i.e. `graph == None`).  It must not panic or access any
@@ -682,8 +664,6 @@ mod tests {
         // No FFmpeg calls expected; must not panic.
         inner.apply_animations(&[], Duration::ZERO);
     }
-
-    // validate_filter_steps
 
     /// `validate_filter_steps` must return `Ok` for a known-good filter name.
     ///

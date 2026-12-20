@@ -267,7 +267,6 @@ impl VideoEncoderInner {
             );
         }
 
-        // Apply per-codec options before opening the pass-2 codec context.
         if let Some(opts) = config.codec_options.as_ref() {
             // Options are applied before avcodec_open2 so they take effect during
             // codec initialisation.
@@ -283,12 +282,10 @@ impl VideoEncoderInner {
             &encoder_name,
         )?;
 
-        // Apply explicit pixel format override for pass 2 (mirrors pass 1).
         if let Some(fmt) = config.pixel_format.as_ref() {
             codec_ctx.set_pix_fmt(pixel_format_to_av(*fmt));
         }
 
-        // Apply HDR10 color context for pass 2 (mirrors pass 1).
         if config.hdr10_metadata.is_some() {
             codec_ctx.set_color_primaries(ff_sys::AVColorPrimaries_AVCOL_PRI_BT2020);
             codec_ctx.set_color_trc(ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_SMPTEST2084);
@@ -312,7 +309,6 @@ impl VideoEncoderInner {
             });
         }
 
-        // Set the pass-2 flag and provide stats_in.
         codec_ctx.set_flags(codec_ctx.flags() | AV_CODEC_FLAG_PASS2);
 
         // Hand the pass-1 statistics to the encoder. The CodecContext takes an
@@ -383,7 +379,6 @@ impl VideoEncoderInner {
         av_frame.set_width(tf.width as i32);
         av_frame.set_height(tf.height as i32);
 
-        // Allocate the frame buffer.
         av_frame.get_buffer(0).map_err(|e| EncodeError::Ffmpeg {
             code: e.code(),
             message: format!(
@@ -421,7 +416,6 @@ impl VideoEncoderInner {
 
         av_frame.set_pts(tf.pts);
 
-        // Send to pass-2 encoder.
         self.video_codec_ctx
             .as_mut()
             .ok_or_else(|| EncodeError::InvalidConfig {
@@ -436,7 +430,6 @@ impl VideoEncoderInner {
                 ),
             })?;
 
-        // Receive packets (the owned `av_frame` drops at end of scope).
         self.receive_packets()?;
 
         self.frame_count += 1;

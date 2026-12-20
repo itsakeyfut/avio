@@ -136,8 +136,6 @@ fn main() {
         }
     }
 
-    // Decode a few frames
-
     let mut count = 0u32;
     let limit = 30;
 

@@ -8,8 +8,6 @@ use ff_sys::AVFrame;
 
 use super::{VIDEO_TIME_BASE_DEN, VIDEO_TIME_BASE_NUM};
 
-// Timestamp PTS helpers
-
 /// Compute the `AVFrame.pts` ticks for pushing a video frame.
 ///
 /// Scales the timestamp's seconds to the internal video time base (1/90000).
@@ -72,8 +70,6 @@ pub(super) fn audio_ticks_to_timestamp(pts_raw: i64, sample_rate: u32) -> Timest
         Timestamp::from_secs_f64(secs, time_base)
     }
 }
-
-// Format conversion helpers
 
 /// Convert a [`PixelFormat`] to the corresponding `AVPixelFormat` integer.
 pub(crate) fn pixel_format_to_av(fmt: PixelFormat) -> c_int {
@@ -169,8 +165,6 @@ pub(super) fn av_to_sample_format(av_fmt: c_int) -> SampleFormat {
         other => SampleFormat::Other(other.max(0) as u32),
     }
 }
-
-// AVFrame ↔ frame data helpers
 
 /// Number of pixel rows in the given plane of a video frame.
 pub(super) fn plane_height(fmt: PixelFormat, plane: usize, frame_height: usize) -> usize {
@@ -357,8 +351,6 @@ mod tests {
     // Negative-linesize (#1306) plane copying now lives in
     // `ff_sys::Frame::copy_plane_rows`, which carries its own regression test.
 
-    // Audio plane extraction (#1812 / #1849)
-
     /// Builds a buffer-allocated audio frame. Returns `None` where this FFmpeg
     /// build cannot allocate one, so the test skips rather than failing.
     fn audio_frame(sample_fmt: i32, samples: i32, channels: i32) -> Option<ff_sys::Frame> {
@@ -420,8 +412,6 @@ mod tests {
             );
         }
     }
-
-    // PTS helpers
 
     /// A valid 1-second video timestamp must scale to exactly 90 000 ticks
     /// in the 1/90000 time base used by the video buffersrc.

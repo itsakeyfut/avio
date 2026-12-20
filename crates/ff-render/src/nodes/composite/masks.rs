@@ -8,8 +8,6 @@ use super::helpers::{
 };
 use crate::nodes::RenderNodeCpu;
 
-// Shared mask pipeline
-
 #[cfg(feature = "wgpu")]
 struct MaskPipeline {
     render_pipeline: wgpu::RenderPipeline,
@@ -116,8 +114,6 @@ fn submit_mask_pass(
     });
     submit_render_pass(ctx, &pd.render_pipeline, &bind_group, &out_view, label);
 }
-
-// ShapeMaskNode
 
 /// Clear the alpha of `inputs[0]` outside a rectangle of the source frame.
 ///
@@ -260,8 +256,6 @@ impl crate::nodes::RenderNode for ShapeMaskNode {
     }
 }
 
-// LumaMaskNode
-
 /// Mask `inputs[0]` using the BT.709 luma of the source frame (`inputs[1]`).
 ///
 /// The luma (0.0–1.0) is multiplied into the base alpha channel. The source frame is
@@ -356,8 +350,6 @@ impl crate::nodes::RenderNode for LumaMaskNode {
         submit_mask_pass(ctx, pd, base_tex, source, output, uniforms, "LumaMask BG");
     }
 }
-
-// AlphaMatteNode
 
 /// Porter-Duff src-over: composite `inputs[0]` (foreground) over `inputs[1]`
 /// (background) using the foreground's own alpha channel.
@@ -461,7 +453,6 @@ mod tests {
 
     #[test]
     fn shape_mask_node_should_keep_a_pixel_inside_the_rectangle() {
-        // The rectangle covers the only pixel, so its alpha survives.
         let node = ShapeMaskNode::new(0, 0, 1, 1, false);
         let mut rgba = vec![128u8, 128, 128, 200];
         node.process_cpu(&mut rgba, 1, 1);
@@ -473,7 +464,6 @@ mod tests {
 
     #[test]
     fn shape_mask_node_should_drop_a_pixel_outside_the_rectangle() {
-        // A rectangle of zero width covers nothing.
         let node = ShapeMaskNode::new(0, 0, 0, 0, false);
         let mut rgba = vec![128u8, 128, 128, 255];
         node.process_cpu(&mut rgba, 1, 1);
@@ -513,15 +503,12 @@ mod tests {
     #[test]
     fn shape_mask_node_should_keep_masked_region_only() {
         let (mut base, w, h) = tagged_base();
-        // x in [0, 2), all rows.
         ShapeMaskNode::new(0, 0, 2, h, false).process_cpu(&mut base, w, h);
         assert!(alpha_at(&base, w, 0, 0) > 200, "kept (0,0) preserves alpha");
         assert!(alpha_at(&base, w, 1, 1) > 200, "kept (1,1) preserves alpha");
         assert!(alpha_at(&base, w, 2, 0) < 30, "dropped (2,0) zeroes alpha");
         assert!(alpha_at(&base, w, 3, 1) < 30, "dropped (3,1) zeroes alpha");
     }
-
-    // LumaMaskNode
 
     #[test]
     fn luma_mask_node_white_should_preserve_alpha() {
@@ -563,7 +550,6 @@ mod tests {
 
     #[test]
     fn luma_mask_node_should_mask_by_region_luma() {
-        // White left half, black right half, all opaque.
         let (w, h) = (4u32, 2u32);
         let mut base = Vec::with_capacity((w * h * 4) as usize);
         for _ in 0..h {
@@ -584,8 +570,6 @@ mod tests {
         assert!(alpha_at(&base, w, 2, 0) < 30, "black (2,0) zeroes alpha");
         assert!(alpha_at(&base, w, 3, 1) < 30, "black (3,1) zeroes alpha");
     }
-
-    // AlphaMatteNode
 
     #[test]
     fn alpha_matte_node_opaque_fg_should_replace_background() {

@@ -84,7 +84,6 @@ fn main() {
         process::exit(1);
     }
 
-    // Probe each input
     let mut total_duration = Duration::ZERO;
     let mut first_width = 0u32;
     let mut first_height = 0u32;

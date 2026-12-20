@@ -72,8 +72,6 @@ fn main() {
         process::exit(1);
     });
 
-    // Probe source
-
     let probe = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -111,8 +109,6 @@ fn main() {
     );
     println!();
     println!("Encoding (both passes handled internally)...");
-
-    // Run pipeline
 
     let config = EncoderConfig::builder()
         .video_codec(VideoCodec::H264)

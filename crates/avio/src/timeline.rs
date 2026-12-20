@@ -567,7 +567,7 @@ impl Timeline {
         let any_video_solo = video_tracks.iter().any(|t| t.solo);
         let any_audio_solo = audio_tracks.iter().any(|t| t.solo);
 
-        // 1. Pre-check: sources of active tracks must exist on disk. Inactive
+        // Pre-check: sources of active tracks must exist on disk. Inactive
         //    tracks contribute nothing to the render, so an offline source on a
         //    disabled/muted/soloed-out track must not fail the whole export.
         for (track, any_solo) in video_tracks
@@ -579,7 +579,6 @@ impl Timeline {
                 continue;
             }
             for clip in &track.clips {
-                // File source: it must exist on disk.
                 if let Some(path) = clip.source_path() {
                     if !path.exists() {
                         return Err(TimelineError::ClipNotFound {
@@ -643,7 +642,6 @@ impl Timeline {
             }
         };
 
-        // 2. Build video composition graph (CPU path).
         let mut video_graph = None;
         if build_cpu_video && !video_tracks.is_empty() {
             // Per-track running length (seconds) of the composited stream, used as
@@ -769,16 +767,14 @@ impl Timeline {
             video_graph = Some(composer.build().map_err(TimelineError::Filter)?);
         }
 
-        // 4. Build audio mix graph.
-        //
-        //    Two paths share step 7's drain:
+        // Audio mix graph. Two paths share the audio drain below:
         //    * Fast path (no active audio track carries a pre-mix effect chain):
         //      a single source-only mixer over every active clip, streamed to the
         //      encoder (low memory) — the historical behaviour.
         //    * Per-track path (some active track has `audio_effects`): each track
         //      is sub-mixed and run through its own push/pull graph before the
         //      master mix, so a two-pass step (loudness normalization) there
-        //      actually fires. Built in step 7 from `audio_tracks`.
+        //      actually fires. Built in the audio drain from `audio_tracks`.
         let has_audio = audio_tracks.iter().any(|t| t.is_active(any_audio_solo));
         let has_track_effects = audio_tracks
             .iter()
@@ -822,7 +818,6 @@ impl Timeline {
             None
         };
 
-        // 5. Build encoder.
         let hw = hwaccel_to_hardware_encoder(config.hardware);
         let mut enc_builder = VideoEncoder::create(output)
             .video(canvas_width, canvas_height, fps)
@@ -839,7 +834,7 @@ impl Timeline {
 
         let start = Instant::now();
 
-        // 6. Drain video → encoder: the GPU export path when eligible, else the CPU
+        // Drain video → encoder: the GPU export path when eligible, else the CPU
         //    composition graph. Both push to the same unchanged encoder.
         #[cfg(feature = "gpu")]
         if let Some((indices, mut core)) = gpu_export {
@@ -865,7 +860,7 @@ impl Timeline {
             drain_composited_graph(vgraph, &mut encoder, &on_progress, start, total_frames, fps)?;
         }
 
-        // 7. Drain audio graph → (optional master bus) → encoder.
+        // Drain audio graph → (optional master bus) → encoder.
         //    tick() advances the audio animation clock by the actual duration
         //    of each chunk so PTS stays sample-accurate.
         if let Some(mut agraph) = audio_graph {
@@ -936,7 +931,6 @@ impl Timeline {
             }
         }
 
-        // 8. Flush encoder.
         encoder.finish().map_err(TimelineError::Encode)?;
 
         log::info!(
@@ -2004,8 +1998,6 @@ mod tests {
         assert_eq!(tc.to_string(), "00:01:00:00");
     }
 
-    // --- a source the render cannot use is refused at build (#1850) ---
-
     /// An existing file, so `required_source_kinds` does not skip it. Any file in the
     /// repository will do; the helper only calls `Path::exists`.
     fn existing_source() -> std::path::PathBuf {
@@ -2137,8 +2129,6 @@ mod tests {
         assert!(!source_serves_kind(&audio_only, TrackKind::Video));
         assert!(source_serves_kind(&audio_only, TrackKind::Audio));
     }
-
-    // --- a degenerate frame rate is refused when the timeline is built (#1932) ---
 
     /// The builder reaches the state with no command at all, so `apply`'s guard is not
     /// enough.
@@ -2947,8 +2937,6 @@ mod tests {
             "track automation must survive a serde round-trip"
         );
     }
-
-    // --- find_source_uses / distinct_sources (#1902) ---
 
     #[test]
     fn find_source_uses_should_return_empty_for_unused_path() {

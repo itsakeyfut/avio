@@ -24,10 +24,6 @@ use crate::{
     sws_isSupportedOutput as ffi_sws_isSupportedOutput, sws_scale as ffi_sws_scale,
 };
 
-// ============================================================================
-// Scaling algorithm flags
-// ============================================================================
-
 /// Scaling algorithm flags.
 ///
 /// These flags can be combined with bitwise OR to specify the scaling algorithm
@@ -130,10 +126,6 @@ pub mod scale_flags {
     pub const SPLINE: i32 = crate::SWS_SPLINE as i32;
 }
 
-// ============================================================================
-// Context creation and management
-// ============================================================================
-
 /// Create a scaling context for converting and scaling video frames.
 ///
 /// Allocates and returns a `SwsContext` configured for the specified source
@@ -195,7 +187,6 @@ pub(crate) unsafe fn get_context(
 ) -> Result<*mut SwsContext, c_int> {
     ensure_initialized();
 
-    // Validate dimensions
     if src_w <= 0 || src_h <= 0 || dst_w <= 0 || dst_h <= 0 {
         return Err(crate::error_codes::EINVAL);
     }
@@ -225,10 +216,6 @@ pub(crate) unsafe fn get_context(
         Ok(ctx)
     }
 }
-
-// ============================================================================
-// Scaling operations
-// ============================================================================
 
 /// Scale/convert an image using the given context.
 ///
@@ -314,10 +301,6 @@ pub(crate) unsafe fn scale(
     if ret < 0 { Err(ret) } else { Ok(ret) }
 }
 
-// ============================================================================
-// Format support queries
-// ============================================================================
-
 /// Check if a pixel format is supported as input.
 ///
 /// # Arguments
@@ -394,13 +377,11 @@ mod tests {
 
     #[test]
     fn test_scale_flags_values() {
-        // Verify scaling flags are non-zero and distinct
         assert!(scale_flags::FAST_BILINEAR > 0);
         assert!(scale_flags::BILINEAR > 0);
         assert!(scale_flags::BICUBIC > 0);
         assert!(scale_flags::LANCZOS > 0);
 
-        // Common flags should be different values
         assert_ne!(scale_flags::BILINEAR, scale_flags::BICUBIC);
         assert_ne!(scale_flags::BILINEAR, scale_flags::LANCZOS);
         assert_ne!(scale_flags::BICUBIC, scale_flags::LANCZOS);
@@ -409,7 +390,6 @@ mod tests {
     #[test]
     fn test_get_context_and_free() {
         unsafe {
-            // Create a simple RGB to RGB scaling context
             let ctx_result = get_context(
                 640,
                 480,
@@ -425,7 +405,6 @@ mod tests {
             let ctx = ctx_result.unwrap();
             assert!(!ctx.is_null());
 
-            // Free the context
             crate::sws_freeContext(ctx);
         }
     }
@@ -433,7 +412,6 @@ mod tests {
     #[test]
     fn test_get_context_yuv_to_rgb() {
         unsafe {
-            // Create YUV420P to RGB24 conversion context
             let ctx_result = get_context(
                 1920,
                 1080,
@@ -454,7 +432,6 @@ mod tests {
     #[test]
     fn test_get_context_with_lanczos() {
         unsafe {
-            // Test with Lanczos scaling (high quality downscale)
             let ctx_result = get_context(
                 3840,
                 2160,
@@ -475,7 +452,6 @@ mod tests {
     #[test]
     fn test_get_context_invalid_dimensions() {
         unsafe {
-            // Zero width should fail
             let result = get_context(
                 0,
                 480,
@@ -488,7 +464,6 @@ mod tests {
             assert!(result.is_err());
             assert_eq!(result.unwrap_err(), crate::error_codes::EINVAL);
 
-            // Zero height should fail
             let result = get_context(
                 640,
                 0,
@@ -501,7 +476,6 @@ mod tests {
             assert!(result.is_err());
             assert_eq!(result.unwrap_err(), crate::error_codes::EINVAL);
 
-            // Negative dimensions should fail
             let result = get_context(
                 -640,
                 480,
@@ -542,7 +516,6 @@ mod tests {
     #[test]
     fn test_scale_null_src() {
         unsafe {
-            // Create a valid context first
             let ctx = get_context(
                 640,
                 480,
@@ -557,7 +530,6 @@ mod tests {
             let dst: [*mut u8; 4] = [std::ptr::null_mut(); 4];
             let dst_stride: [c_int; 4] = [0; 4];
 
-            // Null src pointer should fail
             let result = scale(
                 ctx,
                 std::ptr::null(),
@@ -592,7 +564,6 @@ mod tests {
             let src: [*const u8; 4] = [std::ptr::null(); 4];
             let src_stride: [c_int; 4] = [0; 4];
 
-            // Null dst pointer should fail
             let result = scale(
                 ctx,
                 src.as_ptr(),
@@ -613,7 +584,6 @@ mod tests {
     #[test]
     fn test_is_supported_input() {
         unsafe {
-            // Common formats should be supported as input
             assert!(
                 is_supported_input(AVPixelFormat_AV_PIX_FMT_YUV420P),
                 "YUV420P should be supported as input"
@@ -628,7 +598,6 @@ mod tests {
     #[test]
     fn test_is_supported_output() {
         unsafe {
-            // Common formats should be supported as output
             assert!(
                 is_supported_output(AVPixelFormat_AV_PIX_FMT_YUV420P),
                 "YUV420P should be supported as output"
@@ -683,10 +652,6 @@ mod tests {
         }
     }
 
-    // ========================================================================
-    // Integration tests with actual image data
-    // ========================================================================
-
     /// Load test image from assets directory.
     /// Returns (width, height, RGBA pixel data).
     fn load_test_image() -> (u32, u32, Vec<u8>) {
@@ -704,7 +669,6 @@ mod tests {
     fn test_scale_actual_image_downscale() {
         let (src_width, src_height, src_data) = load_test_image();
 
-        // Downscale to half size
         let dst_width = src_width / 2;
         let dst_height = src_height / 2;
 
@@ -720,7 +684,6 @@ mod tests {
             )
             .unwrap_or_else(|e| panic!("Context creation failed with error code: {}", e));
 
-            // Setup source buffer (RGBA has 1 plane)
             let src_stride: [c_int; 4] = [(src_width * 4) as c_int, 0, 0, 0];
             let src_ptrs: [*const u8; 4] = [
                 src_data.as_ptr(),
@@ -729,7 +692,6 @@ mod tests {
                 std::ptr::null(),
             ];
 
-            // Allocate destination buffer
             let dst_size = (dst_width * dst_height * 4) as usize;
             let mut dst_data: Vec<u8> = vec![0u8; dst_size];
             let dst_stride: [c_int; 4] = [(dst_width * 4) as c_int, 0, 0, 0];
@@ -740,7 +702,6 @@ mod tests {
                 std::ptr::null_mut(),
             ];
 
-            // Perform scaling
             let result = scale(
                 ctx,
                 src_ptrs.as_ptr(),
@@ -773,7 +734,6 @@ mod tests {
     fn test_scale_actual_image_upscale() {
         let (src_width, src_height, src_data) = load_test_image();
 
-        // Upscale by 1.5x
         let dst_width = (src_width as f32 * 1.5) as u32;
         let dst_height = (src_height as f32 * 1.5) as u32;
 
@@ -832,7 +792,6 @@ mod tests {
     fn test_scale_rgba_to_rgb24_conversion() {
         let (src_width, src_height, src_data) = load_test_image();
 
-        // Convert RGBA to RGB24 (same dimensions)
         unsafe {
             let ctx = get_context(
                 src_width as c_int,
@@ -853,7 +812,6 @@ mod tests {
                 std::ptr::null(),
             ];
 
-            // RGB24 uses 3 bytes per pixel
             let dst_size = (src_width * src_height * 3) as usize;
             let mut dst_data: Vec<u8> = vec![0u8; dst_size];
             let dst_stride: [c_int; 4] = [(src_width * 3) as c_int, 0, 0, 0];
@@ -882,7 +840,6 @@ mod tests {
             );
 
             // Verify RGB values match first pixel (ignoring alpha)
-            // Source RGBA pixel
             let src_r = src_data[0];
             let src_g = src_data[1];
             let src_b = src_data[2];

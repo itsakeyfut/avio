@@ -11,10 +11,6 @@
 use ff_format::{PixelFormat, PooledBuffer, Timestamp, VideoFrame};
 use std::path::PathBuf;
 
-// ============================================================================
-// Output Path Helpers
-// ============================================================================
-
 /// Returns the path to the test output directory.
 pub fn test_output_dir() -> PathBuf {
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
@@ -31,10 +27,6 @@ pub fn test_output_path(filename: &str) -> PathBuf {
     output_dir.join(filename)
 }
 
-// ============================================================================
-// Frame Generation Helpers
-// ============================================================================
-
 /// Creates a black video frame with the specified dimensions.
 ///
 /// Uses YUV420P pixel format, which is the most common for video encoding.
@@ -49,16 +41,13 @@ pub fn create_white_frame(width: u32, height: u32) -> VideoFrame {
 
 /// Creates a YUV420P video frame with the specified Y, U, V values.
 fn create_yuv420p_frame(width: u32, height: u32, y: u8, u: u8, v: u8) -> VideoFrame {
-    // Calculate plane sizes for YUV420P
     let y_size = (width * height) as usize;
     let uv_size = ((width / 2) * (height / 2)) as usize;
 
-    // Create standalone buffers
     let y_plane = PooledBuffer::standalone(vec![y; y_size]);
     let u_plane = PooledBuffer::standalone(vec![u; uv_size]);
     let v_plane = PooledBuffer::standalone(vec![v; uv_size]);
 
-    // Create strides
     let strides = vec![width as usize, (width / 2) as usize, (width / 2) as usize];
 
     VideoFrame::new(
@@ -72,10 +61,6 @@ fn create_yuv420p_frame(width: u32, height: u32, y: u8, u: u8, v: u8) -> VideoFr
     )
     .expect("Failed to create video frame")
 }
-
-// ============================================================================
-// Test Cleanup Helpers
-// ============================================================================
 
 /// Guard that deletes a file when dropped.
 ///
@@ -101,10 +86,6 @@ impl Drop for FileGuard {
         }
     }
 }
-
-// ============================================================================
-// Validation Helpers
-// ============================================================================
 
 /// Checks if a file exists and has non-zero size.
 pub fn assert_valid_output_file(path: &PathBuf) {

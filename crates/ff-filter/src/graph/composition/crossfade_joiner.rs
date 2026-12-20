@@ -6,8 +6,6 @@ use std::time::Duration;
 use crate::error::FilterError;
 use crate::graph::graph::FilterGraph;
 
-// CrossfadeJoiner
-
 /// Joins two video inputs with a cross-dissolve transition.
 ///
 /// Each input is loaded via a `movie=` source node.  The last

@@ -264,8 +264,6 @@ mod tests {
         );
     }
 
-    // lens_correction
-
     #[test]
     fn lens_correction_with_valid_coefficients_should_succeed() {
         let mut graph = FilterGraph::builder().trim(0.0, 1.0).build().unwrap();
@@ -322,8 +320,6 @@ mod tests {
         );
         assert!(args.contains("k2=0.1"), "args must contain k2=0.1: {args}");
     }
-
-    // film_grain
 
     #[test]
     fn film_grain_with_valid_params_should_return_mutable_self() {
@@ -407,8 +403,6 @@ mod tests {
         assert_eq!(step.args(), "alls=20:c0s=5:c1s=5:allf=t");
     }
 
-    // lens_profile
-
     #[test]
     fn lens_profile_gopro_hero9_wide_should_push_two_steps() {
         let mut graph = FilterGraph::builder().trim(0.0, 1.0).build().unwrap();
@@ -446,8 +440,6 @@ mod tests {
         let args = step.args();
         assert_eq!(args, "w=iw*1:h=ih*1");
     }
-
-    // fix_chromatic_aberration
 
     #[test]
     fn fix_chromatic_aberration_with_valid_scales_should_succeed() {
@@ -513,8 +505,6 @@ mod tests {
         let args = step.args();
         assert_eq!(args, "rh=0:bh=0:edge=smear");
     }
-
-    // glow
 
     #[test]
     fn glow_with_valid_params_should_return_mutable_self() {

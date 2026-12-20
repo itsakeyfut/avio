@@ -22,8 +22,6 @@ use ff_filter::FilterGraphBuilder;
 use ff_format::VideoCodec;
 use ff_pipeline::{EncoderConfig, Pipeline};
 
-// Position helpers
-
 #[derive(Debug, Clone, Copy)]
 enum Position {
     TopLeft,
@@ -60,8 +58,6 @@ impl Position {
         (x, y)
     }
 }
-
-// Main
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -107,8 +103,6 @@ fn main() {
         process::exit(1);
     });
 
-    // Probe watermark dimensions
-
     let wm_dec = match ImageDecoder::open(&watermark).build() {
         Ok(d) => d,
         Err(e) => {
@@ -126,8 +120,6 @@ fn main() {
     let wm_w = wm_frame.width();
     let wm_h = wm_frame.height();
 
-    // Probe video dimensions
-
     let vid_dec = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -137,8 +129,6 @@ fn main() {
     };
     let vid_w = vid_dec.width();
     let vid_h = vid_dec.height();
-
-    // Compute overlay position
 
     let (x, y) = position.compute(vid_w, vid_h, wm_w, wm_h, margin);
 
@@ -161,8 +151,6 @@ fn main() {
     println!("Output:     {out_name}");
     println!();
 
-    // Build overlay filter graph
-
     let filter = match FilterGraphBuilder::new().overlay(x, y).build() {
         Ok(fg) => fg,
         Err(e) => {
@@ -170,8 +158,6 @@ fn main() {
             process::exit(1);
         }
     };
-
-    // Build and run pipeline
 
     let config = EncoderConfig::builder()
         .video_codec(VideoCodec::H264)

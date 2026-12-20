@@ -8,8 +8,6 @@ use super::blur::{fullscreen_pipeline, run_fullscreen, texture_entry};
 /// Number of LUT samples per curve (matches the 256-wide LUT texture).
 const LUT_SIZE: usize = 256;
 
-// CurvesNode
-
 /// Per-channel tone curve adjustment via a precomputed 256-sample LUT.
 ///
 /// Each curve is defined by control points `[input, output]` in `[0, 1]` and
@@ -138,7 +136,6 @@ fn build_lut(control_points: &[[f32; 2]], samples: usize) -> Vec<f32> {
             if xi >= x[n - 1] {
                 return y[n - 1];
             }
-            // Locate the interval containing xi.
             let mut k = 0;
             while k < n - 1 && xi > x[k + 1] {
                 k += 1;
@@ -162,8 +159,6 @@ fn lut_idx(v: f32) -> usize {
     ((v * 255.0 + 0.5) as i32).clamp(0, 255) as usize
 }
 
-// CPU path
-
 impl RenderNodeCpu for CurvesNode {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn process_cpu(&self, rgba: &mut [u8], _w: u32, _h: u32) {
@@ -180,12 +175,9 @@ impl RenderNodeCpu for CurvesNode {
             px[0] = (red[lut_idx(mr)] * 255.0 + 0.5) as u8;
             px[1] = (green[lut_idx(mg)] * 255.0 + 0.5) as u8;
             px[2] = (blue[lut_idx(mb)] * 255.0 + 0.5) as u8;
-            // alpha unchanged
         }
     }
 }
-
-// GPU path
 
 #[cfg(feature = "wgpu")]
 struct CurvesPipeline {

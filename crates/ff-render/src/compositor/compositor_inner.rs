@@ -14,8 +14,6 @@ use crate::nodes::{BlendMode, CompositeOp, RenderNode, TransformNode, YuvFormat,
 
 use super::FrameLayer;
 
-// CompositorGraph
-
 /// Internal GPU state for the compositor.
 ///
 /// Holds the blend shader pipeline and a reusable `TransformNode`. Built once
@@ -111,8 +109,6 @@ impl CompositorGraph {
     }
 }
 
-// Layer ingest
-
 /// Produce a GPU RGBA texture for one layer's frame.
 ///
 /// Planar 8-bit YUV is uploaded and converted on the GPU via a cached
@@ -186,8 +182,6 @@ fn dense_plane(frame: &VideoFrame, idx: usize, w: usize, h: usize) -> Result<Vec
         Ok(out)
     }
 }
-
-// Frame → RGBA conversion
 
 /// Convert a supported non-YUV `VideoFrame` to a dense RGBA byte buffer.
 ///
@@ -274,8 +268,6 @@ fn frame_to_rgba(frame: &VideoFrame) -> Result<Vec<u8>, RenderError> {
         }),
     }
 }
-
-// GPU helpers
 
 /// Create a black `Rgba8Unorm` canvas texture suitable as a render target.
 fn create_canvas(ctx: &Arc<RenderContext>, w: u32, h: u32) -> wgpu::Texture {
@@ -649,7 +641,6 @@ mod tests {
         let (yv, uv, vv) = (150u8, 100u8, 170u8);
         let (cw, ch) = chroma_dims(YuvFormat::Yuv420p, w, h);
 
-        // Node path: the same planes straight through YuvUploadNode.
         let mut node = YuvUploadNode::new(YuvFormat::Yuv420p, w, h);
         node.set_planes(
             vec![yv; (w * h) as usize],
@@ -661,7 +652,6 @@ mod tests {
             .process_gpu(&vec![0u8; (w * h * 4) as usize], w, h)
             .expect("node path");
 
-        // Compositor path: one opaque YUV layer over the (black) canvas.
         let mut compositor = crate::Compositor::new(Arc::clone(&ctx), w, h);
         let mut layers = vec![crate::FrameLayer {
             frame: yuv420_solid(w, h, yv, uv, vv),
@@ -920,7 +910,6 @@ mod tests {
             return;
         };
         let (w, h) = (4u32, 4u32);
-        // One opaque solid-red rgba layer filling the canvas.
         let red = {
             let mut px = Vec::with_capacity((w * h * 4) as usize);
             for _ in 0..(w * h) {
@@ -942,8 +931,8 @@ mod tests {
             .expect("composite_to_rgba");
         assert_eq!((out_w, out_h), (w, h));
         assert_eq!(rgba.len(), (w * h * 4) as usize, "dense w*h*4 readback");
-        // The composited RGB is the red layer over the black canvas (the alpha
-        // channel is a compositor detail; exact-pixel parity is Br5).
+        // The composited RGB is the red layer over the black canvas; alpha is a
+        // compositor detail and is not checked here.
         assert!(
             rgba[0] > 150 && rgba[1] < 60 && rgba[2] < 60,
             "top-left is red"

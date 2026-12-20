@@ -41,8 +41,6 @@ use super::helpers::{
 };
 use crate::nodes::RenderNodeCpu;
 
-// BlendMode
-
 /// Pixel-value blend modes.
 ///
 /// The discriminant is the value written into the shader's `mode` uniform, so
@@ -154,8 +152,6 @@ pub enum BlendMode {
     Xor = 43,
 }
 
-// BlendModeNode
-
 #[cfg(feature = "wgpu")]
 struct BlendPipeline {
     render_pipeline: wgpu::RenderPipeline,
@@ -251,8 +247,6 @@ impl RenderNodeCpu for BlendModeNode {
     }
 }
 
-// GPU: BlendModeNode
-
 #[cfg(feature = "wgpu")]
 impl BlendModeNode {
     #[allow(clippy::too_many_lines)]
@@ -304,7 +298,6 @@ impl crate::nodes::RenderNode for BlendModeNode {
         };
         let pd = self.get_or_create_pipeline(ctx);
 
-        // Upload overlay frame.
         let ov_tex = upload_rgba_texture(
             ctx,
             &self.overlay_rgba,

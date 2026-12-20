@@ -66,15 +66,11 @@ fn checked_buffer_size(
         })
 }
 
-// SwrContext cache key
-
 /// Cache key that identifies a unique (src → dst) resampling configuration.
 /// Stored alongside the cached `ResampleContext` so the context can be reused
 /// across frames without reinitialising the FIR filter state on every call.
 /// (src_format, src_rate, src_channels, dst_format, dst_rate, dst_channels)
 pub(crate) type SwrKey = (i32, u32, u32, i32, u32, u32);
-
-// Format conversion helpers
 
 /// Converts FFmpeg sample format to our `SampleFormat` enum.
 pub(crate) fn convert_sample_format(fmt: AVSampleFormat) -> SampleFormat {
@@ -127,8 +123,6 @@ pub(crate) fn sample_format_to_av(format: SampleFormat) -> AVSampleFormat {
     }
 }
 
-// Channel layout helper
-
 /// Creates a default `AVChannelLayout` for the given channel count.
 ///
 /// # Safety
@@ -143,8 +137,6 @@ unsafe fn create_channel_layout(channels: u32) -> ff_sys::AVChannelLayout {
     }
     layout
 }
-
-// Frame-to-AudioFrame conversion
 
 /// Extracts raw sample bytes from a decoded audio [`Frame`] into per-channel
 /// plane buffers, read through the frame's safe [`Frame::audio_plane`] accessor.
@@ -202,7 +194,6 @@ pub(crate) unsafe fn av_frame_to_audio_frame(
     let sample_rate = frame.sample_rate() as u32;
     let format = convert_sample_format(frame.format());
 
-    // Extract timestamp
     let pts = frame.pts();
     let timestamp = if pts != ff_sys::AV_NOPTS_VALUE {
         match format_ctx.stream(stream_index as usize) {
@@ -219,7 +210,6 @@ pub(crate) unsafe fn av_frame_to_audio_frame(
         Timestamp::invalid()
     };
 
-    // Convert frame to planes.
     let planes = extract_planes(frame, nb_samples, channels, format)?;
 
     AudioFrame::new(planes, nb_samples, channels, sample_rate, format, timestamp).map_err(|e| {
@@ -286,8 +276,6 @@ pub(crate) unsafe fn convert_frame_to_audio_frame(
     }
 }
 
-// SwResample pipeline
-
 /// Performs sample format / rate / channel conversion using `libswresample`.
 ///
 /// The `SwrContext` is cached in `swr_cache` / `swr_key` and reused across
@@ -314,12 +302,10 @@ unsafe fn convert_with_swr(
     swr_cache: &mut Option<ff_sys::ResampleContext>,
     swr_key: &mut Option<SwrKey>,
 ) -> Result<AudioFrame, DecodeError> {
-    // Determine target parameters
     let dst_format = output_format.map_or(src_format, sample_format_to_av);
     let dst_sample_rate = output_sample_rate.unwrap_or(src_sample_rate);
     let dst_channels = output_channels.unwrap_or(src_channels);
 
-    // If no conversion is needed, return the frame directly
     if src_format == dst_format
         && src_sample_rate == dst_sample_rate
         && src_channels == dst_channels
@@ -343,7 +329,6 @@ unsafe fn convert_with_swr(
     if swr_key.as_ref() != Some(&key) {
         *swr_cache = None; // drop old context (calls swr_free via Drop)
 
-        // Create channel layouts for source and destination
         // SAFETY: We'll properly clean up these layouts via av_channel_layout_uninit
         let mut src_ch_layout = unsafe { create_channel_layout(src_channels) };
         let mut dst_ch_layout = unsafe { create_channel_layout(dst_channels) };
@@ -400,7 +385,6 @@ unsafe fn convert_with_swr(
 
     let out_samples = out_samples as usize;
 
-    // Allocate output buffer
     let dst_sample_fmt = convert_sample_format(dst_format);
     let bytes_per_sample = dst_sample_fmt.bytes_per_sample();
     let is_planar = dst_sample_fmt.is_planar();
@@ -443,7 +427,6 @@ unsafe fn convert_with_swr(
         )?
     };
 
-    // Extract timestamp from original frame
     let pts = frame.pts();
     let timestamp = if pts != ff_sys::AV_NOPTS_VALUE {
         match format_ctx.stream(stream_index as usize) {
@@ -457,7 +440,6 @@ unsafe fn convert_with_swr(
         Timestamp::invalid()
     };
 
-    // Create planes for AudioFrame
     let planes = if is_planar {
         let plane_size = checked_buffer_size(converted_samples as usize, bytes_per_sample, 1)?;
         (0..dst_channels)

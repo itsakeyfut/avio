@@ -1435,8 +1435,6 @@ mod tests {
 
     #[test]
     fn read_dict_should_collect_all_entries() {
-        // Build a small dictionary with av_dict_set, read it back through the
-        // shared helper, then free it. Deterministic and file-independent.
         let mut dict: *mut AVDictionary = std::ptr::null_mut();
         // SAFETY: `dict` starts null; `av_dict_set` allocates/extends it. The keys
         //         and values are valid NUL-terminated C strings.

@@ -121,8 +121,6 @@ fn main() {
         Vec::new()
     };
 
-    // Open decoder — probe source dimensions and duration
-
     let vid_dec = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -151,8 +149,6 @@ fn main() {
     );
     println!("Output:  {out_name}");
     println!();
-
-    // Print metadata that will be written
 
     let has_meta = title.is_some() || artist.is_some() || year.is_some();
     if has_meta {
@@ -205,8 +201,6 @@ fn main() {
         }
         println!();
     }
-
-    // Build pipeline with metadata and chapters
 
     let config = EncoderConfig::builder()
         .video_codec(VideoCodec::H264)

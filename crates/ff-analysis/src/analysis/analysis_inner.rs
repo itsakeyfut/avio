@@ -25,8 +25,6 @@ use std::time::Duration;
 use super::silence_detector::SilenceRange;
 use crate::AnalysisError;
 
-// SceneDetector inner
-
 /// Safe entry point for [`detect_scenes_unsafe`].
 ///
 /// # Safety argument
@@ -101,7 +99,6 @@ unsafe fn detect_scenes_unsafe(
         });
     }
 
-    // 1. movie source — reads the video file directly.
     let movie_filt = ff_sys::avfilter_get_by_name(c"movie".as_ptr());
     if movie_filt.is_null() {
         bail!(graph, "filter not found: movie");
@@ -119,7 +116,7 @@ unsafe fn detect_scenes_unsafe(
         bail!(graph, format!("movie create_filter failed code={ret}"));
     }
 
-    // 2. select=gt(scene\,threshold) — passes only scene-change frames.
+    // select=gt(scene\,threshold): passes only scene-change frames.
     let select_filt = ff_sys::avfilter_get_by_name(c"select".as_ptr());
     if select_filt.is_null() {
         bail!(graph, "filter not found: select");
@@ -137,7 +134,6 @@ unsafe fn detect_scenes_unsafe(
         bail!(graph, format!("select create_filter failed code={ret}"));
     }
 
-    // 3. buffersink — collects output frames.
     let buffersink_filt = ff_sys::avfilter_get_by_name(c"buffersink".as_ptr());
     if buffersink_filt.is_null() {
         bail!(graph, "filter not found: buffersink");
@@ -155,7 +151,6 @@ unsafe fn detect_scenes_unsafe(
         bail!(graph, format!("buffersink create_filter failed code={ret}"));
     }
 
-    // Link: src → select → sink
     let ret = ff_sys::avfilter_link(src_ctx, 0, sel_ctx, 0);
     if ret < 0 {
         bail!(graph, format!("avfilter_link src→select failed code={ret}"));
@@ -168,7 +163,6 @@ unsafe fn detect_scenes_unsafe(
         );
     }
 
-    // Configure the graph.
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         bail!(graph, format!("avfilter_graph_config failed code={ret}"));
@@ -224,8 +218,6 @@ unsafe fn detect_scenes_unsafe(
 
     Ok(timestamps)
 }
-
-// SilenceDetector inner
 
 /// Safe entry point for [`detect_silence_unsafe`].
 ///
@@ -306,7 +298,6 @@ unsafe fn detect_silence_unsafe(
         });
     }
 
-    // 1. amovie source — reads the audio file directly.
     let amovie_filt = ff_sys::avfilter_get_by_name(c"amovie".as_ptr());
     if amovie_filt.is_null() {
         bail!(graph, "filter not found: amovie");
@@ -324,7 +315,6 @@ unsafe fn detect_silence_unsafe(
         bail!(graph, format!("amovie create_filter failed code={ret}"));
     }
 
-    // 2. silencedetect=n=threshold_db dB:d=min_sec — annotates frames with metadata.
     let silence_filt = ff_sys::avfilter_get_by_name(c"silencedetect".as_ptr());
     if silence_filt.is_null() {
         bail!(graph, "filter not found: silencedetect");
@@ -345,7 +335,6 @@ unsafe fn detect_silence_unsafe(
         );
     }
 
-    // 3. abuffersink — collects output frames.
     let abuffersink_filt = ff_sys::avfilter_get_by_name(c"abuffersink".as_ptr());
     if abuffersink_filt.is_null() {
         bail!(graph, "filter not found: abuffersink");
@@ -366,7 +355,6 @@ unsafe fn detect_silence_unsafe(
         );
     }
 
-    // Link: src → silencedetect → sink
     let ret = ff_sys::avfilter_link(src_ctx, 0, sd_ctx, 0);
     if ret < 0 {
         bail!(
@@ -382,13 +370,11 @@ unsafe fn detect_silence_unsafe(
         );
     }
 
-    // Configure the graph.
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         bail!(graph, format!("avfilter_graph_config failed code={ret}"));
     }
 
-    // Drain all frames; collect silence_start/end metadata from each frame.
     let mut pending_start: Option<Duration> = None;
     let mut ranges: Vec<SilenceRange> = Vec::new();
 
@@ -459,8 +445,6 @@ unsafe fn read_f64_meta(
         .ok()
         .and_then(|s| s.parse::<f64>().ok())
 }
-
-// BlackFrameDetector inner
 
 /// Safe entry point for [`detect_black_frames_unsafe`].
 ///
@@ -536,7 +520,6 @@ unsafe fn detect_black_frames_unsafe(
         });
     }
 
-    // 1. movie source — reads the video file directly.
     let movie_filt = ff_sys::avfilter_get_by_name(c"movie".as_ptr());
     if movie_filt.is_null() {
         bail!(graph, "filter not found: movie");
@@ -554,7 +537,6 @@ unsafe fn detect_black_frames_unsafe(
         bail!(graph, format!("movie create_filter failed code={ret}"));
     }
 
-    // 2. blackdetect — annotates frames with lavfi.black_start / lavfi.black_end.
     let blackdetect_filt = ff_sys::avfilter_get_by_name(c"blackdetect".as_ptr());
     if blackdetect_filt.is_null() {
         bail!(graph, "filter not found: blackdetect");
@@ -575,7 +557,6 @@ unsafe fn detect_black_frames_unsafe(
         );
     }
 
-    // 3. buffersink — collects output frames.
     let buffersink_filt = ff_sys::avfilter_get_by_name(c"buffersink".as_ptr());
     if buffersink_filt.is_null() {
         bail!(graph, "filter not found: buffersink");
@@ -593,7 +574,6 @@ unsafe fn detect_black_frames_unsafe(
         bail!(graph, format!("buffersink create_filter failed code={ret}"));
     }
 
-    // Link: src → blackdetect → sink
     let ret = ff_sys::avfilter_link(src_ctx, 0, bd_ctx, 0);
     if ret < 0 {
         bail!(
@@ -609,13 +589,11 @@ unsafe fn detect_black_frames_unsafe(
         );
     }
 
-    // Configure the graph.
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         bail!(graph, format!("avfilter_graph_config failed code={ret}"));
     }
 
-    // Drain all frames; collect lavfi.black_start timestamps.
     let mut timestamps: Vec<Duration> = Vec::new();
 
     loop {
@@ -653,8 +631,6 @@ unsafe fn detect_black_frames_unsafe(
     Ok(timestamps)
 }
 
-// KeyframeEnumerator inner
-
 /// Safe entry point for [`enumerate_keyframes_unsafe`].
 ///
 /// # Safety argument
@@ -674,14 +650,8 @@ pub(super) fn enumerate_keyframes(
 
 /// Enumerates all keyframe PTS values for the given stream in `path`.
 ///
-/// Processing flow:
-/// 1. Open the input as an owned [`ff_sys::InputFormatContext`] + `find_stream_info`
-/// 2. Locate the target stream (first video stream when `stream_index` is `None`)
-/// 3. `av_read_frame` loop — no decoder is opened
-/// 4. For packets on the target stream with `AV_PKT_FLAG_KEY` set, convert PTS
-///    to [`Duration`] using the stream's time base
-/// 5. `av_packet_unref` after each packet; `av_packet_free` on exit (the owned
-///    `InputFormatContext` closes its input and frees the context on drop)
+/// Only packets are read: a keyframe is a packet with `AV_PKT_FLAG_KEY`, so no decoder
+/// is opened. Without `stream_index` the first video stream is used.
 ///
 /// # Safety
 ///
@@ -709,20 +679,18 @@ unsafe fn enumerate_keyframes_unsafe(
         }};
     }
 
-    // 1. Open input (owned; frees itself on drop, so every early return is leak-free).
+    // Owned input; frees itself on drop, so every early return is leak-free.
     let mut format_ctx =
         ff_sys::InputFormatContext::open(path).map_err(|e| AnalysisError::Failed {
             reason: format!("avformat_open_input failed code={}", e.code()),
         })?;
 
-    // 2. Find stream info.
     format_ctx
         .find_stream_info()
         .map_err(|e| AnalysisError::Failed {
             reason: format!("avformat_find_stream_info failed code={}", e.code()),
         })?;
 
-    // 3. Locate the target stream.
     let nb_streams = format_ctx.nb_streams() as usize;
     let target_stream: usize = if let Some(idx) = stream_index {
         if idx >= nb_streams {
@@ -732,7 +700,6 @@ unsafe fn enumerate_keyframes_unsafe(
         }
         idx
     } else {
-        // Select the first video stream.
         let mut found: Option<usize> = None;
         for i in 0..nb_streams {
             let Some(stream) = format_ctx.stream(i) else {
@@ -750,19 +717,16 @@ unsafe fn enumerate_keyframes_unsafe(
         }
     };
 
-    // 4. Read the stream's time base for PTS → Duration conversion.
     let time_base = format_ctx
         .stream(target_stream)
         .map_or(ff_sys::AVRational { num: 0, den: 1 }, |s| s.time_base());
     let tb_num = f64::from(time_base.num);
     let tb_den = f64::from(time_base.den);
 
-    // 5. Allocate a reusable packet.
     let mut pkt = ff_sys::Packet::new().map_err(|e| AnalysisError::Failed {
         reason: format!("av_packet_alloc failed code={}", e.code()),
     })?;
 
-    // 6. Read all packets; record the PTS of every keyframe on the target stream.
     // Stream indices in AVPacket are i32; the cast is bounded by nb_streams which
     // is u32, so values fit in i32 on all supported platforms.
     #[allow(clippy::cast_possible_wrap)]

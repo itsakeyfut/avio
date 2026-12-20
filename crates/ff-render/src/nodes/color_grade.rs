@@ -1,7 +1,5 @@
 use super::RenderNodeCpu;
 
-// Pipeline cache
-
 #[cfg(feature = "wgpu")]
 struct ColorGradePipeline {
     render_pipeline: wgpu::RenderPipeline,
@@ -9,8 +7,6 @@ struct ColorGradePipeline {
     sampler: wgpu::Sampler,
     uniform_buf: wgpu::Buffer,
 }
-
-// ColorGradeNode
 
 /// Basic colour grading: brightness, contrast, saturation, temperature, tint.
 ///
@@ -60,8 +56,6 @@ impl Default for ColorGradeNode {
     }
 }
 
-// CPU path
-
 impl RenderNodeCpu for ColorGradeNode {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn process_cpu(&self, rgba: &mut [u8], _w: u32, _h: u32) {
@@ -70,21 +64,17 @@ impl RenderNodeCpu for ColorGradeNode {
             let g = f32::from(pixel[1]) / 255.0;
             let b = f32::from(pixel[2]) / 255.0;
 
-            // Brightness
             let r = r + self.brightness;
             let g = g + self.brightness;
             let b = b + self.brightness;
 
-            // Contrast
             let r = (r - 0.5) * self.contrast + 0.5;
             let g = (g - 0.5) * self.contrast + 0.5;
             let b = (b - 0.5) * self.contrast + 0.5;
 
-            // Temperature
             let r = r + self.temperature * 0.1;
             let b = b - self.temperature * 0.1;
 
-            // Tint
             let g = g + self.tint * 0.1;
 
             // Saturation (BT.709 luma coefficients)
@@ -96,12 +86,9 @@ impl RenderNodeCpu for ColorGradeNode {
             pixel[0] = (r.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
             pixel[1] = (g.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
             pixel[2] = (b.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
-            // alpha unchanged
         }
     }
 }
-
-// GPU path
 
 #[cfg(feature = "wgpu")]
 impl ColorGradeNode {
@@ -226,7 +213,6 @@ impl super::RenderNode for ColorGradeNode {
 
         let pd = self.get_or_create_pipeline(ctx);
 
-        // Update uniforms for this frame.
         let uniform_bytes = pack_f32(&[
             self.brightness,
             self.contrast,
@@ -404,8 +390,6 @@ mod tests {
         };
     }
 }
-
-// helpers
 
 #[cfg(feature = "wgpu")]
 fn pack_f32(values: &[f32]) -> Vec<u8> {

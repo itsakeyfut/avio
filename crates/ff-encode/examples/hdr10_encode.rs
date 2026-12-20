@@ -76,8 +76,6 @@ fn main() {
         process::exit(1);
     });
 
-    // Probe source
-
     let probe = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -101,8 +99,6 @@ fn main() {
 
     println!("Input:  {in_name}  {width}×{height}  {fps:.2} fps");
 
-    // Build encoder with HDR metadata
-
     let mut enc_builder = VideoEncoder::create(&output)
         .video(width, height, fps)
         .video_codec(VideoCodec::H265)
@@ -116,8 +112,6 @@ fn main() {
         }));
 
     if hlg {
-        // HLG (Hybrid Log-Gamma) colour tags
-        //
         // HLG is a broadcast-compatible HDR standard (ARIB STD-B67 / BT.2100).
         // It does not use MaxCLL/MaxFALL side data — instead the OETF tag on
         // the stream signals the display how to render the content.
@@ -131,8 +125,6 @@ fn main() {
             .color_space(ColorSpace::Bt2020Ncl)
             .color_primaries(ColorPrimaries::Bt2020);
     } else {
-        // HDR10 static metadata
-        //
         // Hdr10Metadata combines:
         //   max_cll   — Maximum Content Light Level (nits)
         //   max_fall  — Maximum Frame-Average Light Level (nits)
@@ -190,8 +182,6 @@ fn main() {
         encoder.actual_video_codec()
     );
     println!("Encoding...");
-
-    // Decode + encode loop
 
     let mut decoder = match VideoDecoder::open(&input).build() {
         Ok(d) => d,

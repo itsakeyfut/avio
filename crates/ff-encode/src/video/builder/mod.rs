@@ -314,7 +314,6 @@ impl VideoEncoderBuilder {
         let requires_even_dims = !matches!(self.video_codec, VideoCodec::Png);
 
         if has_video {
-            // Dimension range check (2–32768 inclusive).
             let w = self.video_width.unwrap_or(0);
             let h = self.video_height.unwrap_or(0);
             if (self.video_width.is_some() || self.video_height.is_some())
@@ -441,7 +440,6 @@ impl VideoEncoderBuilder {
             }
         }
 
-        // WebM container codec enforcement.
         let is_webm = self
             .path
             .extension()
@@ -475,7 +473,6 @@ impl VideoEncoderBuilder {
             }
         }
 
-        // AVI container codec enforcement.
         let is_avi = self
             .path
             .extension()
@@ -511,7 +508,6 @@ impl VideoEncoderBuilder {
             }
         }
 
-        // MOV container codec enforcement.
         let is_mov = self
             .path
             .extension()
@@ -550,7 +546,6 @@ impl VideoEncoderBuilder {
             }
         }
 
-        // fMP4 container codec enforcement.
         let is_fmp4 = self
             .container
             .as_ref()
@@ -1192,12 +1187,10 @@ mod tests {
 
     #[test]
     fn non_webm_extension_should_not_enforce_webm_codecs() {
-        // H264 + AAC on .mp4 should not trigger WebM validation
         let result = VideoEncoder::create(test_out("output.mp4"))
             .video(640, 480, 30.0)
             .video_codec(VideoCodec::H264)
             .build();
-        // Should not fail with UnsupportedContainerCodecCombination
         assert!(!matches!(
             result,
             Err(crate::EncodeError::UnsupportedContainerCodecCombination { .. })
@@ -1313,7 +1306,6 @@ mod tests {
 
     #[test]
     fn non_avi_mov_extension_should_not_enforce_avi_mov_codecs() {
-        // Vp9 on .webm should not trigger AVI/MOV validation
         let result = VideoEncoder::create(test_out("output.webm"))
             .video(640, 480, 30.0)
             .video_codec(VideoCodec::Vp9)

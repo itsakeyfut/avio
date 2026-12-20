@@ -5,8 +5,6 @@ use std::path::PathBuf;
 use crate::error::FilterError;
 use crate::graph::graph::FilterGraph;
 
-// VideoConcatenator
-
 /// Concatenates multiple video inputs into a single seamless output stream.
 ///
 /// Each clip is loaded via a `movie=` source node.  When

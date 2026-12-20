@@ -9,8 +9,6 @@ use fixtures::*;
 use ff_decode::{AudioDecoder, DecodeError, SeekMode, VideoDecoder};
 use ff_format::NetworkOptions;
 
-// is_live detection on file-backed decoders
-
 #[test]
 fn file_video_decoder_should_not_be_live() {
     let decoder = VideoDecoder::open(test_video_path())
@@ -32,8 +30,6 @@ fn file_audio_decoder_should_not_be_live() {
         "File-backed AudioDecoder must report is_live=false"
     );
 }
-
-// Seek is allowed on file-backed decoders
 
 #[test]
 fn file_video_decoder_seek_should_not_return_seek_not_supported() {

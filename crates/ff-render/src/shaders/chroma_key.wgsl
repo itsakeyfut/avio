@@ -20,8 +20,6 @@ fn vs_main(@builtin(vertex_index) vertex_idx: u32) -> VertexOutput {
     return out;
 }
 
-// Bindings
-
 @group(0) @binding(0) var tex_input:  texture_2d<f32>;
 @group(0) @binding(1) var tex_sampler: sampler;
 @group(0) @binding(2) var<uniform> u: ChromaKeyUniforms;
@@ -46,8 +44,6 @@ fn chroma_dist(pixel: vec3<f32>, key: vec3<f32>) -> f32 {
     let k_chroma = key   - luma(key);
     return length(p_chroma - k_chroma);
 }
-
-// Fragment
 
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {

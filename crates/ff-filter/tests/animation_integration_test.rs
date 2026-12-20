@@ -17,8 +17,6 @@ use ff_filter::{
 };
 use fixtures::{FileGuard, make_source_file, test_output_path};
 
-// Dimensions
-
 const CANVAS_W: u32 = 1920;
 const CANVAS_H: u32 = 1080;
 const MARKER_W: u32 = 10;
@@ -48,7 +46,6 @@ fn bezier_css_ease_standalone(norm_t: f64) -> f64 {
         return 1.0;
     }
 
-    // Polynomial coefficients
     const CX: f64 = 0.75;
     const BX: f64 = -0.75;
     const AX: f64 = 1.0;
@@ -91,8 +88,6 @@ fn build_bezier_reference() -> [f64; FRAME_COUNT] {
     }
     refs
 }
-
-// Integration test
 
 #[test]
 #[ignore = "requires FFmpeg filter graph; run with -- --include-ignored"]
@@ -178,7 +173,6 @@ fn bezier_position_animation_should_match_reference_curve() {
     for i in 0..FRAME_COUNT {
         let pts = Duration::from_secs_f64(i as f64 / FPS);
 
-        // Apply animation for this frame before pulling.
         composer.tick(pts);
 
         let frame = match composer.pull_video() {

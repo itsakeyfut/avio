@@ -7,10 +7,6 @@ use crate::error::StreamError;
 use super::ffmpeg_err;
 use super::ffmpeg_err_msg;
 
-// ============================================================================
-// Helper: select best available H.264 encoder
-// ============================================================================
-
 pub(super) unsafe fn select_h264_encoder() -> Option<ff_sys::Codec> {
     let candidates = [
         "h264_nvenc",
@@ -28,10 +24,6 @@ pub(super) unsafe fn select_h264_encoder() -> Option<ff_sys::Codec> {
     }
     None
 }
-
-// ============================================================================
-// Helper: open AAC encoder
-// ============================================================================
 
 pub(super) unsafe fn open_aac_encoder(
     sample_rate: i32,
@@ -58,10 +50,6 @@ pub(super) unsafe fn open_aac_encoder(
     log::info!("dash aac encoder opened sample_rate={sample_rate} channels={nb_channels}");
     Ok(enc)
 }
-
-// ============================================================================
-// FPS detection
-// ============================================================================
 
 #[allow(clippy::cast_precision_loss)]
 pub(super) fn detect_fps(avg: AVRational, rfr: AVRational, nb_frames: i64, duration: i64) -> f64 {

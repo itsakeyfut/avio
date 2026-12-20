@@ -22,8 +22,6 @@ fn vs_main(@builtin(vertex_index) vertex_idx: u32) -> VertexOutput {
     return out;
 }
 
-// Fragment
-
 @group(0) @binding(0) var input_tex: texture_2d<f32>;
 @group(0) @binding(1) var tex_sampler: sampler;
 @group(0) @binding(2) var<uniform> u: ColorGradeUniforms;
@@ -44,7 +42,6 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let color = textureSample(input_tex, tex_sampler, in.uv);
     var rgb = color.rgb;
 
-    // Brightness: additive offset.
     rgb = rgb + u.brightness;
 
     // Contrast: pivot at 0.5.

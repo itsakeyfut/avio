@@ -24,8 +24,6 @@ pub enum AudioCodecOptions {
     Flac(FlacOptions),
 }
 
-// Opus
-
 /// Opus (libopus) per-codec options.
 #[derive(Debug, Clone)]
 pub struct OpusOptions {
@@ -70,8 +68,6 @@ impl OpusApplication {
         }
     }
 }
-
-// AAC
 
 /// AAC per-codec options.
 #[derive(Debug, Clone)]
@@ -122,8 +118,6 @@ impl AacProfile {
     }
 }
 
-// MP3
-
 /// MP3 quality mode: VBR quality scale or CBR fixed bitrate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mp3Quality {
@@ -150,8 +144,6 @@ impl Default for Mp3Options {
         }
     }
 }
-
-// FLAC
 
 /// FLAC per-codec options.
 #[derive(Debug, Clone)]

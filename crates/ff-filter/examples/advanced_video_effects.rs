@@ -69,8 +69,6 @@ fn main() {
         .and_then(|n| n.to_str())
         .unwrap_or(&output);
 
-    // Probe source dimensions
-
     let probe = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -138,8 +136,6 @@ fn main() {
     println!("Output:  {out_name}");
     println!();
 
-    // Build encoder
-
     let audio_probe = AudioDecoder::open(&input).build().ok();
     let (sample_rate, channels) = audio_probe
         .as_ref()
@@ -165,8 +161,6 @@ fn main() {
     };
 
     println!("Encoding...");
-
-    // Video loop: decode → filter → encode
 
     let mut vdec = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
@@ -223,8 +217,6 @@ fn main() {
         }
     }
 
-    // Audio pass-through
-
     let mut audio_frames: u64 = 0;
 
     if let Ok(mut adec) = AudioDecoder::open(&input).build() {
@@ -239,8 +231,6 @@ fn main() {
             }
         }
     }
-
-    // Finalise
 
     if let Err(e) = encoder.finish() {
         eprintln!("Error finalising output: {e}");

@@ -16,8 +16,6 @@ use std::time::Duration;
 
 use ff_preview::{DecodeBuffer, FrameResult};
 
-// Asset path
-
 fn test_file_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/test/av_sync_test_60s.mp4")
 }
@@ -45,7 +43,6 @@ fn seek_to_30s_should_deliver_frame_within_one_frame_period() {
         return;
     }
 
-    // Drain any Seeking placeholders; wait for the first real Frame.
     let frame = loop {
         match buf.pop_frame() {
             FrameResult::Frame(f) => break f,

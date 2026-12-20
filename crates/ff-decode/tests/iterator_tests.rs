@@ -4,16 +4,8 @@
 mod fixtures;
 use fixtures::*;
 
-// ============================================================================
-// Compile-time trait-bound checks
-// ============================================================================
-
 fn _assert_video_fused(_: impl std::iter::FusedIterator) {}
 fn _assert_audio_fused(_: impl std::iter::FusedIterator) {}
-
-// ============================================================================
-// VideoDecoder Iterator tests
-// ============================================================================
 
 #[test]
 fn video_iterator_should_yield_frames_until_eof() {
@@ -65,7 +57,6 @@ fn video_iterator_should_return_none_after_eof() {
         }
     };
 
-    // Drain all frames
     for result in &mut decoder {
         result.expect("Unexpected decode error while draining");
     }
@@ -82,10 +73,6 @@ fn video_iterator_should_return_none_after_eof() {
         "next() after EOF should return None (second call)"
     );
 }
-
-// ============================================================================
-// AudioDecoder Iterator tests
-// ============================================================================
 
 #[test]
 fn audio_iterator_should_yield_frames_until_eof() {

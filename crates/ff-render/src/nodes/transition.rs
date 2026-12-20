@@ -27,8 +27,6 @@ fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-// WipeTransitionNode
-
 /// Directional wipe that reveals clip B behind a moving edge.
 ///
 /// `progress = 0` outputs clip A, `progress = 1` outputs clip B, and an edge sweeps
@@ -154,8 +152,6 @@ impl RenderNodeCpu for WipeTransitionNode {
     }
 }
 
-// FadeTransitionNode
-
 /// Linear cross-blend: clip A mixed into clip B by `progress`.
 ///
 /// This is `FFmpeg`'s `xfade=transition=fade`, not its `dissolve` — `dissolve` reveals
@@ -215,8 +211,6 @@ impl RenderNodeCpu for FadeTransitionNode {
         }
     }
 }
-
-// DissolveTransitionNode
 
 /// Per-pixel dissolve: clip B shows through wherever the supplied `mask` is set.
 ///
@@ -286,8 +280,6 @@ impl RenderNodeCpu for DissolveTransitionNode {
         }
     }
 }
-
-// DipToColorNode
 
 /// Two-phase transition: clip A fades to a solid `color`, then the colour fades to
 /// clip B. `progress = 0.5` is the fully solid dip (a fade-to-black/white/brand dip).
@@ -367,8 +359,6 @@ impl RenderNodeCpu for DipToColorNode {
         }
     }
 }
-
-// GPU path (shared 2-input plumbing)
 
 /// Identifies a compiled transition pipeline: every input `build_pipeline` bakes in
 /// except the shader source, which the label stands for.

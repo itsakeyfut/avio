@@ -352,7 +352,6 @@ fn transcode_multi_input_frames_processed_should_be_sum_of_single_runs() {
     }
     let input_str = input.to_str().unwrap();
 
-    // Count frames for a single-input run.
     let output_single = test_output_path("pipeline_concat_frames_single.mp4");
     let _guard_single = FileGuard::new(output_single.clone());
     let single_count = Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -379,7 +378,6 @@ fn transcode_multi_input_frames_processed_should_be_sum_of_single_runs() {
     }
     let frames_single = single_count.load(std::sync::atomic::Ordering::Relaxed);
 
-    // Count frames for a two-input run.
     let output_double = test_output_path("pipeline_concat_frames_double.mp4");
     let _guard_double = FileGuard::new(output_double.clone());
     let double_count = Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -466,7 +464,6 @@ fn concat_two_inputs_should_produce_output_with_approx_sum_duration() {
     }
     let input_str = input.to_str().unwrap();
 
-    // Probe the input to determine its duration.
     let input_info = match ff_probe::open(&input) {
         Ok(i) => i,
         Err(e) => {

@@ -372,7 +372,6 @@ mod tests {
 
     #[test]
     fn scale_planes_should_downscale_from_borrowed_planes() {
-        // Feed a single RGB24 plane (borrowed Vec) through the plane-slice path.
         let src_w = 64usize;
         let src_h = 64usize;
         let src_stride = src_w * 3;
@@ -407,8 +406,6 @@ mod tests {
 
     #[test]
     fn scale_slices_should_downscale_from_borrowed_slices() {
-        // Feed a single RGB24 plane (borrowed Vec) in and a borrowed Vec out
-        // through the fully-slice path.
         let src_w = 64usize;
         let src_h = 64usize;
         let src_stride = src_w * 3;

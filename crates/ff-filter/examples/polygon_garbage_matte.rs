@@ -21,8 +21,6 @@ use ff_encode::VideoEncoder;
 use ff_filter::FilterGraphBuilder;
 use ff_format::VideoCodec;
 
-// Argument parsing
-
 struct Args {
     input: PathBuf,
     output: PathBuf,
@@ -58,12 +56,8 @@ fn parse_args() -> Args {
     }
 }
 
-// Main
-
 fn main() {
     let args = parse_args();
-
-    // 1. Open decoder
 
     let mut vdec = match VideoDecoder::open(&args.input).build() {
         Ok(d) => d,
@@ -77,8 +71,6 @@ fn main() {
     let height = vdec.height();
     let fps = vdec.frame_rate();
 
-    // 2. Define polygon
-    //
     // A centered hexagon that covers roughly the central 70 % of the frame.
     // Vertices are in normalised (0.0–1.0) coordinates, clockwise order.
     // Replace these with your own subject-specific polygon in production.
@@ -90,8 +82,6 @@ fn main() {
         (0.15, 0.65), // lower left
         (0.15, 0.35), // upper left
     ];
-
-    // 3. Build filter graph
 
     let mut builder = FilterGraphBuilder::new().polygon_matte(vertices.clone(), args.invert);
 
@@ -106,8 +96,6 @@ fn main() {
             return;
         }
     };
-
-    // 4. Build encoder
 
     let mut encoder = match VideoEncoder::create(&args.output)
         .video(width, height, fps)
@@ -138,8 +126,6 @@ fn main() {
     println!("Output:   {}", args.output.display());
     println!();
     println!("Encoding...");
-
-    // 5. Decode → filter → encode loop
 
     let mut frames: u64 = 0;
 
@@ -175,8 +161,6 @@ fn main() {
             }
         }
     }
-
-    // 6. Finish
 
     if let Err(e) = encoder.finish() {
         eprintln!("error: encoder.finish() failed: {e}");

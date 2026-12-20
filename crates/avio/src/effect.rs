@@ -1648,7 +1648,6 @@ mod tests {
 
     #[test]
     fn descriptor_should_cover_structural_param_kinds() {
-        // MotionBlur.sub_frames -> Int
         let mb = EffectKind::MotionBlur {
             shutter_angle: Param::Const(180.0),
             sub_frames: 6,
@@ -1661,7 +1660,6 @@ mod tests {
                 current: 6,
             }
         );
-        // LumaMask.invert -> Bool
         let lm = EffectKind::LumaMask { invert: true };
         assert_eq!(
             lm.descriptor().params[0].value,
@@ -1670,7 +1668,6 @@ mod tests {
                 current: true,
             }
         );
-        // ChromaKey.key_color -> Color
         let ck = EffectKind::ChromaKey {
             key_color: [0.0, 1.0, 0.0],
             similarity: Param::Const(0.1),
@@ -1682,7 +1679,6 @@ mod tests {
                 current: [0.0, 1.0, 0.0],
             }
         );
-        // Lut.path -> Path
         let lut = EffectKind::Lut {
             path: "look.cube".to_string(),
         };
@@ -1692,7 +1688,6 @@ mod tests {
                 current: "look.cube".to_string(),
             }
         );
-        // Curves.master -> Points
         let curves = EffectKind::Curves {
             master: vec![[0.0, 0.0], [1.0, 1.0]],
             red: vec![],

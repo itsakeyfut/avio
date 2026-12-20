@@ -70,8 +70,6 @@ fn main() {
         }
     };
 
-    // File header
-
     let filename = std::path::Path::new(&input_path)
         .file_name()
         .and_then(|n| n.to_str())
@@ -89,8 +87,6 @@ fn main() {
     if let Some(title) = info.title() {
         println!("Title:    {title}");
     }
-
-    // Video streams
 
     let video_streams = info.video_streams();
     println!("\nVideo streams ({}):", video_streams.len());
@@ -139,8 +135,6 @@ fn main() {
         }
     }
 
-    // Audio streams
-
     let audio_streams = info.audio_streams();
     println!("\nAudio streams ({}):", audio_streams.len());
     if audio_streams.is_empty() {
@@ -164,8 +158,6 @@ fn main() {
             println!("{line}");
         }
     }
-
-    // Subtitle streams
 
     let subtitle_streams = info.subtitle_streams();
     println!("\nSubtitle streams ({}):", subtitle_streams.len());
@@ -193,8 +185,6 @@ fn main() {
             println!("{line}");
         }
     }
-
-    // Chapters
 
     if info.has_chapters() {
         println!("\nChapters:");

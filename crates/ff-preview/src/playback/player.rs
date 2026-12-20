@@ -23,15 +23,11 @@ use super::player_runner::{PlayerRunner, spawn_audio_thread};
 
 use crate::error::PreviewError;
 
-// -- Constants -----------------------------------------------------------
-
 const CHANNEL_CAP: usize = 64;
 /// Fixed output sample rate of the audio decode thread.
 ///
 /// Must match the value used by `spawn_audio_thread` and `MasterClock::Audio`.
 pub(crate) const DECODED_SAMPLE_RATE: u32 = 48_000;
-
-// PlayerCommand
 
 /// Commands sent from [`PlayerHandle`] to [`PlayerRunner`] via a
 /// bounded sync channel (capacity 64).
@@ -59,8 +55,6 @@ pub enum PlayerCommand {
     #[cfg(feature = "timeline")]
     UpdateLayout(Box<Scene>),
 }
-
-// PreviewPlayer (thin builder)
 
 /// Thin builder for a ([`PlayerRunner`], [`PlayerHandle`]) pair.
 ///

@@ -117,7 +117,6 @@ pub fn open(path: impl AsRef<Path>) -> Result<MediaInfo, ProbeError> {
 
     log::debug!("probing media file path={}", path.display());
 
-    // Check if file exists
     if !path.exists() {
         return Err(ProbeError::FileNotFound {
             path: path.to_path_buf(),
@@ -148,14 +147,12 @@ mod tests {
 
     #[test]
     fn open_should_return_error_for_invalid_media() {
-        // Create a temporary file with invalid content
         let temp_dir = std::env::temp_dir();
         let temp_file = temp_dir.join("ff_probe_test_invalid.mp4");
         std::fs::write(&temp_file, b"not a valid video file").ok();
 
         let result = open(&temp_file);
 
-        // Clean up
         std::fs::remove_file(&temp_file).ok();
 
         // FFmpeg should fail to open this as a valid media file

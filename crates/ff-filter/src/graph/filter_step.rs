@@ -24,8 +24,6 @@ pub(crate) fn escape_filter_path(path: &str) -> String {
     path.replace('\\', "/").replace(':', "\\:")
 }
 
-// FilterStep
-
 /// A single step in a filter chain.
 ///
 /// Used by [`crate::FilterGraphBuilder`] to build pipeline filter graphs, and by
@@ -1432,7 +1430,6 @@ impl FilterStep {
             // LumaKey is a compound step when invert=true (lumakey + geq);
             // "lumakey" is used here for validate_filter_steps.
             Self::LumaKey { .. } => "lumakey",
-            // RectMask uses geq to set alpha per-pixel based on rectangle bounds.
             Self::RectMask { .. } => "geq",
             Self::RectMaskAnimated { .. } => "geq",
             Self::LumaMask { .. } => "geq",
@@ -1464,7 +1461,6 @@ impl FilterStep {
             // PitchShift is a compound step (asetrate → atempo);
             // "asetrate" is used by validate_filter_steps as the primary check.
             Self::PitchShift { .. } => "asetrate",
-            // TimeStretch uses one or more chained atempo filters.
             Self::TimeStretch { .. } => "atempo",
             // SpeedChange uses asetrate to shift speed and pitch together.
             Self::SpeedChange { .. } => "asetrate",
@@ -1478,7 +1474,6 @@ impl FilterStep {
     /// Returns the `args` string passed to `avfilter_graph_create_filter`.
     pub(crate) fn args(&self) -> String {
         match self {
-            // Escape hatch: the option string is passed through verbatim.
             Self::Raw { args, .. } => args.clone(),
             // See `filter_name`: ParseDesc never reaches the single-filter path.
             Self::ParseDesc { .. } => String::new(),
@@ -1722,7 +1717,6 @@ impl FilterStep {
                 format!("transition={t}:duration={duration}:offset={offset}")
             }
             Self::DrawText { opts } => {
-                // Escape special characters recognised by the drawtext filter.
                 let escaped = opts
                     .text
                     .replace('\\', "\\\\")

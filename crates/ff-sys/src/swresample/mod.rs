@@ -37,10 +37,6 @@ mod tests {
 
     use super::*;
 
-    // ========================================================================
-    // Integration tests with real audio file
-    // ========================================================================
-
     /// Helper to load audio file path from assets.
     fn get_test_audio_path() -> std::path::PathBuf {
         let manifest_dir = env!("CARGO_MANIFEST_DIR");
@@ -67,11 +63,9 @@ mod tests {
                 avformat::{close_input, find_stream_info, open_input},
             };
 
-            // Open input file
             let format_ctx = open_input(path)?;
             find_stream_info(format_ctx)?;
 
-            // Find audio stream
             let mut stream_index = -1;
             let nb_streams = (*format_ctx).nb_streams;
 
@@ -89,15 +83,12 @@ mod tests {
                 return Err(crate::error_codes::EINVAL);
             }
 
-            // Get codec parameters
             let stream = *(*format_ctx).streams.add(stream_index as usize);
             let codecpar = (*stream).codecpar;
 
-            // Find decoder
             let codec = crate::Codec::find_decoder((*codecpar).codec_id)
                 .ok_or(crate::error_codes::EINVAL)?;
 
-            // Allocate, configure, and open the owned codec context (frees on drop).
             let mut codec_ctx = crate::CodecContext::new(Some(codec)).map_err(|e| e.code())?;
             codec_ctx
                 .parameters_to_context(codecpar)
@@ -133,23 +124,18 @@ mod tests {
             use crate::{avcodec, avformat, error_codes};
 
             loop {
-                // Try to receive a frame from the decoder
                 match avcodec::receive_frame(self.codec_ctx.as_mut_ptr(), self.frame) {
                     Ok(()) => return Some(&*self.frame),
-                    Err(e) if e == error_codes::EAGAIN => {
-                        // Need more input
-                    }
+                    Err(e) if e == error_codes::EAGAIN => {}
                     Err(_) => return None,
                 }
 
-                // Read next packet
                 loop {
                     match avformat::read_frame(self.format_ctx, self.packet) {
                         Ok(()) => {
                             if (*self.packet).stream_index == self.stream_index {
                                 break;
                             }
-                            // Wrong stream, unref and continue
                             crate::av_packet_unref(self.packet);
                         }
                         Err(_) => {
@@ -164,7 +150,6 @@ mod tests {
                     }
                 }
 
-                // Send packet to decoder
                 let _ = avcodec::send_packet(self.codec_ctx.as_mut_ptr(), self.packet);
                 crate::av_packet_unref(self.packet);
             }
@@ -217,13 +202,11 @@ mod tests {
         }
 
         unsafe {
-            // Open and decode audio file
             let mut decoder = AudioDecoder::open(&audio_path).expect("Failed to open audio file");
 
             let in_sample_rate = decoder.sample_rate();
             let in_sample_fmt = decoder.sample_format();
 
-            // Create resampler: convert to 48kHz stereo float
             let out_layout = channel_layout::stereo();
             let in_layout = decoder.channel_layout();
 
@@ -239,7 +222,6 @@ mod tests {
 
             init(swr_ctx).expect("Failed to initialize resampler");
 
-            // Decode and resample a few frames
             let mut total_input_samples = 0;
             let mut total_output_samples = 0;
             let mut frames_processed = 0;
@@ -259,7 +241,6 @@ mod tests {
                 let mut out_ptrs: [*mut u8; 2] =
                     [out_left.as_mut_ptr().cast(), out_right.as_mut_ptr().cast()];
 
-                // Convert
                 let result = convert(
                     swr_ctx,
                     out_ptrs.as_mut_ptr(),
@@ -284,7 +265,6 @@ mod tests {
                 }
             }
 
-            // Flush remaining samples
             let out_count = 4096;
             let mut out_left: Vec<f32> = vec![0.0; out_count as usize];
             let mut out_right: Vec<f32> = vec![0.0; out_count as usize];
@@ -304,7 +284,6 @@ mod tests {
 
             crate::swr_free(&mut swr_ctx);
 
-            // Verify we processed some audio
             assert!(frames_processed > 0, "Should process at least one frame");
             assert!(total_input_samples > 0, "Should have input samples");
             assert!(total_output_samples > 0, "Should have output samples");
@@ -345,7 +324,6 @@ mod tests {
             .expect("Failed to create S16 resampler");
             init(swr_to_s16).expect("Failed to init S16 resampler");
 
-            // Second: S16 -> FLTP (48kHz)
             let out_layout = channel_layout::stereo();
             let mut swr_to_fltp = alloc_set_opts2(
                 &out_layout,
@@ -358,7 +336,6 @@ mod tests {
             .expect("Failed to create FLTP resampler");
             init(swr_to_fltp).expect("Failed to init FLTP resampler");
 
-            // Process a few frames through the chain
             let mut frames_processed = 0;
 
             while let Some(frame) = decoder.decode_frame() {
@@ -367,7 +344,6 @@ mod tests {
                     continue;
                 }
 
-                // Stage 1: Convert to S16
                 let mid_count = estimate_output_samples(44100, in_sample_rate, nb_samples);
                 let mut mid_data: Vec<i16> = vec![0; mid_count as usize * 2];
                 let mid_ptr = mid_data.as_mut_ptr() as *mut u8;
@@ -383,7 +359,6 @@ mod tests {
                 assert!(mid_result.is_ok(), "S16 conversion failed");
                 let mid_samples = mid_result.unwrap();
 
-                // Stage 2: Convert S16 to FLTP
                 let out_count = estimate_output_samples(48000, 44100, mid_samples);
                 let mut out_left: Vec<f32> = vec![0.0; out_count as usize];
                 let mut out_right: Vec<f32> = vec![0.0; out_count as usize];
@@ -434,7 +409,6 @@ mod tests {
             let in_sample_fmt = decoder.sample_format();
             let in_layout = decoder.channel_layout();
 
-            // First convert to mono
             let mono_layout = channel_layout::mono();
             let mut swr_to_mono = alloc_set_opts2(
                 &mono_layout,
@@ -447,7 +421,6 @@ mod tests {
             .expect("Failed to create mono resampler");
             init(swr_to_mono).expect("Failed to init mono resampler");
 
-            // Then convert mono back to stereo
             let stereo_layout = channel_layout::stereo();
             let mut swr_to_stereo = alloc_set_opts2(
                 &stereo_layout,
@@ -468,7 +441,6 @@ mod tests {
                     continue;
                 }
 
-                // Convert to mono
                 let mono_count = nb_samples + 256;
                 let mut mono_data: Vec<f32> = vec![0.0; mono_count as usize];
                 let mono_ptr = mono_data.as_mut_ptr() as *mut u8;
@@ -484,7 +456,6 @@ mod tests {
                 assert!(mono_result.is_ok(), "Mono conversion failed");
                 let mono_samples = mono_result.unwrap();
 
-                // Convert mono to stereo
                 let stereo_count = estimate_output_samples(48000, in_sample_rate, mono_samples);
                 let mut stereo_left: Vec<f32> = vec![0.0; stereo_count as usize];
                 let mut stereo_right: Vec<f32> = vec![0.0; stereo_count as usize];
@@ -508,7 +479,6 @@ mod tests {
                 // Verify both channels have similar data (mono duplicated to stereo)
                 let stereo_samples = stereo_result.unwrap() as usize;
                 if stereo_samples > 10 {
-                    // Check first few samples are similar between channels
                     for i in 0..10 {
                         let diff = (stereo_left[i] - stereo_right[i]).abs();
                         assert!(

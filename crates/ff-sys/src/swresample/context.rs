@@ -73,7 +73,6 @@ pub(crate) unsafe fn alloc_set_opts2(
 ) -> Result<*mut SwrContext, c_int> {
     ensure_initialized();
 
-    // Validate inputs
     if out_ch_layout.is_null() || in_ch_layout.is_null() {
         return Err(crate::error_codes::EINVAL);
     }
@@ -193,14 +192,11 @@ mod tests {
             let mut ctx = ctx_result.unwrap();
             assert!(!ctx.is_null());
 
-            // Context should not be initialized yet
             assert!(!is_initialized(ctx));
 
-            // Initialize the context
             let init_result = init(ctx);
             assert!(init_result.is_ok(), "Context initialization should succeed");
 
-            // Now it should be initialized
             assert!(is_initialized(ctx));
 
             crate::swr_free(&mut ctx);
@@ -273,7 +269,6 @@ mod tests {
             let out_layout = channel_layout::stereo();
             let in_layout = channel_layout::stereo();
 
-            // Zero sample rate
             let result = alloc_set_opts2(
                 &out_layout,
                 sample_format::FLT,
@@ -286,7 +281,6 @@ mod tests {
             assert!(result.is_err());
             assert_eq!(result.unwrap_err(), crate::error_codes::EINVAL);
 
-            // Negative sample rate
             let result = alloc_set_opts2(
                 &out_layout,
                 sample_format::FLT,

@@ -217,7 +217,6 @@ impl VideoEncoderInner {
                 video_frame_period: None,
             };
 
-            // Initialize video encoder if configured
             if let (Some(width), Some(height), Some(fps)) =
                 (config.video_width, config.video_height, config.video_fps)
             {
@@ -246,7 +245,6 @@ impl VideoEncoderInner {
                 encoder.two_pass_config = Some(config.clone());
             }
 
-            // Initialize audio encoder if configured
             if let (Some(sample_rate), Some(channels)) =
                 (config.audio_sample_rate, config.audio_channels)
             {
@@ -270,8 +268,6 @@ impl VideoEncoderInner {
 
             // For two-pass encoding the output file is opened in run_pass2() after
             // pass-1 statistics have been collected.  Single-pass opens it now.
-            // Image-sequence output (path contains '%') uses the `image2` muxer which
-            // manages I/O internally (AVFMT_NOFILE) — skip avio_open in that case.
             if !config.two_pass {
                 // Muxers that manage their own IO (image2 sequences, AVFMT_NOFILE)
                 // must not have a `pb` opened for them.
@@ -337,7 +333,6 @@ impl VideoEncoderInner {
     pub(super) fn push_video_frame(&mut self, frame: &VideoFrame) -> Result<(), EncodeError> {
         // SAFETY: self is properly initialised; all raw FFmpeg pointers are valid and exclusively owned.
         unsafe {
-            // Two-pass path
             if self.two_pass {
                 // Read the pass-1 codec's target format up front (Copy scalars) so
                 // the `&mut self` convert call does not alias the codec context.
@@ -350,7 +345,6 @@ impl VideoEncoderInner {
                     (cc.pix_fmt(), cc.width(), cc.height())
                 };
 
-                // Convert the incoming frame to YUV420P (the pass-1 codec's format).
                 let mut av_frame = ff_sys::Frame::new().map_err(|_| EncodeError::Ffmpeg {
                     code: 0,
                     message: "Cannot allocate frame".to_string(),
@@ -390,7 +384,6 @@ impl VideoEncoderInner {
                     pts: self.frame_count as i64 * 1000,
                 });
 
-                // Send to pass-1 encoder and discard the encoded output.
                 // time_base.den = fps * 1000, so one frame duration = 1000 ticks.
                 av_frame.set_pts(self.frame_count as i64 * 1000);
                 self.pass1_codec_ctx
@@ -417,7 +410,6 @@ impl VideoEncoderInner {
                 return Ok(());
             }
 
-            // Single-pass path
             // Read the codec's target format up front (Copy scalars) so the
             // `&mut self` convert call does not alias the codec context.
             let (target_fmt, target_width, target_height) = {
@@ -430,13 +422,11 @@ impl VideoEncoderInner {
                 (cc.pix_fmt(), cc.width(), cc.height())
             };
 
-            // Allocate AVFrame
             let mut av_frame = ff_sys::Frame::new().map_err(|_| EncodeError::Ffmpeg {
                 code: 0,
                 message: "Cannot allocate frame".to_string(),
             })?;
 
-            // Convert VideoFrame to AVFrame
             self.convert_video_frame(
                 frame,
                 &mut av_frame,
@@ -449,7 +439,6 @@ impl VideoEncoderInner {
             // time_base.den = fps * 1000, so one frame duration = 1000 ticks.
             av_frame.set_pts(self.frame_count as i64 * 1000);
 
-            // Send frame to encoder
             self.video_codec_ctx
                 .as_mut()
                 .ok_or_else(|| EncodeError::InvalidConfig {
@@ -470,7 +459,7 @@ impl VideoEncoderInner {
             self.frame_count += 1;
 
             Ok(())
-        } // unsafe
+        }
     }
 
     /// Push an audio frame for encoding.
@@ -493,14 +482,12 @@ impl VideoEncoderInner {
                 (cc.frame_size(), cc.sample_fmt(), cc.sample_rate())
             };
 
-            // Allocate and convert incoming frame.
             let mut av_frame = ff_sys::Frame::new().map_err(|_| EncodeError::Ffmpeg {
                 code: 0,
                 message: "Cannot allocate frame".to_string(),
             })?;
             self.convert_audio_frame(frame, &mut av_frame)?;
 
-            // Variable frame-size path (PCM, Vorbis …)
             if frame_size <= 0 || self.audio_fifo.is_none() {
                 av_frame.set_pts(self.audio_sample_count as i64);
                 self.audio_codec_ctx
@@ -521,12 +508,10 @@ impl VideoEncoderInner {
                 return Ok(());
             }
 
-            // Fixed frame-size path (AAC, FLAC, ALAC …)
             let fifo = self.audio_fifo.ok_or_else(|| EncodeError::InvalidConfig {
                 reason: "Audio FIFO not initialized for fixed-frame-size codec".to_string(),
             })?;
 
-            // Write converted samples into the FIFO, then let `av_frame` drop.
             {
                 let nb_samples = av_frame.nb_samples();
                 ff_sys::swresample::audio_fifo::write_frame(fifo, &av_frame, nb_samples)
@@ -534,7 +519,6 @@ impl VideoEncoderInner {
             }
             drop(av_frame);
 
-            // Drain full frame_size chunks.
             while ff_sys::swresample::audio_fifo::size(fifo) >= frame_size {
                 let mut out_frame = ff_sys::Frame::new().map_err(|_| EncodeError::Ffmpeg {
                     code: 0,
@@ -584,7 +568,7 @@ impl VideoEncoderInner {
             }
 
             Ok(())
-        } // unsafe
+        }
     }
 
     /// Finish encoding and write trailer.
@@ -596,9 +580,7 @@ impl VideoEncoderInner {
                 return self.run_pass2();
             }
 
-            // Single-pass: flush video encoder
             if self.video_codec_ctx.is_some() {
-                // Send NULL frame to flush
                 self.video_codec_ctx
                     .as_mut()
                     .ok_or_else(|| EncodeError::InvalidConfig {
@@ -650,13 +632,10 @@ impl VideoEncoderInner {
                         let _ = self.receive_audio_packets();
                         self.audio_sample_count += remaining as u64;
                     }
-                    // `out_frame` drops here.
                 }
             }
 
-            // Flush audio encoder
             if self.audio_codec_ctx.is_some() {
-                // Send NULL frame to flush
                 self.audio_codec_ctx
                     .as_mut()
                     .ok_or_else(|| EncodeError::InvalidConfig {
@@ -670,7 +649,6 @@ impl VideoEncoderInner {
             // Write subtitle passthrough packets before trailer.
             self.write_subtitle_packets()?;
 
-            // Write trailer
             self.format_ctx
                 .write_trailer()
                 .map_err(|e| EncodeError::Ffmpeg {
@@ -682,7 +660,7 @@ impl VideoEncoderInner {
                 })?;
 
             Ok(())
-        } // unsafe
+        }
     }
 }
 
@@ -711,14 +689,12 @@ mod tests {
         let inner = create_dummy_encoder_inner();
         let candidates = inner.select_h264_encoder_candidates(crate::HardwareEncoder::Auto);
 
-        // Should include hardware encoders
         #[cfg(feature = "hwaccel")]
         {
             assert!(candidates.contains(&"h264_nvenc"));
             assert!(candidates.contains(&"h264_qsv"));
         }
 
-        // Should include libx264 if GPL feature is enabled
         #[cfg(feature = "gpl")]
         {
             assert!(candidates.contains(&"libx264"));
@@ -750,7 +726,6 @@ mod tests {
 
         #[cfg(feature = "hwaccel")]
         {
-            // Should not include hardware encoders
             assert!(!candidates.contains(&"h264_nvenc"));
             assert!(!candidates.contains(&"h264_qsv"));
         }
@@ -941,14 +916,12 @@ mod tests {
         let inner = create_dummy_encoder_inner();
         let candidates = inner.select_h265_encoder_candidates(crate::HardwareEncoder::Auto);
 
-        // Should include hardware encoders
         #[cfg(feature = "hwaccel")]
         {
             assert!(candidates.contains(&"hevc_nvenc"));
             assert!(candidates.contains(&"hevc_qsv"));
         }
 
-        // Should include libx265 if GPL feature is enabled
         #[cfg(feature = "gpl")]
         {
             assert!(candidates.contains(&"libx265"));
@@ -982,7 +955,6 @@ mod tests {
 
     #[test]
     fn test_pixel_format_to_av() {
-        // Test common pixel formats
         assert_eq!(
             color::pixel_format_to_av(ff_format::PixelFormat::Yuv420p),
             ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P
@@ -1002,7 +974,6 @@ mod tests {
             999 as AVPixelFormat
         );
 
-        // 10-bit formats
         assert_eq!(
             color::pixel_format_to_av(ff_format::PixelFormat::Yuv420p10le),
             ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P10LE
@@ -1119,17 +1090,14 @@ mod tests {
     fn test_sws_context_tracking() {
         let mut inner = create_dummy_encoder_inner();
 
-        // Initially no context
         assert_eq!(inner.last_src_width, None);
         assert_eq!(inner.last_src_height, None);
         assert_eq!(inner.last_src_format, None);
 
-        // After setting (simulating what convert_video_frame does)
         inner.last_src_width = Some(1920);
         inner.last_src_height = Some(1080);
         inner.last_src_format = Some(ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P);
 
-        // Verify tracking
         assert_eq!(inner.last_src_width, Some(1920));
         assert_eq!(inner.last_src_height, Some(1080));
         assert_eq!(
