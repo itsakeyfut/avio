@@ -712,6 +712,7 @@ impl Timeline {
                             stream_start,
                             transition: transition_dur,
                             handle,
+                            display_size: clip_display_size(clip),
                         },
                         proxy,
                         clip_is_still(clip),
@@ -969,6 +970,24 @@ pub(crate) fn clip_is_still(clip: &Clip) -> bool {
             false
         }
     }
+}
+
+/// The size a clip's picture is displayed at when its pixels are not square: the
+/// probed display width (coded width times the sample aspect ratio) and the coded
+/// height. `None` for a square-pixel or untagged source, a generated source, or one
+/// that cannot be probed, which all render at their coded size as before (#1976).
+pub(crate) fn clip_display_size(clip: &Clip) -> Option<(u32, u32)> {
+    let src = clip.source_path()?;
+    let info = match ff_probe::open(src) {
+        Ok(info) => info,
+        Err(e) => {
+            log::debug!("display size skipped: cannot probe {}: {e}", src.display());
+            return None;
+        }
+    };
+    let video = info.video_streams().first()?;
+    let sar = video.sample_aspect_ratio()?;
+    (sar != ff_format::Rational::new(1, 1)).then(|| (video.display_width(), video.height()))
 }
 
 /// Whether a probed source is one image rather than a moving picture.
@@ -1660,7 +1679,13 @@ fn video_placement(
         // The single derive: preview and export build their video layers from the
         // same `avio::derive`, so the timeline-level animations (scale/rotation and
         // the opacity/x/y track-level fallbacks) reach the preview too.
-        layer: crate::derive::realtime_descriptor(clip, automation, canvas_width, canvas_height),
+        layer: crate::derive::realtime_descriptor(
+            clip,
+            automation,
+            canvas_width,
+            canvas_height,
+            clip_display_size(clip),
+        ),
         fade_in: clip.fade_in,
         fade_out: clip.fade_out,
         // V1 clip audio has no dedicated audio-track counterpart in export (which

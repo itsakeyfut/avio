@@ -614,7 +614,13 @@ impl Clip {
         // No timeline canvas here, so `fit` is not applied (the derive skips the
         // framing step for a zero canvas); a canvas-aware descriptor comes from
         // `Timeline::to_scene`.
-        crate::derive::realtime_descriptor(self, &crate::track::TrackAutomation::default(), 0, 0)
+        crate::derive::realtime_descriptor(
+            self,
+            &crate::track::TrackAutomation::default(),
+            0,
+            0,
+            crate::timeline::clip_display_size(self),
+        )
     }
 
     /// Appends a raw audio [`FilterStep`] to this clip's [`effects`](Self::effects) as

@@ -236,6 +236,25 @@ pub(crate) struct Placement {
     /// The *next* clip's transition, which this clip has to keep producing frames for
     /// past its out-point.
     pub(crate) handle: Duration,
+    /// The clip's display size when its pixels are not square, from
+    /// `timeline::clip_display_size`; `None` for square, untagged or unprobed sources.
+    pub(crate) display_size: Option<(u32, u32)>,
+}
+
+/// The step that turns a clip whose pixels are not square into square pixels at its
+/// display size, or `None` when there is nothing to change (#1976).
+///
+/// It goes at the head of the layer's picture steps on every route, so the fit, the
+/// placement and the effects all see a frame of the shape it is displayed at: the CPU
+/// export and the preview build it as `scale`, the GPU route maps it to its own scale
+/// node, and none of them reads the sample aspect ratio again. Applying the ratio inside
+/// each compositor instead would be one rule implemented three times.
+pub(crate) fn square_pixels_step(display_size: Option<(u32, u32)>) -> Option<FilterStep> {
+    display_size.map(|(width, height)| FilterStep::Scale {
+        width,
+        height,
+        algorithm: ScaleAlgorithm::Bicubic,
+    })
 }
 
 /// How many output frames a span of `span_secs` seconds of composited material occupies
@@ -355,6 +374,7 @@ pub(crate) fn video_layer(
         stream_start,
         transition: transition_dur,
         handle,
+        display_size,
     } = *placement;
     // Timeline trim is emitted first so it precedes everything timing-sensitive, and
     // the clip's placement on the timeline is emitted last of the temporal steps: the
@@ -432,6 +452,10 @@ pub(crate) fn video_layer(
             // milliseconds), so the two stay within the frame they always shared.
             seconds: snap_to_frame(clip.offset.as_secs_f64(), frame_rate),
         });
+    }
+    // Square pixels before anything that sizes or places the picture (#1976).
+    if let Some(step) = square_pixels_step(display_size) {
+        layer_effects.push(step);
     }
     // Per-frame scale/rotation: when the model animates them, splice self-animating
     // steps here — after the temporal placement (`Trim`/`ResetPts`/`Speed`/`OffsetPts`),
@@ -523,6 +547,7 @@ pub(crate) fn realtime_descriptor(
     automation: &TrackAutomation,
     canvas_width: u32,
     canvas_height: u32,
+    display_size: Option<(u32, u32)>,
 ) -> RealtimeLayerDescriptor {
     let transform = video_transform(clip, automation);
     // Per-frame scale/rotation: the same self-animating steps the export path emits.
@@ -531,7 +556,9 @@ pub(crate) fn realtime_descriptor(
     // the fit/colour chain, matching the export layer order.
     let (geometry, scale_x, scale_y, rotation) =
         animated_geometry(&transform, canvas_width, canvas_height);
-    let mut effects = geometry;
+    // Square pixels first, as on the export layer (#1976).
+    let mut effects: Vec<FilterStep> = square_pixels_step(display_size).into_iter().collect();
+    effects.extend(geometry);
     // Frame to the canvas (same step as the export path) before the colour chain,
     // so preview and export share one framing interpretation.
     if let Some(step) = fit_step(clip, canvas_width, canvas_height) {
@@ -907,6 +934,7 @@ mod tests {
                 stream_start: Some(4.0),
                 transition: Duration::from_millis(500),
                 handle: Duration::ZERO,
+                display_size: None,
             },
             None,
             false,
@@ -1050,7 +1078,7 @@ mod tests {
             .push(Keyframe::new(Duration::ZERO, 0.5, Easing::Linear))
             .push(Keyframe::new(Duration::from_secs(2), 1.0, Easing::Linear));
         let clip = Clip::new("a.mp4").with_scale_track(track);
-        let desc = realtime_descriptor(&clip, &no_anim(), 1280, 720);
+        let desc = realtime_descriptor(&clip, &no_anim(), 1280, 720, None);
         assert!(matches!(desc.scale_x, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
         assert!(
             desc.effects
@@ -1157,6 +1185,7 @@ mod tests {
                 stream_start: None,
                 transition: Duration::ZERO,
                 handle: Duration::from_millis(500),
+                display_size: None,
             },
             None,
             false,
@@ -1193,6 +1222,7 @@ mod tests {
                 stream_start: None,
                 transition: Duration::ZERO,
                 handle: Duration::from_millis(500),
+                display_size: None,
             },
             None,
             false,
@@ -1230,6 +1260,7 @@ mod tests {
                 stream_start: Some(10.0),
                 transition: Duration::from_millis(500),
                 handle: Duration::ZERO,
+                display_size: None,
             },
             None,
             false,
@@ -1371,7 +1402,7 @@ mod tests {
     fn realtime_descriptor_fit_fill_should_share_step_with_export() {
         // export == preview parity: both emit the same framing step.
         let clip = Clip::new("a.mp4").with_fit(FitMode::Fill);
-        let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080);
+        let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080, None);
         assert!(matches!(
             d.effects.first(),
             Some(FilterStep::FillToAspect {
@@ -1384,7 +1415,7 @@ mod tests {
     #[test]
     fn realtime_descriptor_fit_none_should_emit_no_framing_step() {
         let clip = Clip::new("a.mp4"); // fit defaults to None
-        let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080);
+        let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080, None);
         assert!(!d.effects.iter().any(|s| matches!(
             s,
             FilterStep::FillToAspect { .. }
@@ -1397,7 +1428,7 @@ mod tests {
     fn fit_step_should_be_skipped_when_canvas_is_zero() {
         // The canvas-less `Clip::realtime_layer_descriptor` passes 0×0.
         let clip = Clip::new("a.mp4").with_fit(FitMode::Fill);
-        let d = realtime_descriptor(&clip, &no_anim(), 0, 0);
+        let d = realtime_descriptor(&clip, &no_anim(), 0, 0, None);
         assert!(
             !d.effects
                 .iter()
@@ -1647,7 +1678,7 @@ mod tests {
             .offset(Duration::from_secs(2))
             .with_speed(2.0)
             .with_transition(XfadeTransition::Fade, Duration::from_millis(500));
-        let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080);
+        let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080, None);
         assert!(!d.effects.iter().any(|s| matches!(
             s,
             FilterStep::Trim { .. }
@@ -1661,7 +1692,7 @@ mod tests {
     #[test]
     fn realtime_descriptor_should_carry_effect_chain() {
         let clip = Clip::new("a.mp4").with_color_correction(0.5, 1.0, 1.0); // forces an Eq step in `video_effect_chain`
-        let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080);
+        let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080, None);
         assert!(d.effects.iter().any(|s| matches!(s, FilterStep::Eq { .. })));
     }
 
@@ -1681,7 +1712,7 @@ mod tests {
             ..Default::default()
         };
         let clip = Clip::new("a.mp4");
-        let d = realtime_descriptor(&clip, &automation, 1920, 1080);
+        let d = realtime_descriptor(&clip, &automation, 1920, 1080, None);
         // Timeline scale/rotation animations are carried as self-animating steps and
         // the scalars neutralize (ADR-0005), same as the export path.
         assert!(matches!(d.scale_x, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
@@ -1711,7 +1742,7 @@ mod tests {
             ..Default::default()
         };
         let clip = Clip::new("a.mp4");
-        let d = realtime_descriptor(&clip, &automation, 1920, 1080);
+        let d = realtime_descriptor(&clip, &automation, 1920, 1080, None);
         assert!(matches!(d.opacity, AnimatedValue::Track(_)));
     }
 
@@ -1727,7 +1758,7 @@ mod tests {
             ..Default::default()
         };
         let clip = Clip::new("a.mp4").with_opacity(0.5);
-        let d = realtime_descriptor(&clip, &automation, 1920, 1080);
+        let d = realtime_descriptor(&clip, &automation, 1920, 1080, None);
         assert!(matches!(d.opacity, AnimatedValue::Static(v) if (v - 0.5).abs() < 1e-9));
     }
 
@@ -1735,7 +1766,7 @@ mod tests {
     fn realtime_descriptor_should_carry_composite_op() {
         let mut clip = Clip::new("a.mp4");
         clip.composite_op = CompositeOp::Under;
-        let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080);
+        let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080, None);
         assert!(matches!(d.composite_op, CompositeOp::Under));
     }
 
@@ -1905,7 +1936,7 @@ mod tests {
         // Preview uses the same `video_transform`, so per-clip scale/rotation reach
         // preview identically to export.
         let clip = Clip::new("a.mp4").with_scale(0.5).with_rotation(45.0);
-        let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080);
+        let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080, None);
         assert!(matches!(d.scale_x, AnimatedValue::Static(v) if (v - 0.5).abs() < 1e-9));
         assert!(matches!(d.scale_y, AnimatedValue::Static(v) if (v - 0.5).abs() < 1e-9));
         assert!(matches!(d.rotation, AnimatedValue::Static(v) if (v - 45.0).abs() < 1e-9));
@@ -2011,6 +2042,7 @@ mod tests {
                 stream_start: None,
                 transition: Duration::ZERO,
                 handle,
+                display_size: None,
             },
             None,
             still,
@@ -2058,6 +2090,96 @@ mod tests {
         assert_eq!(
             cap_end(&layer_for(&Clip::new("open.mp4"), Duration::ZERO, false)),
             None
+        );
+    }
+    #[test]
+    fn video_layer_should_square_an_anamorphic_clip_after_timing_and_before_placement() {
+        let clip = Clip::new("sd.mp4")
+            .trim(Duration::ZERO, Duration::from_secs(1))
+            .offset(Duration::from_secs(1))
+            .with_fit(FitMode::Fit);
+        let layer = video_layer(
+            &clip,
+            0,
+            &no_anim(),
+            1920,
+            1080,
+            30.0,
+            &Placement {
+                display_size: Some((1024, 576)),
+                ..Placement::default()
+            },
+            None,
+            false,
+        );
+        let e = &layer.effects;
+        let square = e
+            .iter()
+            .position(|s| {
+                matches!(
+                    s,
+                    FilterStep::Scale {
+                        width: 1024,
+                        height: 576,
+                        ..
+                    }
+                )
+            })
+            .expect("an anamorphic clip is squared");
+        let offset = e
+            .iter()
+            .position(|s| matches!(s, FilterStep::OffsetPts { .. }))
+            .unwrap();
+        let fit = e
+            .iter()
+            .position(|s| matches!(s, FilterStep::FitToAspect { .. }))
+            .unwrap();
+        assert!(
+            offset < square && square < fit,
+            "timing, then square pixels, then the fit: {e:?}"
+        );
+    }
+
+    #[test]
+    fn video_layer_should_add_nothing_for_a_square_or_unprobed_clip() {
+        let clip = Clip::new("hd.mp4").trim(Duration::ZERO, Duration::from_secs(1));
+        let layer = video_layer(
+            &clip,
+            0,
+            &no_anim(),
+            1920,
+            1080,
+            30.0,
+            &Placement::default(),
+            None,
+            false,
+        );
+        assert!(
+            !layer
+                .effects
+                .iter()
+                .any(|s| matches!(s, FilterStep::Scale { .. }))
+        );
+    }
+
+    #[test]
+    fn realtime_descriptor_should_square_an_anamorphic_clip_first() {
+        let clip = Clip::new("sd.mp4");
+        let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080, Some((1024, 576)));
+        assert!(matches!(
+            d.effects.first(),
+            Some(FilterStep::Scale {
+                width: 1024,
+                height: 576,
+                ..
+            })
+        ));
+        let plain = realtime_descriptor(&clip, &no_anim(), 1920, 1080, None);
+        assert!(
+            !plain
+                .effects
+                .iter()
+                .any(|s| matches!(s, FilterStep::Scale { .. }))
         );
     }
 }
