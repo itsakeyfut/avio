@@ -24,8 +24,9 @@ log = { workspace = true }
 criterion = { workspace = true }
 # Test-only: the decoder is the oracle a claim about decodability is checked against,
 # rather than a fixed expected answer (#1850). Not a cycle: ff-decode does not depend
-# on ff-probe, and the edge is dev-only.
-ff-decode = { workspace = true }
+# on ff-probe, and the edge is dev-only. A path without a version, so `cargo publish`
+# drops it and ff-probe can be published before ff-decode.
+ff-decode = { path = "../ff-decode" }
 
 [[bench]]
 name = "probe_bench"
