@@ -26,7 +26,7 @@ pub(crate) use build::{
     MIN_INPUT_FRAME_RATE, NormalBlendParams, PhotographicBlendParams, add_blend_normal_step,
     add_blend_photographic_step, add_composite_step, video_buffersrc_args,
 };
-pub(crate) use build::{add_format_step, blend_work_format};
+pub(crate) use build::{add_format_step, add_raw_filter_step, blend_work_format};
 pub(crate) use convert::pixel_format_to_av;
 pub(crate) use normalize::linear_to_db;
 

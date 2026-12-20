@@ -382,7 +382,7 @@ pub(crate) unsafe fn add_and_link_step(
 ///
 /// `graph` and `prev_ctx` must be valid pointers owned by the same
 /// `AVFilterGraph`.
-pub(super) unsafe fn add_raw_filter_step(
+pub(crate) unsafe fn add_raw_filter_step(
     graph: *mut ff_sys::AVFilterGraph,
     prev_ctx: *mut ff_sys::AVFilterContext,
     filter_name: &str,

@@ -26,6 +26,15 @@ use crate::graph::types::{DrawTextOptions, Rgb, ScaleAlgorithm};
 use super::multi_track_composer::{LayerSource, VideoLayer};
 use super::multi_track_mixer::AudioTrack;
 
+/// The `setparams` name for a range, or `None` for one that names nothing.
+fn range_token(range: ff_format::ColorRange) -> Option<&'static str> {
+    match range {
+        ff_format::ColorRange::Limited => Some("tv"),
+        ff_format::ColorRange::Full => Some("pc"),
+        _ => None,
+    }
+}
+
 /// Maps a `BlendMode` to the `FFmpeg` `blend` filter `all_mode` name.
 ///
 /// Delegates to [`FfmpegToken`] (the single source of the 40-mode mapping).
@@ -361,6 +370,39 @@ unsafe fn build_video_composition_unsafe(
                 bail!(graph, format!("link failed: movie→proxy_scale layer={idx}"));
             }
             chain_end = ps_ctx;
+        }
+
+        // A decoded layer enters the composition in limited range, the range the
+        // output is read as. `scale` reads each frame's own range (`in_range` unset),
+        // so a full-range source is converted and a limited one passes through
+        // untouched; before this a full-range source was treated as limited (#1985).
+        // An override retags the frames first, for a file whose tag is wrong.
+        if matches!(layer.source, LayerSource::File(_) | LayerSource::Still(_)) {
+            if let Some(range) = layer.source_range.and_then(range_token) {
+                let args = format!("range={range}");
+                match crate::filter_inner::add_raw_filter_step(
+                    graph,
+                    chain_end,
+                    "setparams",
+                    &args,
+                    idx,
+                    "src_range",
+                ) {
+                    Ok(ctx) => chain_end = ctx,
+                    Err(e) => bail!(graph, format!("source range layer={idx}: {e}")),
+                }
+            }
+            match crate::filter_inner::add_raw_filter_step(
+                graph,
+                chain_end,
+                "scale",
+                "out_range=tv",
+                idx,
+                "to_limited",
+            ) {
+                Ok(ctx) => chain_end = ctx,
+                Err(e) => bail!(graph, format!("limited range layer={idx}: {e}")),
+            }
         }
 
         // Timeline trim (`Trim` + `ResetPts`) arrives as the leading entries in
