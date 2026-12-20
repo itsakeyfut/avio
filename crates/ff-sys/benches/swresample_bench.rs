@@ -110,7 +110,6 @@ fn bench_context_creation(c: &mut Criterion) {
 fn bench_resampling_rates(c: &mut Criterion) {
     let mut group = c.benchmark_group("swresample_rates");
 
-    // Synthetic test data: S16 stereo audio
     let num_samples = 4096;
     let in_data: Vec<i16> = (0..num_samples * 2)
         .map(|i| ((i as f32 / 100.0).sin() * 10000.0) as i16)
@@ -186,7 +185,6 @@ fn bench_format_conversion(c: &mut Criterion) {
     group.throughput(Throughput::Elements(num_samples as u64));
 
     for (name, in_fmt, out_fmt) in conversions {
-        // Create input data based on format
         let in_bytes = sample_format::bytes_per_sample(in_fmt) as usize;
         let in_data: Vec<u8> = vec![128; num_samples * 2 * in_bytes]; // stereo
 
@@ -270,7 +268,6 @@ fn bench_channel_conversion(c: &mut Criterion) {
     group.throughput(Throughput::Elements(num_samples as u64));
 
     for (name, in_channels, out_channels) in conversions {
-        // Create input data (planar float)
         let in_data: Vec<f32> = vec![0.5; num_samples * in_channels];
 
         group.bench_function(BenchmarkId::new("convert", name), |b| {
@@ -292,7 +289,6 @@ fn bench_channel_conversion(c: &mut Criterion) {
 
                 let out_count = num_samples as c_int + 256;
 
-                // Allocate output planes
                 let mut out_planes: Vec<Vec<f32>> = (0..out_channels)
                     .map(|_| vec![0.0; out_count as usize])
                     .collect();
@@ -301,7 +297,6 @@ fn bench_channel_conversion(c: &mut Criterion) {
                     .map(|v| v.as_mut_ptr().cast())
                     .collect();
 
-                // Input planes
                 let in_planes: Vec<*const u8> = (0..in_channels)
                     .map(|ch| {
                         in_data[ch * num_samples..(ch + 1) * num_samples]
@@ -334,7 +329,6 @@ fn bench_chunk_sizes(c: &mut Criterion) {
     let in_rate = 44100;
     let out_rate = 48000;
 
-    // Generate synthetic S16 stereo data
     let in_data: Vec<i16> = (0..total_samples * 2)
         .map(|i| ((i as f32 / 100.0).sin() * 10000.0) as i16)
         .collect();

@@ -12,8 +12,7 @@
 //!
 //! The renders are forced onto the CPU route because that is the only route a retimed
 //! clip can take: `gpu_export` declines any clip whose speed is not 1.0, so `render()`
-//! would fall back anyway. Saying so keeps the test honest about what it exercises
-//! (RK-030).
+//! would fall back anyway. Saying so keeps the test honest about what it exercises.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -130,7 +129,7 @@ fn render_audio(tag: &str, offset: f64, speed: f64) -> Option<Option<f64>> {
 /// The gate turns on the **reason**, not the variant: a misplaced clip still renders
 /// `Ok`, and a composition that cannot be built reports `CompositionFailed` for a
 /// reason this test is not about, so skipping on the variant alone would skip on real
-/// failures too (RK-002).
+/// failures too.
 fn measure(timeline: Timeline, out: &PathBuf) -> Option<f64> {
     match timeline.render_forcing_cpu(out, EncoderConfig::builder().build()) {
         Ok(()) => {}
@@ -220,7 +219,7 @@ fn a_retimed_clips_video_and_audio_should_start_together() {
 /// Neither quantity can be read from a duration. The canvas is generated for a whole
 /// number of frames; a layer fills a whole number of them; and when the two are derived
 /// by different roundings the canvas gets a slot no layer reaches, which renders as
-/// background (#1862). Counting the frames is the only way to see any of it (RK-031).
+/// background (#1862). Counting the frames is the only way to see any of it.
 struct Rendered {
     /// How many frames the canvas was generated for.
     frames: usize,
@@ -383,7 +382,7 @@ fn a_clip_contributing_a_fraction_of_a_frame_should_keep_all_of_them() {
 ///
 /// Two clips of 13.5 frames each meet half way through frame 13. They used to occupy
 /// 14 + 14 = 28 frames, each rounding its own fraction up, which counted the shared frame
-/// twice and made the programme a frame longer than its 0.9 s (#1972, ADR-0030). A clip
+/// twice and made the programme a frame longer than its 0.9 s (#1972). A clip
 /// now occupies the frames between its rounded start and its rounded end, so the two
 /// tile to 14 + 13 = 27: the length of the timeline, with every slot filled.
 #[test]

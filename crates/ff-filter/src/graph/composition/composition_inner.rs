@@ -35,15 +35,13 @@ fn blend_mode_to_ffmpeg(mode: BlendMode) -> &'static str {
     mode.ffmpeg_token().unwrap_or("normal")
 }
 
-// Video composition graph builder
-
 /// Whether the linked `FFmpeg` provides the `subtitles` filter (needs libass).
 ///
 /// Test-only: the sole caller is `realtime_composer`'s subtitle regression test,
 /// which skips when libass is absent. It lives here rather than in the test so
 /// the FFI stays inside this module and the test file needs no `unsafe`.
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// `avfilter_get_by_name` takes a `&CStr`-derived pointer and only looks the name
 /// up in a static registry; it imposes nothing on the caller and cannot be made
@@ -85,7 +83,7 @@ pub(super) fn canvas_args(
 
 /// Safe entry point for [`build_video_composition_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -101,7 +99,7 @@ pub(super) fn build_video_composition(
     composition_duration: Option<Duration>,
 ) -> Result<FilterGraph, FilterError> {
     // Refused before any FFmpeg allocation: the filter path cannot build these
-    // operators correctly (#1753, ADR-0014; the implementation is #1784).
+    // operators correctly (#1753; the implementation is #1784).
     if let Some(layer) = layers
         .iter()
         .find(|l| !l.composite_op.is_filter_path_supported())
@@ -167,7 +165,6 @@ unsafe fn build_video_composition_unsafe(
         });
     }
 
-    // Base canvas
     let color_args_str = canvas_args(
         background,
         canvas_width,
@@ -222,11 +219,10 @@ unsafe fn build_video_composition_unsafe(
 
         // Layer source node
         // File/Lavfi decode through a `movie` source; Text/Solid synthesize their
-        // frames from `color`(+`drawtext`) nodes (RK-013: the lavfi *demuxer* is
+        // frames from `color`(+`drawtext`) nodes (the lavfi *demuxer* is
         // absent on dev/CI, so generated layers must not route through it).
         let mut chain_end = match &layer.source {
             LayerSource::File(path) => {
-                // Decode from the proxy file when one is set; otherwise the source.
                 let decode_path = match &layer.proxy {
                     Some(p) => p.path.as_path(),
                     None => path.as_path(),
@@ -373,7 +369,6 @@ unsafe fn build_video_composition_unsafe(
         // survive the retime. All of them are built by the per-layer effects loop
         // below; see `VideoLayer::effects` for the ordering contract.
 
-        // Optional scale
         let sx = layer.scale_x.value_at(Duration::ZERO);
         let sy = layer.scale_y.value_at(Duration::ZERO);
         if (sx - 1.0).abs() > f64::EPSILON || (sy - 1.0).abs() > f64::EPSILON {
@@ -411,7 +406,6 @@ unsafe fn build_video_composition_unsafe(
             chain_end = sc_ctx;
         }
 
-        // Optional rotation
         let rotation_deg = layer.rotation.value_at(Duration::ZERO);
         if rotation_deg.abs() > f64::EPSILON {
             let angle_rad = rotation_deg.to_radians();
@@ -568,7 +562,6 @@ unsafe fn build_video_composition_unsafe(
             }
         }
 
-        // Per-layer video effects
         for (eff_idx, step) in layer.effects.iter().enumerate() {
             // XFade is a 2-input cross-fade whose second input is the preceding
             // layer; it is wired by the post-loop transition block below, not by
@@ -636,7 +629,6 @@ unsafe fn build_video_composition_unsafe(
             }
         }
 
-        // xfade (when this layer carries a FilterStep::XFade)
         if let Some((transition, duration, offset)) = layer.effects.iter().find_map(|s| match s {
             crate::FilterStep::XFade {
                 transition,
@@ -646,7 +638,6 @@ unsafe fn build_video_composition_unsafe(
             _ => None,
         }) {
             if !saved_chain.is_null() {
-                // Wire: clip A (saved_chain) × clip B (chain_end) → xfade
                 let xfade_filter = ff_sys::avfilter_get_by_name(c"xfade".as_ptr());
                 if xfade_filter.is_null() {
                     bail!(graph, "filter not found: xfade");
@@ -678,7 +669,6 @@ unsafe fn build_video_composition_unsafe(
                         format!("failed to create xfade filter layer={idx} code={ret}")
                     );
                 }
-                // clip A → xfade input 0; clip B → xfade input 1
                 let ret = ff_sys::avfilter_link(saved_chain, 0, xfade_ctx, 0);
                 if ret < 0 {
                     bail!(graph, format!("link failed: A→xfade[0] layer={idx}"));
@@ -703,7 +693,6 @@ unsafe fn build_video_composition_unsafe(
             }
         }
 
-        // Skip overlay (save chain_end for upcoming xfade) or overlay
         if skip_overlay[idx] {
             // The next layer will xfade from this one; defer the overlay.
             saved_chain = chain_end;
@@ -1109,18 +1098,15 @@ unsafe fn build_video_composition_unsafe(
                     format!("failed to create overlay filter layer={idx} code={ret}")
                 );
             }
-            // Link: base canvas → overlay pad 0
             let ret = ff_sys::avfilter_link(prev_ctx, 0, overlay_ctx, 0);
             if ret < 0 {
                 bail!(graph, format!("link failed: base→overlay[0] layer={idx}"));
             }
-            // Link: layer content → overlay pad 1
             let ret = ff_sys::avfilter_link(chain_end, 0, overlay_ctx, 1);
             if ret < 0 {
                 bail!(graph, format!("link failed: layer→overlay[1] layer={idx}"));
             }
 
-            // Register animation entries for animated x/y.
             if let AnimatedValue::Track(ref track) = layer.x {
                 animations.push(AnimationEntry {
                     node_name: format!("overlay{idx}"),
@@ -1165,7 +1151,6 @@ unsafe fn build_video_composition_unsafe(
     }
     log::debug!("video composition format filter inserted output=yuv420p");
 
-    // Video buffersink
     let sink_filter = ff_sys::avfilter_get_by_name(c"buffersink".as_ptr());
     if sink_filter.is_null() {
         bail!(graph, "filter not found: buffersink");
@@ -1187,7 +1172,6 @@ unsafe fn build_video_composition_unsafe(
         bail!(graph, "link failed: format→buffersink");
     }
 
-    // Configure graph
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         log::warn!("video composition avfilter_graph_config failed code={ret}");
@@ -1207,8 +1191,6 @@ unsafe fn build_video_composition_unsafe(
         Ok(FilterGraph::from_prebuilt_animated(inner, animations))
     }
 }
-
-// Real-time composition graph builder
 
 /// Whether a step can leave its output at a size other than its input's, so a base
 /// carrying it has to be placed on the canvas accumulator to keep the output
@@ -1233,7 +1215,7 @@ fn may_change_size(step: &FilterStep) -> bool {
 
 /// Safe entry point for [`build_realtime_composition_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -1245,7 +1227,7 @@ pub(super) fn build_realtime_composition(
     canvas: Option<(u32, u32)>,
 ) -> Result<(FilterGraph, Option<usize>), FilterError> {
     // Refused before any FFmpeg allocation: the filter path cannot build these
-    // operators correctly (#1753, ADR-0014; the implementation is #1784).
+    // operators correctly (#1753; the implementation is #1784).
     if let Some(layer) = layers
         .iter()
         .find(|l| !l.composite_op.is_filter_path_supported())
@@ -1263,7 +1245,7 @@ pub(super) fn build_realtime_composition(
 /// Unlike [`build_video_composition`] (which decodes internally via `movie`
 /// sources and is pulled to completion), this creates one `buffersrc` per layer
 /// so a host feeds externally-decoded frames per layer per tick. Every layer is
-/// placed in canvas pixels (ADR-0016): layer 0 is overlaid onto a hidden black
+/// placed in canvas pixels: layer 0 is overlaid onto a hidden black
 /// canvas `buffersrc` (the returned slot) unless placing it would be a per-frame
 /// copy, in which case it is the accumulator itself; layers 1.. are composited on
 /// top via the **same** `add_blend_normal_step` / `add_blend_photographic_step`
@@ -1302,7 +1284,6 @@ unsafe fn build_realtime_composition_unsafe(
         });
     }
 
-    // One buffersrc per layer
     let buffer_filter = ff_sys::avfilter_get_by_name(c"buffer".as_ptr());
     if buffer_filter.is_null() {
         bail!(graph, "filter not found: buffer");
@@ -1347,7 +1328,7 @@ unsafe fn build_realtime_composition_unsafe(
     // (V1) effect animations (e.g. Ken Burns `CropAnimated`) are collected too.
     let mut animations: Vec<AnimationEntry> = Vec::new();
 
-    // The canvas every layer is placed on, in pixels (ADR-0016). `None` is a
+    // The canvas every layer is placed on, in pixels. `None` is a
     // standalone caller with no project canvas: the base layer's own size.
     let (canvas_w, canvas_h) = canvas.unwrap_or((layers[0].width, layers[0].height));
 
@@ -1477,7 +1458,6 @@ unsafe fn build_realtime_composition_unsafe(
         }
     };
 
-    // Composite layers 1.. onto the accumulator
     for idx in 1..layers.len() {
         let layer = &layers[idx];
         let Some(top_src) = src_ctxs[idx] else {
@@ -1622,7 +1602,6 @@ unsafe fn build_realtime_composition_unsafe(
         bail!(graph, "link failed: last→format");
     }
 
-    // Video buffersink
     let sink_filter = ff_sys::avfilter_get_by_name(c"buffersink".as_ptr());
     if sink_filter.is_null() {
         bail!(graph, "filter not found: buffersink");
@@ -1644,7 +1623,6 @@ unsafe fn build_realtime_composition_unsafe(
         bail!(graph, "link failed: format→buffersink");
     }
 
-    // Configure graph
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         bail!(graph, format!("avfilter_graph_config failed code={ret}"));
@@ -1666,11 +1644,9 @@ unsafe fn build_realtime_composition_unsafe(
     Ok((graph, canvas_slot))
 }
 
-// Audio mix graph builder
-
 /// Safe entry point for [`build_audio_mix_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -1726,7 +1702,6 @@ unsafe fn build_audio_mix_unsafe(
             .replace('\\', "/")
             .replace(':', "\\:");
 
-        // amovie= source
         let amovie_filter = ff_sys::avfilter_get_by_name(c"amovie".as_ptr());
         if amovie_filter.is_null() {
             bail!(graph, "filter not found: amovie");
@@ -1760,7 +1735,6 @@ unsafe fn build_audio_mix_unsafe(
         // for the source window, `AudioDelay` for the timeline offset) and are
         // built by the per-track effects loop below.
 
-        // Optional aresample (sample rate conversion)
         if track.sample_rate != sample_rate {
             let src_rate = track.sample_rate;
             let aresample_filter = ff_sys::avfilter_get_by_name(c"aresample".as_ptr());
@@ -1798,7 +1772,6 @@ unsafe fn build_audio_mix_unsafe(
             );
         }
 
-        // Optional aformat (channel layout conversion)
         if track.channel_layout != channel_layout {
             let af_args_str = match channel_layout {
                 ChannelLayout::Other(_) => format!("sample_rates={sample_rate}"),
@@ -1941,7 +1914,6 @@ unsafe fn build_audio_mix_unsafe(
             }
         }
 
-        // Per-track effects chain
         for (eff_idx, step) in track.effects.iter().enumerate() {
             let combined_idx = idx * 1000 + eff_idx;
             // FilterStep::Speed uses `setpts` for video but needs audio-specific
@@ -1958,7 +1930,7 @@ unsafe fn build_audio_mix_unsafe(
             // `add_atempo_chain` preserves it. So `speed` sounds different depending on
             // which builder a clip went through, and that difference is not settled:
             // making them agree would change what `speed` means in the editing model,
-            // which wants an ADR rather than a quiet choice here (#1863 records it and
+            // which wants a decision rather than a quiet choice here (#1863 records it and
             // does not decide).
             let result = if let crate::FilterStep::Speed { factor } = step {
                 // For small ratios (e.g. 1.5x) the SWR FIR is only ~48 taps, so the
@@ -2083,7 +2055,6 @@ unsafe fn build_audio_mix_unsafe(
         end_ctxs.push(chain_end);
     }
 
-    // amix
     let amix_filter = ff_sys::avfilter_get_by_name(c"amix".as_ptr());
     if amix_filter.is_null() {
         bail!(graph, "filter not found: amix");
@@ -2110,7 +2081,6 @@ unsafe fn build_audio_mix_unsafe(
         }
     }
 
-    // aformat
     let aformat_args_str = match channel_layout {
         ChannelLayout::Other(_) => format!("sample_rates={sample_rate}"),
         _ => format!(
@@ -2142,7 +2112,6 @@ unsafe fn build_audio_mix_unsafe(
         bail!(graph, "link failed: amix→aformat");
     }
 
-    // abuffersink
     let sink_filter = ff_sys::avfilter_get_by_name(c"abuffersink".as_ptr());
     if sink_filter.is_null() {
         bail!(graph, "filter not found: abuffersink");
@@ -2164,7 +2133,6 @@ unsafe fn build_audio_mix_unsafe(
         bail!(graph, "link failed: aformat→abuffersink");
     }
 
-    // Configure graph
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         log::warn!("audio mix avfilter_graph_config failed code={ret}");
@@ -2179,11 +2147,9 @@ unsafe fn build_audio_mix_unsafe(
     Ok(FilterGraph::from_prebuilt_animated(inner, animations))
 }
 
-// Video concat graph builder
-
 /// Safe entry point for [`build_video_concat_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -2237,7 +2203,6 @@ unsafe fn build_video_concat_unsafe(
             .replace('\\', "/")
             .replace(':', "\\:");
 
-        // movie= source
         let movie_filter = ff_sys::avfilter_get_by_name(c"movie".as_ptr());
         if movie_filter.is_null() {
             bail!(graph, "filter not found: movie");
@@ -2266,7 +2231,6 @@ unsafe fn build_video_concat_unsafe(
         log::debug!("video concat clip={idx} movie source path={path}");
         let mut chain_end = movie_ctx;
 
-        // Optional scale
         if let (Some(w), Some(h)) = (output_width, output_height) {
             let scale_filter = ff_sys::avfilter_get_by_name(c"scale".as_ptr());
             if scale_filter.is_null() {
@@ -2303,7 +2267,6 @@ unsafe fn build_video_concat_unsafe(
         end_ctxs.push(chain_end);
     }
 
-    // concat (skipped for single clip)
     let pre_sink_ctx = if clip_count == 1 {
         end_ctxs[0]
     } else {
@@ -2358,7 +2321,6 @@ unsafe fn build_video_concat_unsafe(
     }
     log::debug!("video concat format filter inserted output=yuv420p");
 
-    // buffersink
     let sink_filter = ff_sys::avfilter_get_by_name(c"buffersink".as_ptr());
     if sink_filter.is_null() {
         bail!(graph, "filter not found: buffersink");
@@ -2380,7 +2342,6 @@ unsafe fn build_video_concat_unsafe(
         bail!(graph, "link failed: format→buffersink");
     }
 
-    // Configure graph
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         log::warn!("video concat avfilter_graph_config failed code={ret}");
@@ -2395,11 +2356,9 @@ unsafe fn build_video_concat_unsafe(
     Ok(FilterGraph::from_prebuilt(inner))
 }
 
-// Audio concat graph builder
-
 /// Safe entry point for [`build_audio_concat_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -2453,7 +2412,6 @@ unsafe fn build_audio_concat_unsafe(
             .replace('\\', "/")
             .replace(':', "\\:");
 
-        // amovie= source
         let amovie_filter = ff_sys::avfilter_get_by_name(c"amovie".as_ptr());
         if amovie_filter.is_null() {
             bail!(graph, "filter not found: amovie");
@@ -2482,7 +2440,6 @@ unsafe fn build_audio_concat_unsafe(
         log::debug!("audio concat clip={idx} amovie source path={path}");
         let mut chain_end = amovie_ctx;
 
-        // Optional aresample (sample rate conversion)
         if let Some(sample_rate) = output_sample_rate {
             let aresample_filter = ff_sys::avfilter_get_by_name(c"aresample".as_ptr());
             if aresample_filter.is_null() {
@@ -2517,7 +2474,6 @@ unsafe fn build_audio_concat_unsafe(
             log::debug!("audio concat clip={idx} aresample target_rate={sample_rate}");
         }
 
-        // Optional aformat (channel layout conversion)
         if let Some(layout) = output_channel_layout {
             let af_args_str = match layout {
                 ChannelLayout::Other(_) => {
@@ -2562,7 +2518,6 @@ unsafe fn build_audio_concat_unsafe(
         end_ctxs.push(chain_end);
     }
 
-    // concat (skipped for single clip)
     let pre_sink_ctx = if clip_count == 1 {
         end_ctxs[0]
     } else {
@@ -2594,7 +2549,6 @@ unsafe fn build_audio_concat_unsafe(
         concat_ctx
     };
 
-    // abuffersink
     let sink_filter = ff_sys::avfilter_get_by_name(c"abuffersink".as_ptr());
     if sink_filter.is_null() {
         bail!(graph, "filter not found: abuffersink");
@@ -2616,7 +2570,6 @@ unsafe fn build_audio_concat_unsafe(
         bail!(graph, "link failed: last→abuffersink");
     }
 
-    // Configure graph
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         log::warn!("audio concat avfilter_graph_config failed code={ret}");
@@ -2630,8 +2583,6 @@ unsafe fn build_audio_concat_unsafe(
     log::info!("audio concat graph built clips={clip_count}");
     Ok(FilterGraph::from_prebuilt(inner))
 }
-
-// Dissolve-join graph builder
 
 /// Probe a clip's duration in seconds via an owned `ff_sys::InputFormatContext`
 /// (open + find stream info).  Returns `CompositionFailed` if the file cannot be
@@ -2668,7 +2619,7 @@ pub(super) fn probe_clip_duration_sec(path: &PathBuf) -> Result<f64, FilterError
 
 /// Safe entry point for [`build_dissolve_join_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -2706,12 +2657,10 @@ unsafe fn build_dissolve_join_unsafe(
         }};
     }
 
-    // Dissolve-duration == 0: use concat (plain concatenation)
     if dissolve_sec == 0.0 {
         return build_video_concat(&[clip_a.clone(), clip_b.clone()], None, None);
     }
 
-    // Probe clip durations
     let clip_a_dur = probe_clip_duration_sec(clip_a)?;
     let clip_b_dur = probe_clip_duration_sec(clip_b)?;
 
@@ -2734,7 +2683,6 @@ unsafe fn build_dissolve_join_unsafe(
     // the first stream).
     let xfade_offset = clip_a_dur - dissolve_sec;
 
-    // Allocate graph
     let graph = ff_sys::avfilter_graph_alloc();
     if graph.is_null() {
         return Err(FilterError::CompositionFailed {
@@ -2742,7 +2690,6 @@ unsafe fn build_dissolve_join_unsafe(
         });
     }
 
-    // movie[a] source
     let movie_filter = ff_sys::avfilter_get_by_name(c"movie".as_ptr());
     if movie_filter.is_null() {
         bail!(graph, "filter not found: movie");
@@ -2768,7 +2715,6 @@ unsafe fn build_dissolve_join_unsafe(
     }
     log::debug!("dissolve join clip_a movie source path={path_a}");
 
-    // movie[b] source
     let path_b = clip_b.to_string_lossy();
     let Ok(movie_b_name) = CString::new("jd_movie_b") else {
         bail!(graph, "CString::new failed for movie_b name");
@@ -2790,7 +2736,6 @@ unsafe fn build_dissolve_join_unsafe(
     }
     log::debug!("dissolve join clip_b movie source path={path_b}");
 
-    // xfade
     let xfade_filter = ff_sys::avfilter_get_by_name(c"xfade".as_ptr());
     if xfade_filter.is_null() {
         bail!(graph, "filter not found: xfade");
@@ -2817,12 +2762,10 @@ unsafe fn build_dissolve_join_unsafe(
     }
     log::debug!("dissolve join xfade args={xfade_args_str}");
 
-    // movie_a → xfade[0]
     let ret = ff_sys::avfilter_link(movie_a_ctx, 0, xfade_ctx, 0);
     if ret < 0 {
         bail!(graph, "link failed: movie_a→xfade[0]");
     }
-    // movie_b → xfade[1]
     let ret = ff_sys::avfilter_link(movie_b_ctx, 0, xfade_ctx, 1);
     if ret < 0 {
         bail!(graph, "link failed: movie_b→xfade[1]");
@@ -2851,7 +2794,6 @@ unsafe fn build_dissolve_join_unsafe(
     }
     log::debug!("dissolve join format filter inserted output=yuv420p");
 
-    // buffersink
     let sink_filter = ff_sys::avfilter_get_by_name(c"buffersink".as_ptr());
     if sink_filter.is_null() {
         bail!(graph, "filter not found: buffersink");
@@ -2873,7 +2815,6 @@ unsafe fn build_dissolve_join_unsafe(
         bail!(graph, "link failed: format→buffersink");
     }
 
-    // Configure graph
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         log::warn!("dissolve join avfilter_graph_config failed code={ret}");
@@ -2896,11 +2837,9 @@ fn lavfi_movie_args(lavfi: &str) -> String {
     format!("filename={escaped}:format_name=lavfi")
 }
 
-// Lavfi source graph (generated overlay for the preview runner)
-
 /// Safe entry point for [`build_lavfi_source_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -2944,7 +2883,6 @@ unsafe fn build_lavfi_source_unsafe(lavfi: &str) -> Result<FilterGraph, FilterEr
         });
     }
 
-    // movie=filename=<escaped>:format_name=lavfi
     let movie_filter = ff_sys::avfilter_get_by_name(c"movie".as_ptr());
     if movie_filter.is_null() {
         bail!(graph, "filter not found: movie");
@@ -2993,7 +2931,6 @@ unsafe fn build_lavfi_source_unsafe(lavfi: &str) -> Result<FilterGraph, FilterEr
         bail!(graph, "link failed: lavfi movie→format");
     }
 
-    // buffersink
     let sink_filter = ff_sys::avfilter_get_by_name(c"buffersink".as_ptr());
     if sink_filter.is_null() {
         bail!(graph, "filter not found: buffersink");
@@ -3018,7 +2955,6 @@ unsafe fn build_lavfi_source_unsafe(lavfi: &str) -> Result<FilterGraph, FilterEr
         bail!(graph, "link failed: lavfi format→buffersink");
     }
 
-    // Configure
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         bail!(
@@ -3035,8 +2971,6 @@ unsafe fn build_lavfi_source_unsafe(lavfi: &str) -> Result<FilterGraph, FilterEr
     Ok(FilterGraph::from_prebuilt(inner))
 }
 
-// Generated-source node helpers (shared by the source graphs and the compositor)
-
 /// A path as the `movie` filter's option parser wants to read it.
 ///
 /// Backslashes become forward slashes and colons are escaped, so a Windows path
@@ -3051,7 +2985,7 @@ pub(super) fn movie_filename_arg(path: &std::path::Path) -> String {
 ///
 /// `stop=-1` is the infinite setting (its option carries a minimum of -1 against a default
 /// of 0) and `stop_mode=clone` repeats the final frame rather than padding with a colour,
-/// both read off this build's `AVOption` table rather than the documentation (RK-005). For
+/// both read off this build's `AVOption` table rather than the documentation. For
 /// an image, whose one frame is also its last, this holds the picture.
 ///
 /// The alternative, looping the source with `movie:loop=0`, was measured to hang the
@@ -3331,11 +3265,9 @@ unsafe fn add_drawtext(
     Some(ctx)
 }
 
-// Text layer source graph (generated title/caption layer)
-
 /// Safe entry point for [`build_text_source_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -3387,7 +3319,6 @@ unsafe fn build_text_source_unsafe(
         });
     }
 
-    // color(transparent) → format=rgba → drawtext (shared node helpers).
     let color_args = format!("c=black@0.0:s={width}x{height}:r={fps}");
     let Some(fmt_ctx) = add_color_rgba(graph, "text", &color_args) else {
         bail!(graph, "failed to build color/format source");
@@ -3397,7 +3328,6 @@ unsafe fn build_text_source_unsafe(
         bail!(graph, "failed to build drawtext node");
     };
 
-    // buffersink
     let sink_filter = ff_sys::avfilter_get_by_name(c"buffersink".as_ptr());
     if sink_filter.is_null() {
         bail!(graph, "filter not found: buffersink");
@@ -3422,7 +3352,6 @@ unsafe fn build_text_source_unsafe(
         bail!(graph, "link failed: drawtext→buffersink");
     }
 
-    // Configure
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         bail!(
@@ -3439,11 +3368,9 @@ unsafe fn build_text_source_unsafe(
     Ok(FilterGraph::from_prebuilt(inner))
 }
 
-// Solid color source graph (generated fill layer)
-
 /// Safe entry point for [`build_solid_source_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -3485,12 +3412,10 @@ unsafe fn build_solid_source_unsafe(color_args: &str) -> Result<FilterGraph, Fil
         });
     }
 
-    // color(<args>) → format=rgba (shared node helper).
     let Some(fmt_ctx) = add_color_rgba(graph, "solid", color_args) else {
         bail!(graph, "failed to build color/format source");
     };
 
-    // buffersink
     let sink_filter = ff_sys::avfilter_get_by_name(c"buffersink".as_ptr());
     if sink_filter.is_null() {
         bail!(graph, "filter not found: buffersink");
@@ -3515,7 +3440,6 @@ unsafe fn build_solid_source_unsafe(color_args: &str) -> Result<FilterGraph, Fil
         bail!(graph, "link failed: format→buffersink");
     }
 
-    // Configure
     let ret = ff_sys::avfilter_graph_config(graph, std::ptr::null_mut());
     if ret < 0 {
         bail!(

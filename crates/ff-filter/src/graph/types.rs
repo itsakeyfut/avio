@@ -1,7 +1,5 @@
 //! Supporting types for [`super::FilterGraphBuilder`] and [`super::FilterGraph`].
 
-// Supporting enums
-
 /// Tone-mapping algorithm for HDR-to-SDR conversion.
 ///
 /// Used with [`super::FilterGraphBuilder::tone_map`].

@@ -17,13 +17,9 @@ use std::time::Duration;
 
 use ff_preview::{FrameSink, PlayerHandle, PreviewPlayer};
 
-// Asset path
-
 fn test_file_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/test/av_sync_test_60s.mp4")
 }
-
-// EarlySink
 
 /// Records `(width, height, rgba_len, any_nonzero_pixel)` for each frame.
 /// Stops the player after `max_frames` frames via the shared handle.

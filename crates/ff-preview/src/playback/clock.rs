@@ -7,8 +7,6 @@
 
 use std::time::{Duration, Instant};
 
-// ClockState
-
 /// Internal state machine for `PlaybackClock`.
 ///
 /// Transitions:
@@ -24,8 +22,6 @@ enum ClockState {
     Running { started_at: Instant, base: Duration },
     Paused { frozen_at: Duration },
 }
-
-// PlaybackClock
 
 /// A monotonic clock that tracks elapsed playback time.
 ///
@@ -190,7 +186,6 @@ impl PlaybackClock {
         // seek_offset is always updated so current_pts() is consistent for all states.
         self.seek_offset = pts;
         if matches!(self.state, ClockState::Running { .. }) {
-            // Re-anchor the running base at the new position.
             self.state = ClockState::Running {
                 started_at: Instant::now(),
                 base: pts,
@@ -215,11 +210,9 @@ mod tests {
 
     #[test]
     fn clock_stopped_should_return_zero() {
-        // Newly created clock returns zero.
         let clock = PlaybackClock::new();
         assert_eq!(clock.current_time(), Duration::ZERO);
 
-        // Clock returns zero after stop.
         let mut clock = PlaybackClock::new();
         clock.start();
         thread::sleep(Duration::from_millis(5));
@@ -257,7 +250,6 @@ mod tests {
         clock.pause();
         let t_paused = clock.current_time();
 
-        // Wait while paused — time must not advance.
         thread::sleep(Duration::from_millis(10));
         assert_eq!(clock.current_time(), t_paused);
 
@@ -279,7 +271,6 @@ mod tests {
         thread::sleep(Duration::from_millis(10));
         let t_before = clock.current_time();
 
-        // Second start() should not reset the clock.
         clock.start();
         let t_after = clock.current_time();
 
@@ -291,13 +282,11 @@ mod tests {
 
     #[test]
     fn clock_resume_should_be_noop_when_not_paused() {
-        // resume() on a stopped clock: stays stopped.
         let mut clock = PlaybackClock::new();
         clock.resume();
         assert!(!clock.is_running());
         assert_eq!(clock.current_time(), Duration::ZERO);
 
-        // resume() on a running clock: no effect.
         clock.start();
         thread::sleep(Duration::from_millis(5));
         let t = clock.current_time();
@@ -333,12 +322,10 @@ mod tests {
 
     #[test]
     fn set_rate_should_update_rate_when_stopped_or_paused() {
-        // Stopped → rate updates.
         let mut clock = PlaybackClock::new();
         clock.set_rate(0.5);
         assert!((clock.rate() - 0.5).abs() < f64::EPSILON);
 
-        // Paused → rate updates without resuming.
         let mut clock = PlaybackClock::new();
         clock.start();
         clock.pause();
@@ -390,7 +377,6 @@ mod tests {
     fn set_position_should_shift_pts_by_seek_offset() {
         let seek_target = Duration::from_secs(30);
 
-        // Stopped: current_pts() returns the offset immediately.
         let mut clock = PlaybackClock::new();
         clock.set_position(seek_target);
         assert_eq!(
@@ -399,7 +385,6 @@ mod tests {
             "current_pts() must reflect seek_offset when stopped"
         );
 
-        // start() must begin from the seek position.
         clock.start();
         let pts = clock.current_pts();
         assert!(
@@ -432,7 +417,6 @@ mod tests {
             "clock must remain paused after set_position"
         );
 
-        // resume() must continue advancing from the new position.
         clock.resume();
         thread::sleep(Duration::from_millis(5));
         let pts_after = clock.current_pts();

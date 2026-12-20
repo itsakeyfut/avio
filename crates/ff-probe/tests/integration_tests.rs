@@ -17,10 +17,6 @@ use ff_format::channel::ChannelLayout;
 use ff_format::codec::{AudioCodec, VideoCodec};
 use ff_probe::open;
 
-// ============================================================================
-// Test Helpers
-// ============================================================================
-
 /// Returns the path to the test assets directory.
 fn assets_dir() -> PathBuf {
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
@@ -36,10 +32,6 @@ fn test_video_path() -> PathBuf {
 fn test_audio_path() -> PathBuf {
     assets_dir().join("audio/konekonoosanpo.mp3")
 }
-
-// ============================================================================
-// Video File Integration Tests
-// ============================================================================
 
 #[test]
 fn test_probe_video_file_opens_successfully() {
@@ -87,11 +79,9 @@ fn test_probe_video_file_video_stream_properties() {
         .primary_video()
         .expect("Should have primary video stream");
 
-    // Verify video stream has valid properties
     assert!(video.width() > 0, "Video width should be positive");
     assert!(video.height() > 0, "Video height should be positive");
 
-    // Common video codecs
     let valid_codecs = [
         VideoCodec::H264,
         VideoCodec::H265,
@@ -103,13 +93,11 @@ fn test_probe_video_file_video_stream_properties() {
         "Video codec should be a known codec or Unknown"
     );
 
-    // Verify pixel format is set
     assert!(
         !matches!(video.pixel_format(), PixelFormat::Other(_)),
         "Pixel format should be a known format"
     );
 
-    // Frame rate should be positive
     assert!(video.fps() > 0.0, "Frame rate should be positive");
 }
 
@@ -124,7 +112,6 @@ fn test_probe_video_file_has_audio_stream() {
             .primary_audio()
             .expect("Should have primary audio stream");
 
-        // Verify audio stream has valid properties
         assert!(audio.sample_rate() > 0, "Sample rate should be positive");
         assert!(audio.channels() > 0, "Channel count should be positive");
     }
@@ -135,7 +122,6 @@ fn test_probe_video_file_duration() {
     let path = test_video_path();
     let info = open(&path).expect("Failed to open video file");
 
-    // Duration should be positive
     assert!(
         info.duration() > Duration::ZERO,
         "Duration should be positive"
@@ -153,7 +139,6 @@ fn test_probe_video_file_size() {
     let path = test_video_path();
     let info = open(&path).expect("Failed to open video file");
 
-    // File size should be positive
     assert!(info.file_size() > 0, "File size should be positive");
 }
 
@@ -162,19 +147,12 @@ fn test_probe_video_file_path() {
     let path = test_video_path();
     let info = open(&path).expect("Failed to open video file");
 
-    // Path should match
     assert_eq!(info.path(), path);
 
-    // File name should be correct
     assert_eq!(info.file_name(), Some("gameplay.mp4"));
 
-    // Extension should be mp4
     assert_eq!(info.extension(), Some("mp4"));
 }
-
-// ============================================================================
-// Audio File Integration Tests
-// ============================================================================
 
 #[test]
 fn test_probe_audio_file_opens_successfully() {
@@ -237,10 +215,8 @@ fn test_probe_audio_file_audio_stream_properties() {
         .primary_audio()
         .expect("Should have primary audio stream");
 
-    // Verify audio codec is MP3
     assert_eq!(audio.codec(), AudioCodec::Mp3, "Audio codec should be MP3");
 
-    // Verify sample rate is a common value
     let common_sample_rates = [8000, 11025, 22050, 44100, 48000, 96000];
     assert!(
         common_sample_rates.contains(&audio.sample_rate()),
@@ -255,7 +231,6 @@ fn test_probe_audio_file_audio_stream_properties() {
         audio.channels()
     );
 
-    // Verify channel layout matches channel count
     let expected_layouts = match audio.channels() {
         1 => vec![ChannelLayout::Mono],
         2 => vec![ChannelLayout::Stereo],
@@ -293,13 +268,11 @@ fn test_probe_audio_file_duration() {
     let path = test_audio_path();
     let info = open(&path).expect("Failed to open audio file");
 
-    // Duration should be positive
     assert!(
         info.duration() > Duration::ZERO,
         "Duration should be positive"
     );
 
-    // Duration should be reasonable for a test file
     assert!(
         info.duration() < Duration::from_secs(600),
         "Duration seems unreasonably long for a test file"
@@ -311,19 +284,12 @@ fn test_probe_audio_file_path() {
     let path = test_audio_path();
     let info = open(&path).expect("Failed to open audio file");
 
-    // Path should match
     assert_eq!(info.path(), path);
 
-    // File name should be correct
     assert_eq!(info.file_name(), Some("konekonoosanpo.mp3"));
 
-    // Extension should be mp3
     assert_eq!(info.extension(), Some("mp3"));
 }
-
-// ============================================================================
-// Error Handling Integration Tests
-// ============================================================================
 
 #[test]
 fn test_probe_nonexistent_file() {
@@ -335,7 +301,6 @@ fn test_probe_nonexistent_file() {
 
 #[test]
 fn test_probe_invalid_file() {
-    // Try to open a non-media file (image)
     let path = assets_dir().join("img/hello-triangle.png");
     let result = open(&path);
 
@@ -347,22 +312,16 @@ fn test_probe_invalid_file() {
     }
 }
 
-// ============================================================================
-// Stream Count Tests
-// ============================================================================
-
 #[test]
 fn test_probe_video_file_stream_counts() {
     let path = test_video_path();
     let info = open(&path).expect("Failed to open video file");
 
-    // Should have at least one video stream
     assert!(
         info.video_stream_count() >= 1,
         "Should have at least 1 video stream"
     );
 
-    // Total stream count should be at least 1
     let total = info.video_stream_count() + info.audio_stream_count();
     assert!(total >= 1, "Should have at least 1 stream");
 }
@@ -372,27 +331,20 @@ fn test_probe_audio_file_stream_counts() {
     let path = test_audio_path();
     let info = open(&path).expect("Failed to open audio file");
 
-    // Should have exactly one audio stream
     assert_eq!(
         info.audio_stream_count(),
         1,
         "Should have exactly 1 audio stream"
     );
 
-    // Should have no video streams
     assert_eq!(info.video_stream_count(), 0, "Should have 0 video streams");
 }
-
-// ============================================================================
-// Resolution and Aspect Ratio Tests
-// ============================================================================
 
 #[test]
 fn test_probe_video_resolution() {
     let path = test_video_path();
     let info = open(&path).expect("Failed to open video file");
 
-    // Should have resolution information
     let resolution = info.resolution();
     assert!(resolution.is_some(), "Video file should have resolution");
 
@@ -413,7 +365,6 @@ fn test_probe_video_frame_rate() {
     let path = test_video_path();
     let info = open(&path).expect("Failed to open video file");
 
-    // Should have frame rate information
     let frame_rate = info.frame_rate();
     assert!(frame_rate.is_some(), "Video file should have frame rate");
 
@@ -427,16 +378,11 @@ fn test_probe_video_frame_rate() {
     );
 }
 
-// ============================================================================
-// Audio Properties Tests
-// ============================================================================
-
 #[test]
 fn test_probe_audio_sample_rate() {
     let path = test_audio_path();
     let info = open(&path).expect("Failed to open audio file");
 
-    // Should have sample rate information
     let sample_rate = info.sample_rate();
     assert!(sample_rate.is_some(), "Audio file should have sample rate");
 
@@ -453,17 +399,12 @@ fn test_probe_audio_channels() {
     let path = test_audio_path();
     let info = open(&path).expect("Failed to open audio file");
 
-    // Should have channel count information
     let channels = info.channels();
     assert!(channels.is_some(), "Audio file should have channel count");
 
     let ch = channels.unwrap();
     assert!(ch >= 1 && ch <= 8, "Channel count {} seems unusual", ch);
 }
-
-// ============================================================================
-// Metadata Extraction Tests
-// ============================================================================
 
 #[test]
 fn test_probe_video_file_metadata_accessible() {
@@ -474,7 +415,6 @@ fn test_probe_video_file_metadata_accessible() {
     // Just verify we can get the metadata without panicking
     let _metadata = info.metadata();
 
-    // Test that convenience methods work without panicking
     let _ = info.title();
     let _ = info.artist();
     let _ = info.album();
@@ -506,7 +446,6 @@ fn test_probe_video_file_metadata_keys() {
     let path = test_video_path();
     let info = open(&path).expect("Failed to open video file");
 
-    // Test that we can iterate over metadata
     for (key, _value) in info.metadata() {
         // Keys should be non-empty strings
         assert!(!key.is_empty(), "Metadata key should not be empty");
@@ -519,17 +458,12 @@ fn test_probe_audio_file_metadata_keys() {
     let path = test_audio_path();
     let info = open(&path).expect("Failed to open audio file");
 
-    // Test that we can iterate over metadata
     for (key, _value) in info.metadata() {
         // Keys should be non-empty strings
         assert!(!key.is_empty(), "Metadata key should not be empty");
         // Value can be empty (valid empty string) - just ensure iteration works
     }
 }
-
-// ============================================================================
-// Color Space Extraction Tests
-// ============================================================================
 
 #[test]
 fn test_probe_video_color_space_extraction() {
@@ -540,7 +474,6 @@ fn test_probe_video_color_space_extraction() {
         .primary_video()
         .expect("Should have primary video stream");
 
-    // Verify color space is extracted (may be Unknown for some files)
     let color_space = video.color_space();
     // Valid color spaces: BT.709 (HD), BT.470BG/SMPTE-170M (SD), BT.2020 NCL/CL (HDR), RGB, or Unknown
     let valid_spaces = [
@@ -568,7 +501,6 @@ fn test_probe_video_color_range_extraction() {
         .primary_video()
         .expect("Should have primary video stream");
 
-    // Verify color range is extracted
     let color_range = video.color_range();
     // Valid color ranges: Limited (TV), Full (PC), or Unknown
     let valid_ranges = [
@@ -592,7 +524,6 @@ fn test_probe_video_color_primaries_extraction() {
         .primary_video()
         .expect("Should have primary video stream");
 
-    // Verify color primaries are extracted
     let color_primaries = video.color_primaries();
     // Valid color primaries: BT.709, BT.470BG/SMPTE-170M, BT.2020, DCI-P3, Display P3, or Unknown
     let valid_primaries = [
@@ -647,7 +578,6 @@ fn test_probe_video_hdr_detection() {
         .primary_video()
         .expect("Should have primary video stream");
 
-    // Check for HDR indicators
     let color_space = video.color_space();
     let color_primaries = video.color_primaries();
 
@@ -665,16 +595,11 @@ fn test_probe_video_hdr_detection() {
     assert!(true, "HDR detection completed successfully");
 }
 
-// ============================================================================
-// Bitrate Extraction Tests
-// ============================================================================
-
 #[test]
 fn test_probe_video_file_bitrate() {
     let path = test_video_path();
     let info = open(&path).expect("Failed to open video file");
 
-    // Container bitrate should be available (either from FFmpeg or calculated)
     let bitrate = info.bitrate();
     assert!(
         bitrate.is_some(),
@@ -695,7 +620,6 @@ fn test_probe_audio_file_bitrate() {
     let path = test_audio_path();
     let info = open(&path).expect("Failed to open audio file");
 
-    // Container bitrate should be available (either from FFmpeg or calculated)
     let bitrate = info.bitrate();
     assert!(
         bitrate.is_some(),
@@ -756,7 +680,6 @@ fn test_probe_bitrate_consistency() {
     let path = test_video_path();
     let info = open(&path).expect("Failed to open video file");
 
-    // Verify bitrate is consistent with file size and duration
     let file_size = info.file_size();
     let duration = info.duration();
     let bitrate = info.bitrate();
@@ -781,10 +704,6 @@ fn test_probe_bitrate_consistency() {
         }
     }
 }
-
-// ============================================================================
-// Subtitle Stream Tests
-// ============================================================================
 
 #[test]
 fn test_probe_video_file_has_no_subtitle_streams() {
@@ -819,10 +738,6 @@ fn test_probe_video_file_subtitle_stream_count_is_zero() {
         "subtitle_stream_count() should be 0 for a video file without subtitle streams"
     );
 }
-
-// ============================================================================
-// Decoder availability (#1850)
-// ============================================================================
 
 /// The probe records whether this build can decode each stream, and the claim is
 /// checked against the thing it claims about rather than against a fixed answer: a

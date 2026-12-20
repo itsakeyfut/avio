@@ -137,7 +137,6 @@ pub mod seek_flags {
 pub(crate) unsafe fn open_input(path: &Path) -> Result<*mut AVFormatContext, c_int> {
     ensure_initialized();
 
-    // Convert path to C string
     let path_str = match path.to_str() {
         Some(s) => s,
         None => return Err(crate::error_codes::EINVAL),
@@ -189,7 +188,6 @@ pub(crate) unsafe fn open_input_url(
 
     let c_url = CString::new(url).map_err(|_| crate::error_codes::EINVAL)?;
 
-    // Build AVDictionary with timeout options.
     let mut opts: *mut crate::AVDictionary = ptr::null_mut();
     // SAFETY: string literals and computed strings have no null bytes.
     let timeout_key = CString::new("timeout").expect("no null in literal");
@@ -301,7 +299,6 @@ pub(crate) unsafe fn open_input_image_sequence(
     // SAFETY: `image2_name` is a valid C string whose binding outlives the call.
     let input_fmt = unsafe { crate::av_find_input_format(image2_name.as_ptr()) };
 
-    // Build options dictionary: framerate=<n>
     let mut opts: *mut crate::AVDictionary = ptr::null_mut();
     // SAFETY: string literals have no null bytes
     let framerate_key = CString::new("framerate").unwrap();
@@ -560,10 +557,6 @@ pub(crate) unsafe fn write_frame(
     if ret < 0 { Err(ret) } else { Ok(()) }
 }
 
-// ============================================================================
-// Output file I/O operations
-// ============================================================================
-
 /// Open a file for output.
 ///
 /// This function opens a file for writing media data. The file must be
@@ -604,7 +597,6 @@ pub(crate) unsafe fn write_frame(
 pub(crate) unsafe fn open_output(path: &Path, flags: c_int) -> Result<*mut AVIOContext, c_int> {
     ensure_initialized();
 
-    // Convert path to C string
     let path_str = match path.to_str() {
         Some(s) => s,
         None => return Err(crate::error_codes::EINVAL),
@@ -679,7 +671,6 @@ mod tests {
 
     #[test]
     fn test_seek_flags() {
-        // Verify seek flags are defined correctly
         assert_eq!(seek_flags::BACKWARD, 1);
         assert_eq!(seek_flags::BYTE, 2);
         assert_eq!(seek_flags::ANY, 4);
@@ -688,7 +679,6 @@ mod tests {
 
     #[test]
     fn test_open_input_invalid_path() {
-        // Test that opening a non-existent file returns an error
         let path = Path::new("/nonexistent/path/to/file.mp4");
         unsafe {
             let result = open_input(path);
@@ -698,12 +688,9 @@ mod tests {
 
     #[test]
     fn test_close_input_null_safety() {
-        // Test that close_input handles null pointers safely
         unsafe {
-            // Passing a null pointer should not crash
             close_input(ptr::null_mut());
 
-            // Passing a pointer to null should not crash
             let mut null_ctx: *mut AVFormatContext = ptr::null_mut();
             close_input(&mut null_ctx);
         }
@@ -711,7 +698,6 @@ mod tests {
 
     #[test]
     fn test_find_stream_info_null() {
-        // Test that find_stream_info rejects null pointers
         unsafe {
             let result = find_stream_info(ptr::null_mut());
             assert!(result.is_err());
@@ -721,7 +707,6 @@ mod tests {
 
     #[test]
     fn test_seek_frame_null() {
-        // Test that seek_frame rejects null pointers
         unsafe {
             let result = seek_frame(ptr::null_mut(), 0, 0, 0);
             assert!(result.is_err());
@@ -731,7 +716,6 @@ mod tests {
 
     #[test]
     fn test_seek_file_null() {
-        // Test that seek_file rejects null pointers
         unsafe {
             let result = seek_file(ptr::null_mut(), 0, 0, 0, 0, 0);
             assert!(result.is_err());
@@ -741,7 +725,6 @@ mod tests {
 
     #[test]
     fn test_read_frame_null() {
-        // Test that read_frame rejects null pointers
         unsafe {
             let result = read_frame(ptr::null_mut(), ptr::null_mut());
             assert!(result.is_err());
@@ -751,9 +734,7 @@ mod tests {
 
     #[test]
     fn test_write_frame_null() {
-        // Test that write_frame rejects null context and null packet
         unsafe {
-            // Both null
             let result = write_frame(ptr::null_mut(), ptr::null_mut());
             assert!(result.is_err());
             assert_eq!(result.unwrap_err(), crate::error_codes::EINVAL);
@@ -762,34 +743,27 @@ mod tests {
 
     #[test]
     fn test_avio_flags() {
-        // Verify AVIO flags are defined
         assert!(avio_flags::READ >= 0);
         assert!(avio_flags::WRITE >= 0);
         assert!(avio_flags::READ_WRITE >= 0);
 
-        // WRITE flag should be non-zero
         assert!(avio_flags::WRITE > 0);
     }
 
     #[test]
     fn test_open_output_invalid_path() {
-        // Test that opening with invalid path returns an error
         let path = Path::new("/nonexistent/directory/output.mp4");
         unsafe {
             let result = open_output(path, avio_flags::WRITE);
-            // Should return error (directory doesn't exist)
             assert!(result.is_err());
         }
     }
 
     #[test]
     fn test_close_output_null_safety() {
-        // Test that close_output handles null pointers safely
         unsafe {
-            // Passing a null pointer should not crash
             close_output(ptr::null_mut());
 
-            // Passing a pointer to null should not crash
             let mut null_pb: *mut AVIOContext = ptr::null_mut();
             close_output(&mut null_pb);
         }

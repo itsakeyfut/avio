@@ -611,8 +611,8 @@ fn timeline_with_volume_animation_should_encode_successfully() {
 
 /// A timeline built entirely from generated (Solid + Text) clips renders to a
 /// probe-valid file with no source media on disk. Exercises the compositor's
-/// generated-source path (color/drawtext, not the lavfi demuxer — RK-013) end to
-/// end through the engine. Filter/encoder unavailable → skip (RK-002).
+/// generated-source path (color/drawtext, not the lavfi demuxer) end to
+/// end through the engine. Filter/encoder unavailable → skip.
 #[test]
 fn timeline_render_generated_clips_should_produce_valid_output() {
     use ff_format::{Color, TextSpec};

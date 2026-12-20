@@ -1,7 +1,8 @@
 # GPU compositing bridge (Timeline -> ff-render)
 
 > Architecture of record for the v0.18.0 bridge (#1365). States **what** the bridge is and how the
-> derived scene maps to `ff-render`; the **why** lives in [ADR-0007](../adr/0007-gpu-compositing-bridge.md).
+> derived scene maps to `ff-render`. The GPU is the default route; the CPU compositor stays the
+> fallback and the reference the GPU output is measured against.
 > This spec is the contract Br2-Br5 (#1625-#1628) implement against.
 
 ## Position
@@ -80,7 +81,7 @@ Per composited frame:
      frame and falls back to the CPU compositor on `None`. **Deferred:** the zero-copy `push_frame_gpu` /
      `GpuFrameSink` / `display`-feature path (hand a `wgpu::Texture` to the sink without readback).
 
-   **Layer placement (shared core, [ADR-0016](../adr/0016-base-layer-placed-in-canvas-space.md)):** every
+   **Layer placement (shared core):** every
    layer, the base included, is placed in canvas space by `gpu_compositor::layer_transform`: top-left at
    `(x, y)` canvas pixels, native size at `scale == 1` and `canvas * scale` otherwise, clipped at the canvas
    edge. That is the CPU export composer's construction, which the realtime composer shares, so the GPU is
@@ -111,10 +112,10 @@ it drifted badly between Br2 and #1630 and listed covered steps as fallbacks.
 
 | Derived construct (source) | v1 mapping | Status |
 |---|---|---|
-| `x`/`y`/`scale`/`rotation` transform | evaluated at frame `t` -> the layer's `LayerTransform` scalars, in canvas space ([ADR-0016](../adr/0016-base-layer-placed-in-canvas-space.md)) | **covered** (all layers, the base included) for `x`/`y`/`scale`; a non-zero `rotation` on any layer -> **fallback** |
+| `x`/`y`/`scale`/`rotation` transform | evaluated at frame `t` -> the layer's `LayerTransform` scalars, in canvas space | **covered** (all layers, the base included) for `x`/`y`/`scale`; a non-zero `rotation` on any layer -> **fallback** |
 | `opacity` | evaluated at `t` -> `FrameLayer.opacity` | **covered** (all layers) |
-| `blend_mode: ff_filter::BlendMode` (40) | `ff_render::BlendMode`, **all 40** (#1669; 14 before that) | **covered** (every mode; no blend mode forces a fallback). The GPU formulas reproduce `FFmpeg`'s `vf_blend`, so the GPU and the CPU compositor render a mode alike -- see [ADR-0010](../adr/0010-gpu-blend-modes-follow-ffmpeg.md) for the reference, the `A`=base/`B`=overlay pad wiring, and the bitwise-mode exception. (`ff_render` also has `Hue`/`Saturation`/`Color`/`Luminosity`, but `ff_filter::BlendMode` has no such variants -- removed in #1219 -- so they are unreachable from the derived scene.) |
-| `composite_op: ff_filter::CompositeOp` (6) | `ff_render::CompositeOp`, **all 6** (#1670; `Over` only before that) | **covered** (every operator). The GPU evaluates the W3C Porter-Duff `Fa`/`Fb` definitions on premultiplied colour, which needs the coverage alpha #1750 added. The filter path implements `Over`/`Under` and **refuses `In`/`Out`/`Atop`/`Xor` at `build()`** ([ADR-0014](../adr/0014-reject-porter-duff-on-the-filter-path.md), #1753): it cannot carry the backdrop's alpha, so rather than compute per-channel arithmetic under the operator's name it returns `FilterError::UnsupportedCompositeOp`, and `TimelinePlayer::open` refuses such a timeline up front when no GPU compositor is attached. A frame that falls back for an unrelated reason while a GPU is attached (an effect with no GPU node, an overlay that spills outside the base, a rotated overlay) logs a warning and shows the base frame; that residual goes away with #1784, the filter-path implementation, which also reconciles ADR-0007's "the CPU is the reference" for these four. |
+| `blend_mode: ff_filter::BlendMode` (40) | `ff_render::BlendMode`, **all 40** (#1669; 14 before that) | **covered** (every mode; no blend mode forces a fallback). The GPU formulas reproduce `FFmpeg`'s `vf_blend`, so the GPU and the CPU compositor render a mode alike: see `crates/ff-render/src/shaders/blend.wgsl` for the reference, the `A`=base/`B`=overlay pad wiring, and the bitwise-mode exception. (`ff_render` also has `Hue`/`Saturation`/`Color`/`Luminosity`, but `ff_filter::BlendMode` has no such variants -- removed in #1219 -- so they are unreachable from the derived scene.) |
+| `composite_op: ff_filter::CompositeOp` (6) | `ff_render::CompositeOp`, **all 6** (#1670; `Over` only before that) | **covered** (every operator). The GPU evaluates the W3C Porter-Duff `Fa`/`Fb` definitions on premultiplied colour, which needs the coverage alpha #1750 added. The filter path implements `Over`/`Under` and **refuses `In`/`Out`/`Atop`/`Xor` at `build()`** (#1753): it cannot carry the backdrop's alpha, so rather than compute per-channel arithmetic under the operator's name it returns `FilterError::UnsupportedCompositeOp`, and `TimelinePlayer::open` refuses such a timeline up front when no GPU compositor is attached. A frame that falls back for an unrelated reason while a GPU is attached (an effect with no GPU node, an overlay that spills outside the base, a rotated overlay) logs a warning and shows the base frame; that residual goes away with #1784, the filter-path implementation, which also makes the CPU the reference for these four again, as it is for every other operator. |
 | `FilterStep::Eq` (from a const `EffectKind::ColorCorrect`) | `GpuEffect::ColorGrade` -> `ColorGradeNode { brightness, contrast, saturation, temperature=0, tint=0 }` | **covered** |
 | `FilterStep::EqAnimated` | `ColorGrade` (params at `t`) **only when gamma is neutral at `t`** (ff-render ColorGrade has no gamma) | **covered** (gamma-neutral); non-neutral gamma -> **fallback** |
 | plain `FilterStep::Scale { width, height, algorithm }` | `GpuEffect::Scale` -> `ScaleNode` (ff-render uses a linear filter for all algorithms; `Fast` maps to `Bilinear`) | **covered** |
@@ -177,9 +178,9 @@ avoids mixing GPU and CPU colour spaces within one frame. Per-layer hybrid compo
     divergence regression guard.
   - **Fallback** asserts the compositor returns `None` (never panics) for every unsupported input
     (non-identity transform, aspect mismatch, unsupported effect), and the preview runner
-    keeps advancing and terminates (never hangs, RK-019) when it falls back; `render_forcing_cpu` and the
+    keeps advancing and terminates (never hangs) when it falls back; `render_forcing_cpu` and the
     ineligible-timeline gate route export to CPU.
-  - Both parity legs are double-gated (RK-002): the GPU leg needs an adapter, the CPU leg needs an
+  - Both parity legs are double-gated: the GPU leg needs an adapter, the CPU leg needs an
     FFmpeg-with-filters (`RealtimeComposer` is libavfilter-based). Each skips gracefully, so the real parity
     runs on a full dev build / macOS CI and the suite stays green on headless / minimal CI. Exact pixel
     equality across GPU drivers is not asserted (`docs/rules/test.md`).
@@ -189,7 +190,7 @@ avoids mixing GPU and CPU colour spaces within one frame. Per-layer hybrid compo
 - Full node coverage (blur/LUT/glow/curves colour science, xfade kinds on GPU, BT.709 YUV upload). The
   blend modes landed in #1669 and the Porter-Duff operators in #1670.
 - Zero-copy GPU->encoder for export (v1 reads back to CPU and reuses the existing encoder).
-  Investigated in #1662 and deferred by [ADR-0013](../adr/0013-zero-copy-gpu-to-encoder.md): the
+  Investigated in #1662 and deferred: the
   route exists, but no environment the project builds in can test it, and it needs four new seams
   across ff-sys, ff-render and ff-encode. The readback measured ~2.1 ms at 1080p in release, 70% of
   the composite stage, and preview pays it too since both paths use `GpuCompositor::composite`.
@@ -201,8 +202,6 @@ avoids mixing GPU and CPU colour spaces within one frame. Per-layer hybrid compo
 
 ## References
 
-- [ADR-0007](../adr/0007-gpu-compositing-bridge.md) (the decision and rationale).
-- [ADR-0013](../adr/0013-zero-copy-gpu-to-encoder.md) (why the export readback stays).
 - Bridge tracking issue #1365; sub-steps Br1-Br5 (#1624-#1628); milestone tracker #1593.
 - `ff-render` node/compositor API (`crates/ff-render/src/{compositor,graph,nodes,sink,context}`),
   `avio::derive` (`crates/avio/src/derive.rs`), the CPU compositors

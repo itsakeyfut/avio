@@ -67,7 +67,6 @@ fn extract_frame_beyond_duration_should_return_no_frame_at_timestamp() {
         }
     };
 
-    // Request a frame well past the end of any reasonable video.
     let beyond = Duration::from_secs(999_999);
     let result = decoder.extract_frame(beyond);
 
@@ -101,7 +100,6 @@ fn extract_frame_at_zero_should_return_first_frame() {
         }
     };
 
-    // The first decodable frame should be very close to t=0.
     let pts = frame.timestamp().as_duration();
     let window = Duration::from_secs(1);
     assert!(
@@ -126,7 +124,6 @@ fn extract_frame_multiple_calls_should_each_seek_correctly() {
         }
     };
 
-    // Extract two frames in reverse order; each call should seek independently.
     let t2 = Duration::from_secs(2);
     let t1 = Duration::from_secs(1);
 

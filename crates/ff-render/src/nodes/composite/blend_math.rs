@@ -523,7 +523,7 @@ mod tests {
     ///
     /// Both alphas sit strictly inside `(0, 1)` and differ, or `In`, `Out` and
     /// `Atop` degenerate; the colours differ per channel so a dropped channel
-    /// shows (RK-022). All six operators give distinct results on every row.
+    /// shows. All six operators give distinct results on every row.
     #[allow(clippy::unreadable_literal, clippy::excessive_precision)]
     #[rustfmt::skip]
     const COMPOSITE_CASES: &[(CompositeOp, [f32; 3], f32, [f32; 3], f32, [f32; 3], f32)] = &[

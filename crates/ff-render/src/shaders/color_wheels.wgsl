@@ -47,12 +47,10 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let mid_w = clamp(1.0 - shadow_w - highlight_w, 0.0, 1.0);
 
     var rgb = color.rgb;
-    // Lift (shadows): additive.
     rgb = rgb + u.shadows_lift * shadow_w;
     // Gamma (midtones): blended toward the gamma-corrected value.
     let gamma_rgb = pow(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0 / u.midtones_gamma);
     rgb = mix(rgb, gamma_rgb, mid_w);
-    // Gain (highlights): multiplicative.
     rgb = rgb * (vec3<f32>(1.0) + (u.highlights_gain - 1.0) * highlight_w);
 
     rgb = clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0));

@@ -12,8 +12,6 @@ use crate::error::FilterError;
 use crate::graph::graph::FilterGraph;
 use crate::graph::types::Rgb;
 
-// LayerSource
-
 /// The source of a composited [`VideoLayer`]'s frames.
 ///
 /// `File`/`Still`/`Lavfi` are opened via the `movie` filter (a media file, or a
@@ -46,8 +44,6 @@ pub enum LayerSource {
     Solid(Color),
 }
 
-// ProxySource
-
 /// A low-resolution proxy substitute for a [`VideoLayer`]'s source.
 ///
 /// When set on [`VideoLayer::proxy`], frames are decoded from [`path`](Self::path)
@@ -63,8 +59,6 @@ pub struct ProxySource {
     /// Original source height, in pixels. Decoded proxy frames are scaled to this.
     pub height: u32,
 }
-
-// VideoLayer
 
 /// A single video layer in a [`MultiTrackComposer`] composition.
 ///
@@ -140,8 +134,6 @@ pub struct VideoLayer {
     /// color correction. An empty `Vec` (the default) is a no-op.
     pub effects: Vec<crate::graph::filter_step::FilterStep>,
 }
-
-// MultiTrackComposer
 
 /// Composes multiple video layers onto a solid-colour canvas.
 ///
@@ -348,7 +340,6 @@ mod tests {
 
     #[test]
     fn composer_zero_canvas_size_should_err() {
-        // width = 0
         let result = MultiTrackComposer::new(0, 1080)
             .add_layer(VideoLayer {
                 source: LayerSource::File("clip.mp4".into()),
@@ -369,7 +360,6 @@ mod tests {
             "expected CompositionFailed for zero width, got {result:?}"
         );
 
-        // height = 0
         let result = MultiTrackComposer::new(1920, 0)
             .add_layer(VideoLayer {
                 source: LayerSource::File("clip.mp4".into()),

@@ -38,7 +38,6 @@ pub(crate) fn is_url(path: &str) -> bool {
 /// );
 /// ```
 pub(crate) fn sanitize_url(url: &str) -> String {
-    // Locate the "://" separator to find where the authority begins.
     let Some(scheme_end) = url.find("://") else {
         return url.to_owned();
     };
@@ -51,11 +50,9 @@ pub(crate) fn sanitize_url(url: &str) -> String {
 
     let authority = &url[after_scheme..authority_end];
 
-    // Build the sanitized URL.
     let scheme_prefix = &url[..after_scheme]; // e.g. "rtmp://"
     let path_part = &url[authority_end..]; // e.g. "/app/key?token=abc"
 
-    // Strip query string from the path portion.
     let path_clean = path_part.find('?').map_or(path_part, |i| &path_part[..i]);
 
     if let Some(at) = authority.rfind('@') {
@@ -148,8 +145,6 @@ pub(crate) fn map_network_error(code: i32, endpoint: String) -> DecodeError {
 mod tests {
     use super::*;
 
-    // is_url
-
     #[test]
     fn is_url_should_return_true_for_http() {
         assert!(is_url("http://example.com/stream"));
@@ -200,8 +195,6 @@ mod tests {
         assert!(!is_url("C:/Users/user/video.mp4"));
     }
 
-    // sanitize_url
-
     #[test]
     fn sanitize_url_should_strip_password_from_rtmp_url() {
         assert_eq!(
@@ -248,8 +241,6 @@ mod tests {
         let raw = "not-a-url";
         assert_eq!(sanitize_url(raw), raw);
     }
-
-    // map_network_error
 
     #[test]
     fn map_network_error_should_map_etimedout_to_network_timeout() {

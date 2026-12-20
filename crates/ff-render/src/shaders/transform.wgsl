@@ -20,8 +20,6 @@ fn vs_main(@builtin(vertex_index) vertex_idx: u32) -> VertexOutput {
     return out;
 }
 
-// Bindings
-
 @group(0) @binding(0) var tex_input:   texture_2d<f32>;
 @group(0) @binding(1) var tex_sampler: sampler;
 @group(0) @binding(2) var<uniform> u: TransformUniforms;
@@ -35,18 +33,14 @@ struct TransformUniforms {
     _pad2:     f32,
 }
 
-// Fragment
-
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     // Apply inverse transform to the screen UV to find where to sample.
     let center = vec2<f32>(0.5, 0.5);
     var uv_c = in.uv - center;
 
-    // Inverse scale.
     uv_c = uv_c / max(u.scale, vec2<f32>(0.0001));
 
-    // Inverse rotation (negate angle).
     let cos_a = cos(-u.rotate);
     let sin_a = sin(-u.rotate);
     uv_c = vec2<f32>(
@@ -54,7 +48,6 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         uv_c.x * sin_a + uv_c.y * cos_a,
     );
 
-    // Inverse translation.
     let sample_uv = uv_c + center - u.translate;
 
     // Return transparent outside [0, 1].

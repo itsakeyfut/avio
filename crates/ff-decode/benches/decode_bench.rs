@@ -12,10 +12,6 @@ use std::time::Duration;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use ff_decode::{HardwareAccel, SeekMode, VideoDecoder};
 
-// ============================================================================
-// Test Helpers
-// ============================================================================
-
 /// Returns the path to the test assets directory.
 fn assets_dir() -> PathBuf {
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
@@ -34,10 +30,6 @@ fn create_decoder() -> VideoDecoder {
         .build()
         .expect("Failed to create decoder")
 }
-
-// ============================================================================
-// Decode Benchmarks
-// ============================================================================
 
 /// Benchmark decoding a single frame.
 fn bench_decode_single_frame(c: &mut Criterion) {
@@ -100,10 +92,6 @@ fn bench_frame_iterator(c: &mut Criterion) {
     group.finish();
 }
 
-// ============================================================================
-// Seek Benchmarks
-// ============================================================================
-
 /// Benchmark keyframe seeking.
 fn bench_seek_keyframe(c: &mut Criterion) {
     let mut group = c.benchmark_group("seek_keyframe");
@@ -112,7 +100,6 @@ fn bench_seek_keyframe(c: &mut Criterion) {
         b.iter_batched(
             || {
                 let mut decoder = create_decoder();
-                // Decode a few frames first to initialize
                 for _ in 0..5 {
                     let _ = decoder.decode_one();
                 }
@@ -140,7 +127,6 @@ fn bench_seek_exact(c: &mut Criterion) {
         b.iter_batched(
             || {
                 let mut decoder = create_decoder();
-                // Decode a few frames first to initialize
                 for _ in 0..5 {
                     let _ = decoder.decode_one();
                 }
@@ -191,10 +177,6 @@ fn bench_repeated_seek(c: &mut Criterion) {
     group.finish();
 }
 
-// ============================================================================
-// Thumbnail Benchmarks
-// ============================================================================
-
 /// Benchmark generating a single thumbnail.
 fn bench_thumbnail_single(c: &mut Criterion) {
     let mut group = c.benchmark_group("thumbnail");
@@ -241,10 +223,6 @@ fn bench_thumbnail_multiple(c: &mut Criterion) {
     group.finish();
 }
 
-// ============================================================================
-// Mixed Operation Benchmarks
-// ============================================================================
-
 /// Benchmark seek + decode workflow (common in video editing).
 fn bench_seek_and_decode(c: &mut Criterion) {
     let mut group = c.benchmark_group("workflow");
@@ -257,7 +235,6 @@ fn bench_seek_and_decode(c: &mut Criterion) {
                     .seek(black_box(Duration::from_secs(2)), SeekMode::Keyframe)
                     .expect("Seek failed");
 
-                // Decode 3 frames after seeking
                 for _ in 0..3 {
                     let frame = decoder.decode_one().expect("Decode failed");
                     if frame.is_none() {

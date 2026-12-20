@@ -1,7 +1,7 @@
 //! A locked track renders exactly as an unlocked one (#1805).
 //!
 //! The lock is an authoring constraint: `apply` refuses edits aimed at the track, and
-//! the derivation ignores the flag entirely (ADR-0021). The unit tests cover the
+//! the derivation ignores the flag entirely. The unit tests cover the
 //! refusals; this one covers the other half, because "the derivation ignores it" is a
 //! claim about the rendered file rather than about the model.
 

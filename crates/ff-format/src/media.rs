@@ -223,8 +223,6 @@ impl MediaInfo {
         self.metadata.get(key).map(String::as_str)
     }
 
-    // === Stream Query Methods ===
-
     /// Returns `true` if the file contains at least one video stream.
     #[must_use]
     #[inline]
@@ -274,8 +272,6 @@ impl MediaInfo {
         self.video_streams.len() + self.audio_streams.len() + self.subtitle_streams.len()
     }
 
-    // === Primary Stream Selection ===
-
     /// Returns the primary video stream.
     ///
     /// The primary video stream is the first video stream in the file.
@@ -316,8 +312,6 @@ impl MediaInfo {
     pub fn subtitle_stream(&self, index: usize) -> Option<&SubtitleStreamInfo> {
         self.subtitle_streams.get(index)
     }
-
-    // === Convenience Methods ===
 
     /// Returns the resolution of the primary video stream.
     ///
@@ -386,8 +380,6 @@ impl MediaInfo {
     pub fn extension(&self) -> Option<&str> {
         self.path.extension().and_then(|e| e.to_str())
     }
-
-    // === Common Metadata Accessors ===
 
     /// Returns the title from metadata.
     ///
@@ -741,12 +733,10 @@ mod tests {
 
         #[test]
         fn test_has_streams() {
-            // No streams
             let empty = MediaInfo::default();
             assert!(!empty.has_video());
             assert!(!empty.has_audio());
 
-            // Video only
             let video_only = MediaInfo::builder()
                 .video_stream(sample_video_stream())
                 .build();
@@ -755,7 +745,6 @@ mod tests {
             assert!(video_only.is_video_only());
             assert!(!video_only.is_audio_only());
 
-            // Audio only
             let audio_only = MediaInfo::builder()
                 .audio_stream(sample_audio_stream())
                 .build();
@@ -764,7 +753,6 @@ mod tests {
             assert!(!audio_only.is_video_only());
             assert!(audio_only.is_audio_only());
 
-            // Both
             let both = MediaInfo::builder()
                 .video_stream(sample_video_stream())
                 .audio_stream(sample_audio_stream())
@@ -803,7 +791,6 @@ mod tests {
                 .audio_stream(audio2)
                 .build();
 
-            // Primary should be first
             let primary_video = info.primary_video().unwrap();
             assert_eq!(primary_video.width(), 1920);
             assert_eq!(primary_video.index(), 0);
@@ -842,7 +829,6 @@ mod tests {
             assert_eq!(info.resolution(), Some((1920, 1080)));
             assert!((info.frame_rate().unwrap() - 30.0).abs() < 0.001);
 
-            // No video
             let no_video = MediaInfo::default();
             assert!(no_video.resolution().is_none());
             assert!(no_video.frame_rate().is_none());
@@ -857,7 +843,6 @@ mod tests {
             assert_eq!(info.sample_rate(), Some(48000));
             assert_eq!(info.channels(), Some(2));
 
-            // No audio
             let no_audio = MediaInfo::default();
             assert!(no_audio.sample_rate().is_none());
             assert!(no_audio.channels().is_none());
@@ -932,7 +917,6 @@ mod tests {
             assert_eq!(info.file_name(), Some("my_video.mp4"));
             assert_eq!(info.extension(), Some("mp4"));
 
-            // Empty path
             let empty = MediaInfo::default();
             assert!(empty.file_name().is_none());
             assert!(empty.extension().is_none());

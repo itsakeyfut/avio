@@ -12,8 +12,7 @@
 //! `AVFMT_FLAG_AUTO_BSF` (set by default). Copying H.264 from MP4 into MPEG-TS
 //! therefore already produces Annex B without any caller involvement. This type is
 //! for the filters libavformat never applies by itself — `extract_extradata`,
-//! `dump_extra`, `h264_metadata`, `setts` — which a caller has to ask for. See
-//! ADR-0011.
+//! `dump_extra`, `h264_metadata`, `setts` — which a caller has to ask for.
 //!
 //! # Lifecycle
 //!

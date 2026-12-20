@@ -8,7 +8,7 @@
 //!
 //! A kind with no GPU equivalent maps to `None`, which is the caller's signal to keep
 //! that transition on the CPU rather than render something that is not what the model
-//! asked for (RK-020).
+//! asked for.
 
 use ff_filter::XfadeTransition;
 
@@ -28,7 +28,7 @@ pub enum GpuTransition {
     /// transition's name: `wiperight` sweeps its edge rightward and so reveals B from
     /// the left (`angle = PI`). The model names a direction and `ff_render` wants an
     /// angle, so the conversion — and its inversion — happen here rather than being
-    /// passed through raw (RK-020).
+    /// passed through raw.
     Wipe {
         /// Wipe direction in radians.
         angle: f32,
@@ -64,7 +64,7 @@ const DIP_WHITE: f32 = (1.0 - 16.0 / 255.0) * (255.0 / 219.0);
 /// CPU path.
 ///
 /// [`XfadeTransition`] is `#[non_exhaustive]` and defined in `ff-filter`, so this match
-/// needs a `_` arm (RK-003) and the compiler cannot report a newly added kind here. The
+/// needs a `_` arm and the compiler cannot report a newly added kind here. The
 /// substitute guard is the `MAPPED_KINDS` / `CPU_ONLY_KINDS` tables in this module's
 /// tests, which fail if a listed kind stops behaving as recorded.
 #[must_use]

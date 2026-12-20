@@ -4,8 +4,6 @@ use ff_preview::FrameSink;
 
 use crate::graph::RenderGraph;
 
-// TextureHandle
-
 /// A GPU texture together with its default view and dimensions.
 ///
 /// Window systems (winit, egui) can blit this directly to the display
@@ -17,8 +15,6 @@ pub struct TextureHandle {
     pub width: u32,
     pub height: u32,
 }
-
-// GpuFrameSink
 
 /// A [`FrameSink`] that processes each frame through a [`RenderGraph`] before
 /// forwarding to a downstream sink.

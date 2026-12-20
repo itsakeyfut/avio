@@ -549,7 +549,7 @@ impl EffectKind {
     ///
     /// The `match` is exhaustive with **no** `_` arm: a new [`EffectKind`] variant
     /// fails to compile until its domain is declared, so a kind can never silently
-    /// default to the wrong pipeline (RK-003).
+    /// default to the wrong pipeline.
     #[must_use]
     pub fn domain(&self) -> EffectDomain {
         match self {
@@ -580,7 +580,7 @@ impl EffectKind {
     /// The `match` is exhaustive with **no** `_` arm (per #1640): adding an
     /// [`EffectKind`] variant without a descriptor here fails to compile, which
     /// guarantees the descriptor stays complete for every variant. This is in-crate, so
-    /// `#[non_exhaustive]` does not force a wildcard arm (RK-003). Ranges and defaults
+    /// `#[non_exhaustive]` does not force a wildcard arm. Ranges and defaults
     /// come from each parameter's documented range on the variant; an open-ended range
     /// uses [`f64::INFINITY`] as the upper bound.
     #[must_use]
@@ -1312,7 +1312,7 @@ mod tests {
     /// until it declares its minimal payload here, which is what keeps
     /// `MINIMAL_PAYLOADS` (and therefore the #1709 serde-default convention) applied to
     /// every variant. Same technique as `domain` / `descriptor` and the parity
-    /// coverage meta-test (RK-003).
+    /// coverage meta-test.
     #[cfg(feature = "serde")]
     fn minimal_payload_for(kind: &EffectKind) -> &'static str {
         match kind {
@@ -1648,7 +1648,6 @@ mod tests {
 
     #[test]
     fn descriptor_should_cover_structural_param_kinds() {
-        // MotionBlur.sub_frames -> Int
         let mb = EffectKind::MotionBlur {
             shutter_angle: Param::Const(180.0),
             sub_frames: 6,
@@ -1661,7 +1660,6 @@ mod tests {
                 current: 6,
             }
         );
-        // LumaMask.invert -> Bool
         let lm = EffectKind::LumaMask { invert: true };
         assert_eq!(
             lm.descriptor().params[0].value,
@@ -1670,7 +1668,6 @@ mod tests {
                 current: true,
             }
         );
-        // ChromaKey.key_color -> Color
         let ck = EffectKind::ChromaKey {
             key_color: [0.0, 1.0, 0.0],
             similarity: Param::Const(0.1),
@@ -1682,7 +1679,6 @@ mod tests {
                 current: [0.0, 1.0, 0.0],
             }
         );
-        // Lut.path -> Path
         let lut = EffectKind::Lut {
             path: "look.cube".to_string(),
         };
@@ -1692,7 +1688,6 @@ mod tests {
                 current: "look.cube".to_string(),
             }
         );
-        // Curves.master -> Points
         let curves = EffectKind::Curves {
             master: vec![[0.0, 0.0], [1.0, 1.0]],
             red: vec![],

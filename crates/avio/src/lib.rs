@@ -7,7 +7,7 @@
 //! authoring types ([`FilterStep`], [`BlendMode`], [`AnimationTrack`], ...). The
 //! lower-level `ff-*` primitives (standalone decoders, encoders, pipelines, stream
 //! outputs, the GPU compositor) live in their own crates; depend on those directly when
-//! you need a primitive. See `docs/adr/0004-avio-engine-not-facade.md`.
+//! you need a primitive.
 //!
 //! # Feature flags
 //!
@@ -194,10 +194,10 @@ pub use player::TimelinePlayer;
 mod tests {
     use super::*;
 
-    // The re-export surface after ADR-0004: the editing engine + the value types the
+    // The re-export surface: the editing engine + the value types the
     // model speaks + the convenience keeps (probe / analysis). Standalone primitives
     // (decoders, encoders, pipelines, stream outputs, the render module) are no longer
-    // reachable through `avio` (docs/adr/0004-avio-engine-not-facade.md).
+    // reachable through `avio`.
     //
     // These resolve names through `use super::*`, which sees crate-internal items, so
     // they check that the crate compiles and the names exist, *not* that they are

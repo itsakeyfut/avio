@@ -20,7 +20,7 @@ const AV_TIME_BASE: i64 = 1_000_000;
 /// Empty by default: `FFmpeg` already inserts the filter a container requires (a
 /// muxer's `check_bitstream` callback runs from every `av_*write_frame` path under
 /// `AVFMT_FLAG_AUTO_BSF`), so nothing here is needed for a correct container change.
-/// These carry the filters `FFmpeg` never applies by itself. See ADR-0011.
+/// These carry the filters `FFmpeg` never applies by itself.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct BsfSpec {
     pub(crate) video: Option<String>,
@@ -122,7 +122,6 @@ pub(crate) fn run_trim(
 
     log::debug!("stream copy trim header written nb_streams={nb_streams}");
 
-    // The owned packet frees itself exactly once on drop at scope end.
     let Ok(mut pkt) = ff_sys::Packet::new() else {
         let _ = out_ctx.write_trailer();
         return Err(RemuxError::Ffmpeg {
@@ -155,7 +154,6 @@ pub(crate) fn run_trim(
         };
         let in_tb = in_stream.time_base();
 
-        // Check whether this packet is past the end of the requested range.
         // Prefer PTS; fall back to DTS if PTS is absent.
         let ts = if pkt.pts() != ff_sys::AV_NOPTS_VALUE {
             pkt.pts()
@@ -173,7 +171,6 @@ pub(crate) fn run_trim(
         let out_tb = out_ctx.stream_time_base(stream_idx);
 
         let Some(filter) = filters[stream_idx].as_mut() else {
-            // Unfiltered: rescale timestamps to the output stream's time base.
             pkt.rescale_ts(in_tb, out_tb);
             pkt.set_stream_index(stream_idx as i32);
 

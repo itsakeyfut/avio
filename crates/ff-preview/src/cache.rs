@@ -50,7 +50,6 @@ impl FrameCache {
 
         let frame_bytes = (w as usize) * (h as usize) * 4;
 
-        // Evict oldest until there is room.
         while self.used_bytes + frame_bytes > self.capacity_bytes {
             let Some(oldest) = self.order.pop_front() else {
                 break;
@@ -130,7 +129,6 @@ mod tests {
         cache.insert(Duration::from_millis(100), vec![1u8; 16], 2, 2);
         assert_eq!(cache.used_bytes(), 32);
 
-        // 3rd frame evicts the oldest (0 ms).
         cache.insert(Duration::from_millis(200), vec![2u8; 16], 2, 2);
         assert!(
             cache.get(Duration::ZERO).is_none(),

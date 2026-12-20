@@ -104,9 +104,9 @@ fn push_pull_audio(graph: &mut FilterGraph, frame: &AudioFrame) -> Option<AudioF
 /// Pushes one frame through a post-build `atempo` effect (`pitch_shift` /
 /// `time_stretch`), flushes EOF, and drains all output as channel-0 `f32`
 /// samples. `atempo` (WSOLA) holds its tail until end-of-stream, so a flush is
-/// required before draining (RK-009). Returns `None` when the `atempo` filters
+/// required before draining. Returns `None` when the `atempo` filters
 /// are unavailable (`BuildFailed` on the first push) or nothing was produced, so
-/// callers skip gracefully (RK-002).
+/// callers skip gracefully.
 fn drain_atempo(graph: &mut FilterGraph, frame: &AudioFrame) -> Option<Vec<f32>> {
     match graph.push_audio(0, frame) {
         Ok(()) => {}
@@ -466,8 +466,6 @@ fn duck_should_reduce_background_by_at_least_12db_when_foreground_active() {
     );
 }
 
-// pitch_shift
-
 /// Verifies that `FilterGraph::pitch_shift()` accepts audio and produces
 /// output with the same number of channels and an opaque (non-panic) result.
 /// Acceptance criterion for issue #403.
@@ -478,7 +476,7 @@ fn pitch_shift_12_semitones_should_produce_audio_output() {
 
     let frame = make_sine_frame(440.0, SAMPLE_RATE, SAMPLES);
 
-    // Seed a transparent `volume(0.0)` step so `build()` succeeds (RK-009).
+    // Seed a transparent `volume(0.0)` step so `build()` succeeds.
     let mut graph = match FilterGraph::builder().volume(0.0).build() {
         Ok(g) => g,
         Err(e) => {
@@ -506,7 +504,7 @@ fn pitch_shift_12_semitones_should_produce_audio_output() {
 /// Verifies the Rubberband pitch backend builds and runs, producing real audio.
 /// When the FFmpeg build provides the `rubberband` filter this exercises that
 /// path; otherwise the graph build falls back to `asetrate`/`atempo` (no error),
-/// which also produces output. Probe-gated via `drain_atempo` (RK-002/009):
+/// which also produces output. Probe-gated via `drain_atempo`:
 /// skips gracefully when no audio filters are available (CI). Formant
 /// preservation is spectral and not asserted here. Acceptance criterion for #1429.
 #[test]
@@ -516,7 +514,7 @@ fn pitch_shift_rubberband_should_produce_audio_output() {
 
     let frame = make_sine_frame(440.0, SAMPLE_RATE, SAMPLES);
 
-    // Seed a transparent `volume(0.0)` step so `build()` succeeds (RK-009).
+    // Seed a transparent `volume(0.0)` step so `build()` succeeds.
     let mut graph = match FilterGraph::builder().volume(0.0).build() {
         Ok(g) => g,
         Err(e) => {
@@ -543,7 +541,7 @@ fn pitch_shift_rubberband_should_produce_audio_output() {
 /// Verifies the Rubberband time-stretch backend builds and runs, producing real
 /// audio. As with the pitch test, this exercises the `rubberband` filter when
 /// available and the `atempo` fallback otherwise, both without error.
-/// Probe-gated (RK-002/009). Acceptance criterion for #1429.
+/// Probe-gated. Acceptance criterion for #1429.
 #[test]
 fn time_stretch_rubberband_should_produce_audio_output() {
     const SAMPLE_RATE: u32 = 48_000;
@@ -551,7 +549,7 @@ fn time_stretch_rubberband_should_produce_audio_output() {
 
     let frame = make_sine_frame(440.0, SAMPLE_RATE, SAMPLES);
 
-    // Seed a transparent `volume(0.0)` step so `build()` succeeds (RK-009).
+    // Seed a transparent `volume(0.0)` step so `build()` succeeds.
     let mut graph = match FilterGraph::builder().volume(0.0).build() {
         Ok(g) => g,
         Err(e) => {
@@ -585,7 +583,7 @@ fn pitch_shift_plus_24_semitones_should_produce_audio_output() {
 
     let frame = make_sine_frame(440.0, SAMPLE_RATE, SAMPLES);
 
-    // Seed a transparent `volume(0.0)` step so `build()` succeeds (RK-009).
+    // Seed a transparent `volume(0.0)` step so `build()` succeeds.
     let mut graph = match FilterGraph::builder().volume(0.0).build() {
         Ok(g) => g,
         Err(e) => {
@@ -621,7 +619,7 @@ fn pitch_shift_minus_24_semitones_should_produce_audio_output() {
 
     let frame = make_sine_frame(440.0, SAMPLE_RATE, SAMPLES);
 
-    // Seed a transparent `volume(0.0)` step so `build()` succeeds (RK-009).
+    // Seed a transparent `volume(0.0)` step so `build()` succeeds.
     let mut graph = match FilterGraph::builder().volume(0.0).build() {
         Ok(g) => g,
         Err(e) => {
@@ -759,8 +757,6 @@ fn pitch_shift_24_semitones_should_double_frequency_twice() {
     );
 }
 
-// time_stretch
-
 /// Verifies that `FilterGraph::time_stretch()` accepts audio and produces
 /// output without panic. Acceptance criterion for issue #404.
 #[test]
@@ -771,7 +767,7 @@ fn time_stretch_half_speed_should_produce_audio_output() {
     let frame = make_sine_frame(220.0, SAMPLE_RATE, SAMPLES);
 
     // `time_stretch` is a post-build effect and `build()` rejects an empty graph,
-    // so seed a transparent `volume(0.0)` (0 dB = x1.0) step (RK-009).
+    // so seed a transparent `volume(0.0)` (0 dB = x1.0) step.
     let mut graph = match FilterGraph::builder().volume(0.0).build() {
         Ok(g) => g,
         Err(e) => {
@@ -803,8 +799,6 @@ fn time_stretch_half_speed_should_produce_audio_output() {
         mono.len()
     );
 }
-
-// noise_reduce
 
 /// Verifies that `FilterGraph::noise_reduce()` accepts audio and produces
 /// output. Acceptance criterion for issue #406.
@@ -847,8 +841,6 @@ fn noise_reduce_should_produce_audio_output_from_noise_input() {
     }
 }
 
-// reverb_echo
-
 /// Verifies that `FilterGraph::reverb_echo()` builds and processes audio.
 /// Acceptance criterion for issue #402.
 #[test]
@@ -890,8 +882,6 @@ fn reverb_echo_single_tap_should_produce_audio_output() {
         Err(e) => println!("Note: pull_audio returned: {e}"),
     }
 }
-
-// speed_change
 
 /// Verifies that `FilterGraph::speed_change()` accepts audio. Acceptance
 /// criterion for issue #405.

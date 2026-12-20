@@ -27,8 +27,6 @@ use ff_encode::VideoEncoder;
 use ff_filter::{CompositeOp, FilterGraph, FilterGraphBuilder};
 use ff_format::{AlphaMode, VideoCodec};
 
-// Argument parsing
-
 struct Args {
     title: PathBuf,
     bg: PathBuf,
@@ -82,12 +80,8 @@ fn parse_args() -> Args {
     }
 }
 
-// Main
-
 fn main() {
     let args = parse_args();
-
-    // 1. Open decoders
 
     let mut bg_dec = match VideoDecoder::open(&args.bg).build() {
         Ok(d) => d,
@@ -127,8 +121,6 @@ fn main() {
     println!("Output:     {}", args.output.display());
     println!();
 
-    // 2. Build compositing filter graph
-    //
     // title_builder: lumakey removes the bright (or dark if inverted) background
     // from the title card (slot 1).  The main graph composites the keyed title
     // over the background (slot 0) using Porter-Duff Over.
@@ -151,8 +143,6 @@ fn main() {
         }
     };
 
-    // 3. Build encoder
-
     let mut encoder = match VideoEncoder::create(&args.output)
         .video(width, height, fps)
         .video_codec(VideoCodec::H264)
@@ -167,8 +157,6 @@ fn main() {
 
     println!("Encoding...");
 
-    // 4. Compositing loop
-    //
     // Each iteration decodes one frame from each source, pushes the background
     // to slot 0 and the title card to slot 1, then drains composited frames
     // into the encoder.  The loop ends when either source is exhausted.
@@ -221,8 +209,6 @@ fn main() {
             }
         }
     }
-
-    // 5. Finish
 
     if let Err(e) = encoder.finish() {
         eprintln!("error: encoder.finish() failed: {e}");

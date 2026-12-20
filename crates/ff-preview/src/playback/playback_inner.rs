@@ -24,8 +24,6 @@ pub(crate) fn audio_frame_to_f32(frame: &AudioFrame) -> Vec<f32> {
     frame.as_f32().map(<[f32]>::to_vec).unwrap_or_default()
 }
 
-// SwsRgbaConverter
-
 /// Lazy `sws_scale` converter that outputs packed RGBA (4 bytes/pixel, alpha = 255).
 ///
 /// The `SwsContext` is created on the first call to [`convert`](Self::convert) and
@@ -84,7 +82,6 @@ impl SwsRgbaConverter {
         let fmt = frame.format();
         let key = (src_w, src_h, fmt, dst_w, dst_h);
 
-        // Re-create the context when geometry, format, or output size changes.
         if self.cache_key.as_ref() != Some(&key) {
             let src_fmt = pixel_format_to_av(fmt);
             let dst_fmt = ff_sys::AVPixelFormat_AV_PIX_FMT_RGBA;
@@ -199,7 +196,6 @@ mod tests {
 
     #[test]
     fn audio_frame_to_f32_should_extract_packed_f32_samples() {
-        // Build a 2-sample stereo F32 frame (4 values: L0, R0, L1, R1).
         let values: Vec<f32> = vec![1.0, -1.0, 0.5, -0.5];
         let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
         let frame = AudioFrame::new(
@@ -268,7 +264,6 @@ mod tests {
         let mut converter = SwsRgbaConverter::new();
         let mut dst = Vec::new();
 
-        // First geometry: 8x8 -> 16x16 builds the initial context.
         let frame_a = VideoFrame::from_rgba(8, 8, vec![120u8; 8 * 8 * 4]).unwrap();
         assert!(converter.convert_to(&frame_a, &mut dst, 16, 16));
         assert_eq!(dst.len(), 16 * 16 * 4);
@@ -279,7 +274,6 @@ mod tests {
         assert!(converter.convert_to(&frame_b, &mut dst, 16, 16));
         assert_eq!(dst.len(), 16 * 16 * 4);
 
-        // Third convert reuses the cached context (same geometry as the second).
         let frame_c = VideoFrame::from_rgba(4, 4, vec![50u8; 4 * 4 * 4]).unwrap();
         assert!(converter.convert_to(&frame_c, &mut dst, 16, 16));
         assert_eq!(dst.len(), 16 * 16 * 4);

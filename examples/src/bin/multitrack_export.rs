@@ -27,7 +27,6 @@ fn main() -> BoxResult<()> {
     // The ratio drives the timeline; the decimal is only for the messages below.
     let fps = rate.as_f64();
 
-    // ── Build a two-track timeline: V1 base + V2 half-opacity overlay ──────────
     let output = tmp.path().join("multitrack.mp4");
     let timeline = Timeline::builder()
         .canvas(canvas_w, canvas_h)
@@ -41,7 +40,6 @@ fn main() -> BoxResult<()> {
     );
     timeline.render(&output, EncoderConfig::builder().build())?;
 
-    // ── Verify the rendered output ────────────────────────────────────────────
     let size = std::fs::metadata(&output).map(|m| m.len()).unwrap_or(0);
     let mut report = Report::new("multitrack_export");
     report.check("output file is non-empty", size > 0);

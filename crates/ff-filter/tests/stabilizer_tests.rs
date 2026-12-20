@@ -81,8 +81,6 @@ fn analyze_nonexistent_input_should_return_ffmpeg_error() {
     }
 }
 
-// Pass 2 — transform tests
-
 /// Verifies that `Stabilizer::transform` produces a non-empty output file when
 /// run through both passes against a valid synthetic video clip.
 ///
@@ -107,7 +105,6 @@ fn transform_should_produce_valid_output_file() {
         return;
     }
 
-    // Pass 1: analyze
     match Stabilizer::analyze(&src_path, &trf_path, &AnalyzeOptions::default()) {
         Err(FilterError::Ffmpeg { ref message, .. })
             if message.contains("not available in this FFmpeg build") =>
@@ -119,7 +116,6 @@ fn transform_should_produce_valid_output_file() {
         Ok(()) => {}
     }
 
-    // Pass 2: transform
     let result = Stabilizer::transform(
         &src_path,
         &trf_path,
@@ -230,7 +226,6 @@ fn two_pass_stabilization_should_reduce_motion_variance() {
         return;
     }
 
-    // Pass 1: analyze motion.
     match Stabilizer::analyze(&shaky_path, &trf_path, &AnalyzeOptions::default()) {
         Ok(()) => {}
         Err(FilterError::Ffmpeg { ref message, .. })
@@ -246,7 +241,6 @@ fn two_pass_stabilization_should_reduce_motion_variance() {
         ".trf file must be non-empty after analysis"
     );
 
-    // Pass 2: apply transform.
     match Stabilizer::transform(
         &shaky_path,
         &trf_path,
@@ -263,7 +257,6 @@ fn two_pass_stabilization_should_reduce_motion_variance() {
         Err(e) => panic!("transform failed: {e}"),
     }
 
-    // Measure motion variance before and after stabilization.
     let input_variance = measure_frame_motion_variance(&shaky_path);
     let output_variance = measure_frame_motion_variance(&output_path);
 

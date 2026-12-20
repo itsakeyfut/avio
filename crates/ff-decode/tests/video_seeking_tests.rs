@@ -9,10 +9,6 @@ use fixtures::*;
 
 use ff_decode::SeekMode;
 
-// ============================================================================
-// Seeking Tests
-// ============================================================================
-
 #[test]
 fn test_seek_keyframe_mode() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
@@ -22,7 +18,6 @@ fn test_seek_keyframe_mode() {
         let _ = decoder.decode_one().expect("Failed to decode");
     }
 
-    // Seek to 2 seconds using keyframe mode
     let target = Duration::from_secs(2);
     let result = decoder.seek(target, SeekMode::Keyframe);
 
@@ -32,7 +27,6 @@ fn test_seek_keyframe_mode() {
         result.err()
     );
 
-    // Decode a frame after seeking
     let frame = decoder
         .decode_one()
         .expect("Failed to decode after seek")
@@ -62,7 +56,6 @@ fn test_seek_keyframe_mode() {
 fn test_seek_exact_mode() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Seek to 3 seconds using exact mode
     let target = Duration::from_secs(3);
     let result = decoder.seek(target, SeekMode::Exact);
 
@@ -72,7 +65,6 @@ fn test_seek_exact_mode() {
         result.err()
     );
 
-    // Decode a frame after seeking
     let frame = decoder
         .decode_one()
         .expect("Failed to decode after seek")
@@ -196,7 +188,6 @@ fn flush_should_discard_the_frame_a_seek_held_back() {
 fn test_seek_backward_mode() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Seek to 2 seconds using backward mode
     let target = Duration::from_secs(2);
     let result = decoder.seek(target, SeekMode::Backward);
 
@@ -206,13 +197,11 @@ fn test_seek_backward_mode() {
         result.err()
     );
 
-    // Decode a frame after seeking
     let frame = decoder
         .decode_one()
         .expect("Failed to decode after seek")
         .expect("Frame should exist after seek");
 
-    // Frame timestamp should be at or before target (backward seek)
     let frame_time = frame.timestamp().as_duration();
 
     assert!(
@@ -227,12 +216,10 @@ fn test_seek_backward_mode() {
 fn test_seek_to_beginning() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Decode a few frames first
     for _ in 0..10 {
         let _ = decoder.decode_one().expect("Failed to decode");
     }
 
-    // Seek back to beginning
     let result = decoder.seek(Duration::ZERO, SeekMode::Keyframe);
 
     assert!(
@@ -241,13 +228,11 @@ fn test_seek_to_beginning() {
         result.err()
     );
 
-    // Decode first frame
     let frame = decoder
         .decode_one()
         .expect("Failed to decode after seek to beginning")
         .expect("First frame should exist");
 
-    // Frame should be near the beginning
     let frame_time = frame.timestamp().as_duration();
     assert!(
         frame_time < Duration::from_secs(1),
@@ -260,7 +245,6 @@ fn test_seek_to_beginning() {
 fn test_seek_multiple_times() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Perform multiple seeks
     let positions = [
         Duration::from_secs(5),
         Duration::from_secs(2),
@@ -278,7 +262,6 @@ fn test_seek_multiple_times() {
             result.err()
         );
 
-        // Decode a frame after each seek
         let frame = decoder
             .decode_one()
             .unwrap_or_else(|e| panic!("Failed to decode after seek #{}: {:?}", i, e))
@@ -297,12 +280,10 @@ fn test_seek_multiple_times() {
 fn test_seek_and_decode_multiple_frames() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Seek to 4 seconds
     decoder
         .seek(Duration::from_secs(4), SeekMode::Keyframe)
         .expect("Seek should succeed");
 
-    // Decode 5 frames after seeking
     let mut frame_count = 0;
     for i in 0..5 {
         let frame = decoder
@@ -312,7 +293,6 @@ fn test_seek_and_decode_multiple_frames() {
 
         frame_count += 1;
 
-        // Verify frame is valid
         assert!(frame.width() > 0, "Frame {} should be valid", i);
         assert!(frame.height() > 0, "Frame {} should be valid", i);
     }
@@ -324,7 +304,6 @@ fn test_seek_and_decode_multiple_frames() {
 fn test_seek_beyond_duration() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Try to seek far beyond video duration
     let far_position = Duration::from_secs(10000);
     let result = decoder.seek(far_position, SeekMode::Keyframe);
 
@@ -349,31 +328,26 @@ fn test_seek_beyond_duration() {
 fn test_position_updates_after_seek() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Decode a few frames first
     for _ in 0..5 {
         let _ = decoder.decode_one().expect("Failed to decode");
     }
 
-    // Initial position should be small (we've only decoded 5 frames)
     let initial_pos = decoder.position();
     assert!(
         initial_pos < Duration::from_secs(1),
         "Initial position should be less than 1s after 5 frames"
     );
 
-    // Seek to 2 seconds
     let target = Duration::from_secs(2);
     decoder
         .seek(target, SeekMode::Keyframe)
         .expect("Seek should succeed");
 
-    // Decode a frame to update position
     let frame = decoder
         .decode_one()
         .expect("Failed to decode after seek")
         .expect("Frame should exist after seek");
 
-    // Position should now be updated based on the decoded frame
     let pos_after_seek = decoder.position();
     let frame_time = frame.timestamp().as_duration();
 
@@ -386,20 +360,14 @@ fn test_position_updates_after_seek() {
     );
 }
 
-// ============================================================================
-// Iterator Pattern Tests
-// ============================================================================
-
 #[test]
 fn test_frame_iterator_basic() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Use iterator to decode first 10 frames
     let frames: Vec<_> = decoder.by_ref().take(10).collect();
 
     assert_eq!(frames.len(), 10, "Should collect 10 frames");
 
-    // All frames should be Ok
     for (i, frame_result) in frames.iter().enumerate() {
         assert!(
             frame_result.is_ok(),
@@ -416,7 +384,6 @@ fn test_frame_iterator_timestamps_increase() {
 
     let mut last_pts = None;
 
-    // Iterate over first 20 frames
     for (i, frame_result) in decoder.by_ref().take(20).enumerate() {
         let frame =
             frame_result.unwrap_or_else(|e| panic!("Failed to decode frame {}: {:?}", i, e));
@@ -441,7 +408,6 @@ fn test_frame_iterator_timestamps_increase() {
 fn test_frame_iterator_with_filter() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Use iterator to find frames at or after 2 seconds
     let target = Duration::from_secs(2);
 
     let late_frames: Vec<_> = decoder
@@ -453,7 +419,6 @@ fn test_frame_iterator_with_filter() {
 
     assert_eq!(late_frames.len(), 5, "Should collect 5 frames after 2s");
 
-    // All frames should be at or after target
     for frame in late_frames {
         assert!(
             frame.timestamp().as_duration() >= target,
@@ -466,7 +431,6 @@ fn test_frame_iterator_with_filter() {
 fn test_frame_iterator_early_break() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // Break early in iteration
     let mut count = 0;
     for frame_result in &mut decoder {
         let _ = frame_result.expect("Frame should decode successfully");
@@ -478,7 +442,6 @@ fn test_frame_iterator_early_break() {
 
     assert_eq!(count, 3, "Should decode exactly 3 frames before breaking");
 
-    // Should be able to continue decoding after early break
     let next_frame = decoder
         .decode_one()
         .expect("decode_one should work after iterator break")
@@ -491,16 +454,13 @@ fn test_frame_iterator_early_break() {
 fn test_frame_iterator_multiple_iterations() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 
-    // First iteration
     let first_batch: Vec<_> = decoder.by_ref().take(5).collect();
     assert_eq!(first_batch.len(), 5, "First batch should have 5 frames");
 
-    // Seek back to beginning
     decoder
         .seek(Duration::ZERO, SeekMode::Keyframe)
         .expect("Seek should succeed");
 
-    // Second iteration
     let second_batch: Vec<_> = decoder.by_ref().take(5).collect();
     assert_eq!(second_batch.len(), 5, "Second batch should have 5 frames");
 }

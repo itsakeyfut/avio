@@ -91,8 +91,6 @@ fn main() {
     println!("Effect:  audio_delay  ({delay:+.0} ms  {direction})");
     println!("Output:  {out_name}");
 
-    // Build filter graph
-
     let filter = match FilterGraphBuilder::new().audio_delay(delay).build() {
         Ok(fg) => fg,
         Err(e) => {
@@ -102,8 +100,6 @@ fn main() {
     };
 
     println!();
-
-    // Assemble pipeline
 
     let config = EncoderConfig::builder()
         .video_codec(VideoCodec::H264)

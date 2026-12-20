@@ -8,7 +8,7 @@
 //! `mute` / `solo` / `enabled` decide whether a track contributes to the derived
 //! output (see [`Track::is_active`]); `lock` and `name` are authoring metadata the
 //! derivation ignores. `lock` is enforced on the **edit** path instead: a locked
-//! track refuses the commands that would change it (ADR-0021).
+//! track refuses the commands that would change it.
 
 use ff_filter::{AnimationTrack, FilterStep};
 
@@ -128,7 +128,7 @@ pub struct Track {
     /// because it is how the lock is released.
     ///
     /// The derivation does not read it: a locked track renders and previews exactly as
-    /// an unlocked one (ADR-0021).
+    /// an unlocked one.
     pub lock: bool,
     /// The clips on this track.
     ///
@@ -300,7 +300,7 @@ mod tests {
     #[test]
     fn is_active_should_ignore_the_lock_flag() {
         // The lock constrains editing, not the derivation: a locked track still
-        // contributes to the output (#1805, ADR-0021). `Timeline::render` skips a
+        // contributes to the output (#1805). `Timeline::render` skips a
         // track only when `is_active` says so.
         let locked = Track::new(Vec::new()).locked(true);
         assert!(locked.lock);

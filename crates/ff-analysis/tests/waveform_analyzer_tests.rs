@@ -29,7 +29,6 @@ fn waveform_analyzer_zero_interval_should_return_analysis_failed() {
 /// A 1-second interval produces roughly `duration_ms / 100 ± 2` samples.
 #[test]
 fn waveform_analyzer_should_return_correct_sample_count() {
-    // Get the audio duration first.
     let duration = match AudioDecoder::open(test_audio_path()).build() {
         Ok(dec) => dec.duration(),
         Err(e) => {

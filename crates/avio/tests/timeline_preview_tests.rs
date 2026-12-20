@@ -111,7 +111,6 @@ fn timeline_runner_resume_after_seek_while_paused_should_not_drift() {
         let _ = runner.run();
     });
 
-    // Let the runner start, then pause, seek, wait 500 ms, play.
     thread::sleep(Duration::from_millis(50));
     handle.pause();
     thread::sleep(Duration::from_millis(20));
@@ -119,7 +118,6 @@ fn timeline_runner_resume_after_seek_while_paused_should_not_drift() {
     thread::sleep(Duration::from_millis(500));
     handle.play();
 
-    // Collect the first PositionUpdate after play.
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     let first_pts = loop {
         if let Some(PlayerEvent::PositionUpdate(pts)) = handle.poll_event() {

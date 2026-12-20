@@ -13,9 +13,9 @@
 //! A hard cut, deliberately — a cross-fade blends by design, so "unblended" would mean
 //! nothing there.
 //!
-//! Probe-gated (RK-002 / adapter): skips when the environment cannot encode, open the
+//! Probe-gated: skips when the environment cannot encode, open the
 //! preview, or provide a GPU adapter. Its source files are keyed to this suite, so it
-//! is safe at default parallelism (RK-019).
+//! is safe at default parallelism.
 
 #![cfg(all(feature = "preview", feature = "gpu"))]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -39,7 +39,7 @@ const FPS: Rational = Rational::new(30, 1);
 const SOURCE_FRAMES: usize = 45;
 /// Each clip runs one second, so the cut is at 1 s.
 const CLIP: Duration = Duration::from_secs(1);
-/// A spin guard: a healthy run delivers ~60 frames (RK-019).
+/// A spin guard: a healthy run delivers ~60 frames.
 const MAX_FRAMES: u32 = 200;
 
 /// Records `(pts, mean red)` for every delivered frame.

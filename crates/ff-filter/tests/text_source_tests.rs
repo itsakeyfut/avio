@@ -1,6 +1,6 @@
 //! Integration tests for the text/title layer source primitive.
 //!
-//! Probe-gated (RK-002): CI's Linux FFmpeg is built with no filters, so
+//! Probe-gated: CI's Linux FFmpeg is built with no filters, so
 //! `color`/`drawtext` may be absent and `TextSource::new` fails → skip. On a
 //! full-FFmpeg machine this renders a real frame.
 

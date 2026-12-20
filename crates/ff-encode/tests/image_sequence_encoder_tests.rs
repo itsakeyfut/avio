@@ -6,8 +6,6 @@ use ff_encode::{VideoCodec, VideoEncoder};
 use fixtures::{create_black_frame, test_output_dir};
 use std::path::{Path, PathBuf};
 
-// Helpers
-
 /// RAII guard that deletes a directory tree on drop.
 struct TempDir(PathBuf);
 
@@ -59,7 +57,6 @@ fn image_sequence_png_should_encode_all_frames() {
         return;
     }
 
-    // Three PNG files should have been produced.
     for i in 1..=3u32 {
         let file = tmp.path().join(format!("frame{i:04}.png"));
         assert!(file.exists(), "expected {file:?} to exist");

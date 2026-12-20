@@ -1,15 +1,11 @@
 use super::RenderNodeCpu;
 
-// Pipeline cache
-
 #[cfg(feature = "wgpu")]
 struct FilmGrainPipeline {
     render_pipeline: wgpu::RenderPipeline,
     bind_group_layout: wgpu::BindGroupLayout,
     uniform_buf: wgpu::Buffer,
 }
-
-// FilmGrainNode
 
 /// Film grain: per-pixel pseudo-random noise added in YCbCr (BT.709) so luma and
 /// chroma grain can be dialled independently.
@@ -67,8 +63,6 @@ fn rand01(seed: u32) -> f32 {
     wang_hash(seed) as f32 / 4_294_967_295.0
 }
 
-// CPU path
-
 impl RenderNodeCpu for FilmGrainNode {
     #[allow(
         clippy::cast_possible_truncation,
@@ -105,7 +99,6 @@ impl RenderNodeCpu for FilmGrainNode {
             cb += g_cb;
             cr += g_cr;
 
-            // YCbCr -> RGB.
             let nr = ly + 1.5748 * cr;
             let ng = ly - 0.1873 * cb - 0.4681 * cr;
             let nb = ly + 1.8556 * cb;
@@ -113,12 +106,9 @@ impl RenderNodeCpu for FilmGrainNode {
             pixel[0] = (nr.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
             pixel[1] = (ng.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
             pixel[2] = (nb.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
-            // alpha unchanged
         }
     }
 }
-
-// GPU path
 
 #[cfg(feature = "wgpu")]
 impl FilmGrainNode {
@@ -225,7 +215,6 @@ impl super::RenderNode for FilmGrainNode {
 
         let pd = self.get_or_create_pipeline(ctx);
 
-        // 2 × f32 then 2 × u32, matching FilmGrainUniforms.
         let mut uniform_bytes = Vec::with_capacity(16);
         uniform_bytes.extend_from_slice(&self.luma_strength.to_le_bytes());
         uniform_bytes.extend_from_slice(&self.chroma_strength.to_le_bytes());

@@ -72,8 +72,6 @@ fn quality_metrics_ssim_result_should_be_between_zero_and_one() {
     );
 }
 
-// PSNR error-path tests
-
 #[test]
 fn quality_metrics_psnr_missing_reference_should_return_analysis_failed() {
     let result = QualityMetrics::psnr(
@@ -85,8 +83,6 @@ fn quality_metrics_psnr_missing_reference_should_return_analysis_failed() {
         "expected AnalysisFailed for missing reference, got {result:?}"
     );
 }
-
-// PSNR functional tests
 
 #[test]
 fn quality_metrics_psnr_identical_files_should_return_large_value() {

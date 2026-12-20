@@ -31,10 +31,6 @@ use ff_sys::{
 use crate::codec_utils_inner::{ffmpeg_err, ffmpeg_err_msg};
 use crate::error::StreamError;
 
-// ============================================================================
-// Public entry point (safe wrapper)
-// ============================================================================
-
 /// Write an HLS segmented stream for the given input file.
 ///
 /// Creates `output_dir/playlist.m3u8` and numbered segment files
@@ -71,10 +67,6 @@ pub(crate) fn write_hls(
     }
 }
 
-// ============================================================================
-// Unsafe implementation
-// ============================================================================
-
 #[allow(clippy::too_many_arguments)]
 unsafe fn write_hls_unsafe(
     input_path: &str,
@@ -88,7 +80,6 @@ unsafe fn write_hls_unsafe(
 ) -> Result<(), StreamError> {
     ff_sys::ensure_initialized();
 
-    // 1. Open input
     // The owned demux context frees itself (closing the input) on every early
     // return below, so no manual teardown is needed on any path.
     let mut input_ctx = ff_sys::InputFormatContext::open(Path::new(input_path))
@@ -98,7 +89,6 @@ unsafe fn write_hls_unsafe(
         .find_stream_info()
         .map_err(|e| ffmpeg_err(e.code()))?;
 
-    // 2. Locate video and audio streams
     let nb_streams = input_ctx.nb_streams() as usize;
     let mut video_stream_idx: i32 = -1;
     let mut audio_stream_idx: i32 = -1;
@@ -121,7 +111,6 @@ unsafe fn write_hls_unsafe(
         });
     }
 
-    // 3. Read video stream properties
     let vid_stream = input_ctx
         .stream(video_stream_idx as usize)
         .ok_or_else(|| ffmpeg_err_msg("video stream not found"))?;
@@ -144,7 +133,6 @@ unsafe fn write_hls_unsafe(
     );
     let fps_int = video_fps.round().max(1.0) as i32;
 
-    // 4. Open input video decoder
     let vid_codec_id = vid_par.codec_id();
     let vid_decoder = ff_sys::Codec::find_decoder(vid_codec_id)
         .ok_or_else(|| ffmpeg_err_msg("no video decoder available for input stream"))?;
@@ -160,7 +148,6 @@ unsafe fn write_hls_unsafe(
         .open_codec(vid_decoder)
         .map_err(|e| ffmpeg_err(e.code()))?;
 
-    // 5. Open input audio decoder (optional)
     let mut aud_dec_ctx: Option<ff_sys::CodecContext> = None;
     let mut aud_sample_rate: i32 = 44100;
     let mut aud_nb_channels: i32 = 2;
@@ -197,7 +184,6 @@ unsafe fn write_hls_unsafe(
         }
     }
 
-    // 6. Allocate HLS output context
     // Both `input_ctx` and `out_ctx` are owned: every early return below drops
     // them (closing the input / the output's `pb` and freeing) with no manual
     // teardown on any path.
@@ -206,7 +192,6 @@ unsafe fn write_hls_unsafe(
     let mut out_ctx = ff_sys::OutputFormatContext::new(Some("hls"), Path::new(&playlist_path))
         .map_err(|e| ffmpeg_err(e.code()))?;
 
-    // 7. Set HLS muxer options
     let seg_time_str = format!("{}", segment_duration_secs as u32);
     let use_fmp4 = segment_format == crate::hls::HlsSegmentFormat::Fmp4;
     let seg_ext = if use_fmp4 { "m4s" } else { "ts" };
@@ -237,7 +222,6 @@ unsafe fn write_hls_unsafe(
         }
     }
 
-    // 8. Open H.264 video encoder
     let vid_enc_codec = crate::codec_utils_inner::select_h264_encoder("hls").ok_or_else(|| {
         ffmpeg_err_msg("no H.264 encoder available (tried h264_nvenc, h264_qsv, h264_amf, h264_videotoolbox, libx264, mpeg4)")
     })?;
@@ -268,7 +252,6 @@ unsafe fn write_hls_unsafe(
         .open_codec(vid_enc_codec)
         .map_err(|e| ffmpeg_err(e.code()))?;
 
-    // 9. Add video output stream
     let vid_out_stream_idx = out_ctx
         .new_stream(Some(&vid_enc_codec))
         .map_err(|e| ffmpeg_err(e.code()))? as i32;
@@ -277,7 +260,6 @@ unsafe fn write_hls_unsafe(
         .apply_stream_params_from_context(vid_out_stream_idx as usize, &vid_enc_ctx)
         .map_err(|e| ffmpeg_err(e.code()))?;
 
-    // 10. Open AAC audio encoder and add audio stream (optional)
     let mut aud_enc_ctx: Option<ff_sys::CodecContext> = None;
     let mut aud_out_stream_idx: i32 = -1;
     let mut swr_ctx: Option<ff_sys::ResampleContext> = None;
@@ -307,7 +289,6 @@ unsafe fn write_hls_unsafe(
                         log::warn!("hls audio stream codecpar copy failed");
                     }
 
-                    // Set up resampler: decoded audio → FLTP at aud_sample_rate.
                     if let Some(dec) = aud_dec_ctx.as_ref() {
                         if let Ok(swr) = ff_sys::ResampleContext::new(
                             ctx.ch_layout(),
@@ -341,7 +322,6 @@ unsafe fn write_hls_unsafe(
         }
     }
 
-    // 11. Open output file and write header
     out_ctx
         .open_io(Path::new(&playlist_path))
         .map_err(|e| ffmpeg_err(e.code()))?;
@@ -363,7 +343,6 @@ unsafe fn write_hls_unsafe(
         audio_stream_idx >= 0,
     );
 
-    // 12. Allocate frame and packet buffers
     // Owned frames/packet: each frees exactly once on drop. On the error arm any
     // successfully-allocated locals drop at the end of this statement.
     let (
@@ -385,7 +364,6 @@ unsafe fn write_hls_unsafe(
         return Err(ffmpeg_err_msg("cannot allocate frame or packet"));
     };
 
-    // 13. Decode–encode loop
     let mut video_frame_count: u64 = 0;
     let mut audio_sample_count: i64 = 0;
     let mut sws_ctx: Option<ff_sys::ScaleContext> = None;
@@ -423,7 +401,6 @@ unsafe fn write_hls_unsafe(
         let stream_idx = pkt.stream_index();
 
         if stream_idx == video_stream_idx {
-            // Video path
             if vid_dec_ctx.send_packet(&pkt).is_err() {
                 pkt.unref();
                 continue;
@@ -431,7 +408,6 @@ unsafe fn write_hls_unsafe(
             pkt.unref();
 
             while let Ok(ReceiveOutcome::Frame) = vid_dec_ctx.receive_frame(&mut vid_dec_frame) {
-                // Force keyframe at intervals
                 vid_dec_frame.set_pict_type(
                     if video_frame_count.is_multiple_of(u64::from(keyframe_interval)) {
                         AVPictureType_AV_PICTURE_TYPE_I
@@ -440,12 +416,10 @@ unsafe fn write_hls_unsafe(
                     },
                 );
 
-                // Convert decoded frame to YUV420P at encoder dimensions
                 let src_fmt = vid_dec_frame.format();
                 let src_w = vid_dec_frame.width();
                 let src_h = vid_dec_frame.height();
 
-                // Recreate SwsContext when source properties change
                 if last_src_fmt != Some(src_fmt)
                     || last_src_w != Some(src_w)
                     || last_src_h != Some(src_h)
@@ -470,7 +444,6 @@ unsafe fn write_hls_unsafe(
                     }
                 }
 
-                // Prepare encoder frame
                 vid_enc_frame.set_format(AVPixelFormat_AV_PIX_FMT_YUV420P);
                 vid_enc_frame.set_width(enc_width);
                 vid_enc_frame.set_height(enc_height);
@@ -489,7 +462,6 @@ unsafe fn write_hls_unsafe(
                     continue;
                 }
 
-                // Scale decoded frame into encoder frame
                 let scaled = if let Some(sws) = sws_ctx.as_mut() {
                     sws.scale_frames(&vid_dec_frame, &mut vid_enc_frame).is_ok()
                 } else {
@@ -514,7 +486,6 @@ unsafe fn write_hls_unsafe(
             && let Some(aud_dec) = aud_dec_ctx.as_mut()
             && let Some(aud_enc) = aud_enc_ctx.as_mut()
         {
-            // Audio path
             if aud_dec.send_packet(&pkt).is_err() {
                 pkt.unref();
                 continue;
@@ -538,7 +509,6 @@ unsafe fn write_hls_unsafe(
                     continue;
                 }
 
-                // Resample the decoded planes into the encoder frame.
                 let in_planes: Vec<&[u8]> =
                     (0..).map_while(|i| aud_dec_frame.audio_plane(i)).collect();
                 let in_count = aud_dec_frame.nb_samples();
@@ -574,7 +544,6 @@ unsafe fn write_hls_unsafe(
         }
     }
 
-    // 14. Flush encoders
     let _ = vid_enc_ctx.send_frame(None);
     crate::codec_utils_inner::drain_encoder(
         &mut vid_enc_ctx,
@@ -585,7 +554,6 @@ unsafe fn write_hls_unsafe(
     );
 
     if let Some(aud_enc) = aud_enc_ctx.as_mut() {
-        // Flush resampler
         if swr_ctx.is_some() {
             let enc_frame_size = if aud_enc.frame_size() > 0 {
                 aud_enc.frame_size()
@@ -635,7 +603,6 @@ unsafe fn write_hls_unsafe(
         );
     }
 
-    // 15. Finalize
     let _ = out_ctx.write_trailer();
     // pb was already closed via close_io after the header; skip double-close.
 
@@ -649,10 +616,6 @@ unsafe fn write_hls_unsafe(
 
     Ok(())
 }
-
-// ============================================================================
-// Helper: detect video frame rate
-// ============================================================================
 
 /// Return the best estimate of the video frame rate for `stream`.
 ///

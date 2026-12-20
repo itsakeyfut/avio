@@ -61,9 +61,7 @@ pub trait FramePool: Send + Sync + std::fmt::Debug {
     /// # Arguments
     ///
     /// * `buffer` - The buffer data to return to the pool.
-    fn release(&self, _buffer: Vec<u8>) {
-        // Default: just drop the buffer
-    }
+    fn release(&self, _buffer: Vec<u8>) {}
 }
 
 /// A buffer acquired from a [`FramePool`].
@@ -175,7 +173,6 @@ impl Drop for PooledBuffer {
         if let Some(ref weak_pool) = self.pool
             && let Some(pool) = weak_pool.upgrade()
         {
-            // Return the buffer to the pool
             let data = std::mem::take(&mut self.data);
             pool.release(data);
         }
@@ -382,14 +379,11 @@ mod tests {
             release_count: AtomicUsize::new(0),
         });
 
-        // Create a buffer with pool reference
         {
             let _buffer =
                 PooledBuffer::new(vec![1, 2, 3], Arc::downgrade(&pool) as Weak<dyn FramePool>);
-            // Buffer is dropped here
         }
 
-        // Verify the buffer was returned to the pool
         assert_eq!(pool.release_count.load(Ordering::SeqCst), 1);
         assert!(pool.buffers.lock().map(|b| b.len() == 1).unwrap_or(false));
     }
@@ -417,10 +411,8 @@ mod tests {
             // Pool is dropped here
         }
 
-        // Buffer can still be used
         assert_eq!(buffer.data(), &[1, 2, 3]);
 
-        // Dropping buffer should not panic (pool is already gone)
         drop(buffer);
     }
 
@@ -447,18 +439,14 @@ mod tests {
             release_count: AtomicUsize::new(0),
         });
 
-        // Create pooled buffer
         let buffer1 =
             PooledBuffer::new(vec![1, 2, 3], Arc::downgrade(&pool) as Weak<dyn FramePool>);
 
-        // Clone it
         let buffer2 = buffer1.clone();
 
-        // Both buffers have the same data
         assert_eq!(buffer1.data(), &[1, 2, 3]);
         assert_eq!(buffer2.data(), &[1, 2, 3]);
 
-        // Drop both buffers
         drop(buffer1);
         drop(buffer2);
 
@@ -472,7 +460,6 @@ mod tests {
         let buffer1 = PooledBuffer::standalone(vec![1, 2, 3]);
         let mut buffer2 = buffer1.clone();
 
-        // Modify buffer2
         buffer2.data_mut()[0] = 99;
 
         // buffer1 should be unaffected (deep copy)
@@ -492,8 +479,6 @@ mod tests {
         assert_eq!(clone.data(), &[1, 2, 3]);
         assert_eq!(original.data(), &[99, 2, 3]);
     }
-
-    // VecPool tests
 
     #[test]
     fn vec_pool_should_start_empty() {
@@ -598,7 +583,6 @@ mod tests {
 
         assert_eq!(pool.available(), 3);
 
-        // Next acquire should succeed.
         let buf = pool.acquire(512);
         assert!(buf.is_some());
         assert_eq!(pool.available(), 2);

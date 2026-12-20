@@ -298,7 +298,6 @@ impl AudioDecoderBuilder {
             });
         }
 
-        // Create the decoder inner
         let (inner, stream_info, container_info) = AudioDecoderInner::new(
             &self.path,
             self.output_format,
@@ -410,10 +409,6 @@ impl AudioDecoder {
         AudioDecoderBuilder::new(path.as_ref().to_path_buf())
     }
 
-    // =========================================================================
-    // Information Methods
-    // =========================================================================
-
     /// Returns the audio stream information.
     ///
     /// This contains metadata about the audio stream including sample rate,
@@ -490,10 +485,6 @@ impl AudioDecoder {
     pub fn path(&self) -> &Path {
         &self.path
     }
-
-    // =========================================================================
-    // Decoding Methods
-    // =========================================================================
 
     /// Decodes the next audio frame.
     ///
@@ -572,7 +563,6 @@ impl AudioDecoder {
         let mut buffer = Vec::new();
 
         while let Some(frame) = self.decode_one()? {
-            // Collect samples from all planes
             for plane in frame.planes() {
                 buffer.extend_from_slice(plane);
             }
@@ -619,7 +609,6 @@ impl AudioDecoder {
     /// println!("Decoded {} bytes", samples.len());
     /// ```
     pub fn decode_range(&mut self, start: Duration, end: Duration) -> Result<Vec<u8>, DecodeError> {
-        // Validate range
         if start >= end {
             return Err(DecodeError::DecodingFailed {
                 timestamp: Some(start),
@@ -632,18 +621,15 @@ impl AudioDecoder {
         // Seek to start position (keyframe mode for efficiency)
         self.seek(start, crate::SeekMode::Keyframe)?;
 
-        // Collect frames in the range
         let mut buffer = Vec::new();
 
         while let Some(frame) = self.decode_one()? {
             let frame_time = frame.timestamp().as_duration();
 
-            // Stop if we've passed the end of the range
             if frame_time >= end {
                 break;
             }
 
-            // Only collect frames within the range
             if frame_time >= start {
                 for plane in frame.planes() {
                     buffer.extend_from_slice(plane);
@@ -653,10 +639,6 @@ impl AudioDecoder {
 
         Ok(buffer)
     }
-
-    // =========================================================================
-    // Seeking Methods
-    // =========================================================================
 
     /// Seeks to a specified position in the audio stream.
     ///

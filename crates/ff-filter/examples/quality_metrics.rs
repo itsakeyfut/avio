@@ -49,14 +49,12 @@ fn main() {
     println!("Distorted:  {distorted}");
     println!();
 
-    // SSIM
     print!("Computing SSIM… ");
     let ssim = QualityMetrics::ssim(&reference, &distorted).unwrap_or_else(|e| {
         eprintln!("\nSSIM error: {e}");
         process::exit(1);
     });
 
-    // PSNR
     print!("Computing PSNR… ");
     let psnr = QualityMetrics::psnr(&reference, &distorted).unwrap_or_else(|e| {
         eprintln!("\nPSNR error: {e}");

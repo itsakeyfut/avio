@@ -13,7 +13,7 @@
 //!
 //! Detection and the render both need FFmpeg filters (`silencedetect`, and the
 //! composition graph), which CI's minimal Linux build does not have. The tests skip on
-//! that reason alone, so any other failure still fails them (RK-002).
+//! that reason alone, so any other failure still fails them.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod fixtures;

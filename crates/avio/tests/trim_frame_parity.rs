@@ -206,8 +206,8 @@ fn trimmed(src: &Path, start: f64) -> Option<Timeline> {
 ///
 /// Without an adapter `render()` falls back to the CPU composer, so the comparison
 /// would be the CPU route against itself: green while the seek this test exists for is
-/// never reached. Naming `GpuCompositor::new` also marks this target as a GPU one for
-/// `cargo xtask test`, which then runs it on its own (#1718).
+/// never reached. This target builds a GPU context, so run it with `--test-threads=1`
+/// (#1718).
 #[cfg(feature = "gpu")]
 fn gpu_route_available() -> bool {
     avio::GpuCompositor::new().is_some()

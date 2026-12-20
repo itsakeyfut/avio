@@ -107,7 +107,6 @@ impl AsyncAudioEncoder {
 mod tests {
     use super::*;
 
-    // Compile-time proof that AsyncAudioEncoder satisfies Send.
     fn _assert_send() {
         fn is_send<T: Send>() {}
         is_send::<AsyncAudioEncoder>();

@@ -31,7 +31,6 @@ fn scene_detector_should_detect_known_cuts_within_one_frame_tolerance() {
         return;
     }
 
-    // Run SceneDetector with default threshold (0.4).
     let timestamps = match SceneDetector::new(&video_path).threshold(0.4).run() {
         Ok(ts) => ts,
         Err(e) => {
@@ -40,7 +39,6 @@ fn scene_detector_should_detect_known_cuts_within_one_frame_tolerance() {
         }
     };
 
-    // The video has exactly 5 hard cuts.
     assert_eq!(
         timestamps.len(),
         5,

@@ -37,32 +37,25 @@ pub(crate) fn probe_file(path: &Path, file_size: u64) -> Result<MediaInfo, Probe
         reason: ff_sys::av_error_string(e.code()),
     })?;
 
-    // Find stream info - this populates codec information.
+    // Populates codec parameters.
     ctx.find_stream_info()
         .map_err(|e| ProbeError::InvalidMedia {
             path: path.to_path_buf(),
             reason: ff_sys::av_error_string(e.code()),
         })?;
 
-    // Extract basic information through the owned context's safe accessors.
     let (format, format_long_name, duration) = core::extract_format_info(&ctx);
 
-    // Calculate container bitrate
     let bitrate = core::calculate_container_bitrate(&ctx, file_size, duration);
 
-    // Extract container metadata
     let media_metadata = ctx.metadata();
 
-    // Extract video streams
     let video_streams = video::extract_video_streams(&ctx);
 
-    // Extract audio streams
     let audio_streams = audio::extract_audio_streams(&ctx);
 
-    // Extract subtitle streams
     let subtitle_streams = subtitle::extract_subtitle_streams(&ctx);
 
-    // Extract chapter info
     let chapter_list = chapters::extract_chapters(&ctx);
 
     // The owned `ctx` closes its input and frees itself when it drops at the end
@@ -76,7 +69,6 @@ pub(crate) fn probe_file(path: &Path, file_size: u64) -> Result<MediaInfo, Probe
         chapter_list.len()
     );
 
-    // Build MediaInfo
     let mut builder = MediaInfo::builder()
         .path(path)
         .format(format)
@@ -121,10 +113,6 @@ mod tests {
         assert_eq!(AV_TIME_BASE, 1_000_000);
     }
 
-    // ========================================================================
-    // pts_to_duration Tests
-    // ========================================================================
-
     #[test]
     fn pts_to_duration_should_convert_millisecond_timebase_correctly() {
         // 1/1000 timebase: 5000 pts = 5 seconds
@@ -155,7 +143,6 @@ mod tests {
 
     #[test]
     fn test_duration_conversion() {
-        // Test duration calculation logic
         let duration_us: i64 = 5_500_000; // 5.5 seconds
         let secs = (duration_us / AV_TIME_BASE) as u64;
         let micros = (duration_us % AV_TIME_BASE) as u32;
@@ -164,10 +151,6 @@ mod tests {
         assert_eq!(duration.as_secs(), 5);
         assert_eq!(duration.subsec_micros(), 500_000);
     }
-
-    // ========================================================================
-    // Video Codec Mapping Tests
-    // ========================================================================
 
     #[test]
     fn test_map_video_codec_h264() {
@@ -200,10 +183,6 @@ mod tests {
         assert_eq!(codec, VideoCodec::Unknown);
     }
 
-    // ========================================================================
-    // Pixel Format Mapping Tests
-    // ========================================================================
-
     #[test]
     fn test_map_pixel_format_yuv420p() {
         let format = map_pixel_format(ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P as i32);
@@ -234,10 +213,6 @@ mod tests {
         let format = map_pixel_format(ff_sys::AVPixelFormat_AV_PIX_FMT_PAL8 as i32);
         assert!(matches!(format, PixelFormat::Other(_)));
     }
-
-    // ========================================================================
-    // Color Space Mapping Tests
-    // ========================================================================
 
     #[test]
     fn test_map_color_space_bt709() {
@@ -275,10 +250,6 @@ mod tests {
         assert_eq!(space, ColorSpace::Unknown);
     }
 
-    // ========================================================================
-    // Color Range Mapping Tests
-    // ========================================================================
-
     #[test]
     fn test_map_color_range_limited() {
         let range = map_color_range(ff_sys::AVColorRange_AVCOL_RANGE_MPEG);
@@ -296,10 +267,6 @@ mod tests {
         let range = map_color_range(ff_sys::AVColorRange_AVCOL_RANGE_UNSPECIFIED);
         assert_eq!(range, ColorRange::Unknown);
     }
-
-    // ========================================================================
-    // Color Primaries Mapping Tests
-    // ========================================================================
 
     #[test]
     fn test_map_color_primaries_bt709() {
@@ -327,10 +294,6 @@ mod tests {
         let primaries = map_color_primaries(ff_sys::AVColorPrimaries_AVCOL_PRI_UNSPECIFIED);
         assert_eq!(primaries, ColorPrimaries::Unknown);
     }
-
-    // ========================================================================
-    // Audio Codec Mapping Tests
-    // ========================================================================
 
     #[test]
     fn test_map_audio_codec_aac() {
@@ -388,7 +351,6 @@ mod tests {
 
     #[test]
     fn test_map_audio_codec_pcm() {
-        // Test various PCM formats
         let codec = map_audio_codec(ff_sys::AVCodecID_AV_CODEC_ID_PCM_S16LE);
         assert_eq!(codec, AudioCodec::Pcm);
 
@@ -405,10 +367,6 @@ mod tests {
         let codec = map_audio_codec(ff_sys::AVCodecID_AV_CODEC_ID_WMAV2);
         assert_eq!(codec, AudioCodec::Unknown);
     }
-
-    // ========================================================================
-    // Sample Format Mapping Tests
-    // ========================================================================
 
     #[test]
     fn test_map_sample_format_u8() {
@@ -464,10 +422,6 @@ mod tests {
         let format = map_sample_format(999);
         assert!(matches!(format, SampleFormat::Other(_)));
     }
-
-    // ========================================================================
-    // Bitrate Calculation Tests
-    // ========================================================================
 
     #[test]
     fn test_bitrate_fallback_calculation() {

@@ -109,8 +109,6 @@ fn main() {
         None => DEFAULT_LADDER.to_vec(),
     };
 
-    // Open source decoders
-
     let mut video_dec = match VideoDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -136,8 +134,6 @@ fn main() {
     println!("Format:  {}", format_lower.to_uppercase());
     println!("Segment: {segment_secs} s");
     println!();
-
-    // Build rendition list
 
     let aspect = if src_height > 0 {
         f64::from(src_width) / f64::from(src_height)
@@ -166,8 +162,6 @@ fn main() {
     }
     println!();
 
-    // Open LiveAbrLadder
-
     let fmt = if format_lower == "dash" {
         LiveAbrFormat::Dash
     } else {
@@ -194,8 +188,6 @@ fn main() {
             process::exit(1);
         }
     };
-
-    // Frame loop
 
     println!("Encoding...");
     let start = std::time::Instant::now();
@@ -251,8 +243,6 @@ fn main() {
     println!();
     println!("Done in {elapsed:.2} s — {video_frames} video frames, {audio_frames} audio frames");
     println!();
-
-    // Show master playlist location
 
     if format_lower == "hls" {
         println!("Master playlist: {output}/master.m3u8");

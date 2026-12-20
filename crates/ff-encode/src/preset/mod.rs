@@ -91,8 +91,6 @@ pub struct ExportPreset {
 }
 
 impl ExportPreset {
-    // Predefined presets
-
     /// `YouTube` 1080p preset: H.264, CRF 18, 1920×1080, 30 fps, AAC 192 kbps.
     #[must_use]
     pub fn youtube_1080p() -> Self {
@@ -147,8 +145,6 @@ impl ExportPreset {
         presets::web_h264()
     }
 
-    // Validation
-
     /// Validates this preset against platform-specific constraints.
     ///
     /// Call this before passing the preset to [`apply_video`](Self::apply_video)
@@ -163,8 +159,6 @@ impl ExportPreset {
     pub fn validate(&self) -> Result<(), EncodeError> {
         validation::validate_preset(self)
     }
-
-    // Builder helpers
 
     /// Applies the video configuration to a [`VideoEncoderBuilder`].
     ///
@@ -210,8 +204,6 @@ impl ExportPreset {
 mod tests {
     use super::*;
 
-    // youtube_1080p
-
     #[test]
     fn youtube_1080p_preset_should_have_correct_codec() {
         let preset = ExportPreset::youtube_1080p();
@@ -240,8 +232,6 @@ mod tests {
         assert_eq!(preset.audio.bitrate, 192_000);
     }
 
-    // youtube_4k
-
     #[test]
     fn youtube_4k_preset_should_have_h265_codec() {
         let preset = ExportPreset::youtube_4k();
@@ -264,8 +254,6 @@ mod tests {
         assert_eq!(preset.audio.bitrate, 256_000);
     }
 
-    // lossless_rgb
-
     #[test]
     fn lossless_rgb_preset_should_have_ffv1_codec() {
         let preset = ExportPreset::lossless_rgb();
@@ -282,8 +270,6 @@ mod tests {
         assert!(video.fps.is_none(), "lossless_rgb should not fix fps");
     }
 
-    // podcast_mono
-
     #[test]
     fn podcast_mono_preset_should_have_no_video() {
         let preset = ExportPreset::podcast_mono();
@@ -299,16 +285,12 @@ mod tests {
         assert_eq!(preset.audio.channels, 1);
     }
 
-    // web_h264
-
     #[test]
     fn web_h264_preset_should_use_vp9_codec() {
         let preset = ExportPreset::web_h264();
         let video = preset.video.as_ref().expect("web_h264 must have video");
         assert_eq!(video.codec, VideoCodec::Vp9);
     }
-
-    // human-readable names
 
     #[test]
     fn all_presets_should_have_non_empty_names() {
@@ -327,8 +309,6 @@ mod tests {
             assert!(!preset.name.is_empty(), "preset name must not be empty");
         }
     }
-
-    // apply_video / apply_audio
 
     #[test]
     fn custom_preset_should_apply_codec_to_builder() {
@@ -417,8 +397,6 @@ mod tests {
         assert_eq!(builder.audio_sample_rate, Some(48000));
         assert_eq!(builder.audio_bitrate, Some(192_000));
     }
-
-    // validation
 
     #[test]
     fn youtube_1080p_preset_should_pass_validation() {

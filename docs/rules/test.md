@@ -81,11 +81,11 @@ validated on the first `push`. A test that checks "FFmpeg accepts these args" mu
 **Two exceptions: `parse_desc`, and the composite operators.** A `FilterStep::ParseDesc`
 description is parsed at `build()` (`avfilter_graph_parse2`), which resolves filter names *and
 applies their options*, so a bad option name or value returns `InvalidConfig` there rather than on
-the first push (ADR-0012). Asserting on `build()` is therefore correct for that step kind, but gate
+the first push. Asserting on `build()` is therefore correct for that step kind, but gate
 it, because the check is skipped when the filter registry is empty, which is exactly CI's Linux
 FFmpeg. The second exception is the opposite shape: `In`/`Out`/`Atop`/`Xor` on a
 `FilterStep::Composite`, or on any `MultiTrackComposer` / `RealtimeComposer` layer, are refused at
-`build()` with `UnsupportedCompositeOp` (ADR-0014). That check is pure, no registry lookup, so
+`build()` with `UnsupportedCompositeOp`. That check is pure, no registry lookup, so
 asserting it needs **no** probe gate and reports identically on every build.
 
 ### 3. Property tests (proptest)
@@ -120,7 +120,7 @@ See [perf.md](./perf.md). Critical paths only; not run in CI.
   (`av_sync_test`, and the ignored control-timing tests in `timeline_preview_tests`). The
   real-time loop drops any frame more than a period late, so a lower bound on delivered frames or
   on the frames inside a transition window is flaky by construction on a loaded runner; unpaced,
-  every decoded frame is delivered and the bound can be exact (ADR-0015). After `run`, drain
+  every decoded frame is delivered and the bound can be exact. After `run`, drain
   `handle.poll_event()` and skip on a `PlayerEvent::Error`: a decoder that fails mid-stream ends
   the run as if at EOF, which the macOS runner's automatic hardware decoder does intermittently
   (#1789), and that is the environment, not the runner.
@@ -150,16 +150,16 @@ See [perf.md](./perf.md). Critical paths only; not run in CI.
 ## CI notes
 
 - `cargo test --workspace` is **CI's** gate, not a local command: running it here saturates the
-  machine, so locally you scope to the crates you changed (`cargo xtask gate -p <crate>`, which runs
-  `cargo xtask test` for you) and let CI do the sweep. Integration tests self-skip where FFmpeg is
+  machine, so locally run the tests of what you changed (the changed crates' unit tests and
+  doctests, and the integration targets you touched, GPU targets with `--test-threads=1`) and let
+  CI do the sweep. Integration tests self-skip where FFmpeg is
   unavailable, so the sweep is expected to always pass.
 - CI clippy runs **without** `--tests` / `--all-targets`, so test-only lints (`expect_used`,
   `print_stdout`) do not gate CI. Non-test library code must stay clippy-clean; do not chase local
   `--tests` clippy errors that CI never runs.
 - **Nothing here runs tests at any feature configuration other than all-features.** The two jobs
   that execute tests both pass `--all-features` (`ci.yml`'s `cargo test --all --all-features` and
-  `coverage.yml`'s `cargo llvm-cov`), and `cargo xtask test` adds `--all-features` unless a
-  feature flag is given. The jobs that do use other configurations never run a test: `cargo check`
+  `coverage.yml`'s `cargo llvm-cov`); run local tests with `--all-features` too. The jobs that do use other configurations never run a test: `cargo check`
   / `cargo build` only compile, and the feature powerset job passes `--no-dev-deps`, which does not
   compile tests at all.
 

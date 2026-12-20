@@ -159,7 +159,6 @@ fn main() -> BoxResult<()> {
         }
     }
 
-    // Measure the two renders against each other.
     let (base_means, effect_means) = match (
         decoded_frame_means(&base_out),
         decoded_frame_means(&effect_out),

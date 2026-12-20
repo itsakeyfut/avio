@@ -12,17 +12,17 @@
 //! `gpu_preview_transition_test` covers the real nodes, probe-gated.
 //!
 //! The fixture places its two clips back to back and gives the outgoing one a
-//! `video_handle`, which is the shape `avio` now derives (ADR-0009). It used to overlap
+//! `video_handle`, which is the shape `avio` now derives. It used to overlap
 //! them instead, because without a handle the runner advanced to the incoming clip
 //! before it could arm the blend and the seam was reached 0 times — that was #1737, and
-//! a fixture the engine never produced was hiding it (RK-015).
+//! a fixture the engine never produced was hiding it.
 //!
-//! The runner is driven unpaced (#1757, ADR-0015): the transition window is
+//! The runner is driven unpaced (#1757): the transition window is
 //! `[1200, 1600)`ms and the sink stops after 40 frames, so the seam is offered exactly
 //! the four frames at 1200, 1233, 1267 and 1300ms. Paced to the wall clock, a loaded
 //! runner dropped the whole window and `blends` read 0.
 //!
-//! Probe-gated (RK-002): skips when the shared asset cannot be opened.
+//! Probe-gated: skips when the shared asset cannot be opened.
 
 #![cfg(feature = "timeline")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -169,7 +169,7 @@ fn transitioned_scene() -> Scene {
         video_tracks: vec![SceneVideoTrack {
             placements: vec![
                 // Back to back, and the outgoing clip carries the handle the blend
-                // reads — the shape `Timeline::to_scene` derives (ADR-0009).
+                // reads — the shape `Timeline::to_scene` derives.
                 placement(
                     Duration::ZERO,
                     Duration::ZERO,

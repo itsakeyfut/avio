@@ -64,8 +64,6 @@ impl AudioReplacement {
     }
 }
 
-// AudioExtractor
-
 /// Demux an audio track from a media file and write it to a standalone audio file.
 ///
 /// The audio bitstream is stream-copied (no decode/encode cycle).  By default
@@ -128,8 +126,6 @@ impl AudioExtractor {
         media_inner::run_audio_extraction(&self.input, &self.output, self.stream_index)
     }
 }
-
-// AudioAdder
 
 /// Mux an audio track into a silent (or existing) video file.
 ///

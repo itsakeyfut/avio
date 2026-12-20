@@ -64,14 +64,12 @@ impl VideoEncoderInner {
 
         match opts {
             VideoCodecOptions::H264(h264) => {
-                // profile
                 if codec_ctx.set_opt("profile", h264.profile.as_str()).is_err() {
                     log::warn!(
                         "av_opt_set failed option=profile value={} encoder={encoder_name}",
                         h264.profile.as_str()
                     );
                 }
-                // level (only when explicitly set)
                 if let Some(level) = h264.level
                     && codec_ctx.set_opt("level", &level.to_string()).is_err()
                 {
@@ -80,7 +78,6 @@ impl VideoEncoderInner {
                          encoder={encoder_name}"
                     );
                 }
-                // Direct codec context fields.
                 codec_ctx.set_max_b_frames(h264.bframes as i32);
                 codec_ctx.set_gop_size(h264.gop_size as i32);
                 codec_ctx.set_refs(h264.refs as i32);
@@ -108,7 +105,6 @@ impl VideoEncoderInner {
                 }
             }
             VideoCodecOptions::H265(h265) => {
-                // profile
                 if codec_ctx.set_opt("profile", h265.profile.as_str()).is_err() {
                     log::warn!(
                         "av_opt_set failed option=profile value={} encoder={encoder_name}",
@@ -120,14 +116,12 @@ impl VideoEncoderInner {
                 if h265.profile == crate::video::codec_options::H265Profile::Main10 {
                     codec_ctx.set_pix_fmt(ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P10LE);
                 }
-                // tier
                 if codec_ctx.set_opt("tier", h265.tier.as_str()).is_err() {
                     log::warn!(
                         "av_opt_set failed option=tier value={} encoder={encoder_name}",
                         h265.tier.as_str()
                     );
                 }
-                // level (only when explicitly set)
                 if let Some(level) = h265.level
                     && codec_ctx.set_opt("level", &level.to_string()).is_err()
                 {
@@ -146,7 +140,6 @@ impl VideoEncoderInner {
                          encoder={encoder_name}"
                     );
                 }
-                // x265-params raw passthrough (libx265 only)
                 if let Some(ref params) = h265.x265_params
                     && codec_ctx.set_opt("x265-params", params.as_str()).is_err()
                 {
@@ -157,7 +150,6 @@ impl VideoEncoderInner {
                 }
             }
             VideoCodecOptions::Av1(av1) => {
-                // cpu-used
                 if codec_ctx
                     .set_opt("cpu-used", &av1.cpu_used.to_string())
                     .is_err()
@@ -167,7 +159,6 @@ impl VideoEncoderInner {
                         av1.cpu_used
                     );
                 }
-                // tile-rows
                 if codec_ctx
                     .set_opt("tile-rows", &av1.tile_rows.to_string())
                     .is_err()
@@ -177,7 +168,6 @@ impl VideoEncoderInner {
                         av1.tile_rows
                     );
                 }
-                // tile-columns
                 if codec_ctx
                     .set_opt("tile-columns", &av1.tile_cols.to_string())
                     .is_err()
@@ -188,7 +178,6 @@ impl VideoEncoderInner {
                         av1.tile_cols
                     );
                 }
-                // usage
                 if codec_ctx.set_opt("usage", av1.usage.as_str()).is_err() {
                     log::warn!(
                         "av_opt_set failed option=usage value={} encoder={encoder_name}",
@@ -197,7 +186,6 @@ impl VideoEncoderInner {
                 }
             }
             VideoCodecOptions::Av1Svt(svt) => {
-                // preset (0–13)
                 if codec_ctx
                     .set_opt("preset", &svt.preset.to_string())
                     .is_err()
@@ -208,7 +196,6 @@ impl VideoEncoderInner {
                         svt.preset
                     );
                 }
-                // tile-rows
                 if codec_ctx
                     .set_opt("tile_rows", &svt.tile_rows.to_string())
                     .is_err()
@@ -219,7 +206,6 @@ impl VideoEncoderInner {
                         svt.tile_rows
                     );
                 }
-                // tile-columns
                 if codec_ctx
                     .set_opt("tile_columns", &svt.tile_cols.to_string())
                     .is_err()
@@ -230,7 +216,6 @@ impl VideoEncoderInner {
                         svt.tile_cols
                     );
                 }
-                // svtav1-params raw passthrough
                 if let Some(ref params) = svt.svtav1_params
                     && codec_ctx.set_opt("svtav1-params", params.as_str()).is_err()
                 {
@@ -241,7 +226,6 @@ impl VideoEncoderInner {
                 }
             }
             VideoCodecOptions::Vp9(vp9) => {
-                // CQ mode: override bitrate to 0 and set crf
                 if let Some(cq) = vp9.cq_level {
                     codec_ctx.set_bit_rate(0);
                     if codec_ctx.set_opt("crf", &cq.to_string()).is_err() {
@@ -251,7 +235,6 @@ impl VideoEncoderInner {
                         );
                     }
                 }
-                // cpu-used
                 if codec_ctx
                     .set_opt("cpu-used", &vp9.cpu_used.to_string())
                     .is_err()
@@ -262,7 +245,6 @@ impl VideoEncoderInner {
                         vp9.cpu_used
                     );
                 }
-                // tile-columns
                 if codec_ctx
                     .set_opt("tile-columns", &vp9.tile_columns.to_string())
                     .is_err()
@@ -273,7 +255,6 @@ impl VideoEncoderInner {
                         vp9.tile_columns
                     );
                 }
-                // tile-rows
                 if codec_ctx
                     .set_opt("tile-rows", &vp9.tile_rows.to_string())
                     .is_err()
@@ -284,7 +265,6 @@ impl VideoEncoderInner {
                         vp9.tile_rows
                     );
                 }
-                // row-mt
                 let row_mt_str = if vp9.row_mt { "1" } else { "0" };
                 if codec_ctx.set_opt("row-mt", row_mt_str).is_err() {
                     log::warn!(
@@ -302,7 +282,6 @@ impl VideoEncoderInner {
                     codec_ctx.set_pix_fmt(ff_sys::AVPixelFormat_AV_PIX_FMT_YUV422P10LE);
                 }
 
-                // Apply profile via the private-option setter.
                 if codec_ctx
                     .set_opt("profile", &prores.profile.profile_id().to_string())
                     .is_err()
@@ -337,7 +316,6 @@ impl VideoEncoderInner {
             VideoCodecOptions::Dnxhd(dnxhd) => {
                 use ff_format::PixelFormat;
 
-                // Set pixel format based on variant before avcodec_open2.
                 codec_ctx.set_pix_fmt(match dnxhd.variant.pixel_format() {
                     PixelFormat::Yuv422p => ff_sys::AVPixelFormat_AV_PIX_FMT_YUV422P,
                     PixelFormat::Yuv422p10le => ff_sys::AVPixelFormat_AV_PIX_FMT_YUV422P10LE,
@@ -385,7 +363,6 @@ impl VideoEncoderInner {
         hardware_encoder: crate::HardwareEncoder,
         allow_codec_substitution: bool,
     ) -> Result<String, EncodeError> {
-        // Early check: when Av1Svt is requested, verify that libsvtav1 is registered.
         if codec == VideoCodec::Av1Svt
             && Self::early_availability_check_applies(codec, allow_codec_substitution)
         {
@@ -436,7 +413,6 @@ impl VideoEncoderInner {
             _ => vec![],
         };
 
-        // Try each candidate from the requested codec's own family.
         for &name in &candidates {
             if ff_sys::Codec::find_encoder_by_name(name).is_some() {
                 return Ok(name.to_string());
@@ -574,7 +550,6 @@ impl VideoEncoderInner {
     ) -> Vec<&'static str> {
         let mut candidates = Vec::new();
 
-        // Add hardware encoders based on preference
         #[cfg(feature = "hwaccel")]
         match hardware_encoder {
             crate::HardwareEncoder::Nvenc => {
@@ -601,12 +576,9 @@ impl VideoEncoderInner {
                     "h264_vaapi",
                 ]);
             }
-            crate::HardwareEncoder::None => {
-                // Skip hardware encoders
-            }
+            crate::HardwareEncoder::None => {}
         }
 
-        // Add GPL encoder if feature is enabled
         #[cfg(feature = "gpl")]
         {
             candidates.push("libx264");
@@ -630,7 +602,6 @@ impl VideoEncoderInner {
     ) -> Vec<&'static str> {
         let mut candidates = Vec::new();
 
-        // Add hardware encoders based on preference
         #[cfg(feature = "hwaccel")]
         match hardware_encoder {
             crate::HardwareEncoder::Nvenc => {
@@ -657,12 +628,9 @@ impl VideoEncoderInner {
                     "hevc_vaapi",
                 ]);
             }
-            crate::HardwareEncoder::None => {
-                // Skip hardware encoders
-            }
+            crate::HardwareEncoder::None => {}
         }
 
-        // Add GPL encoder if feature is enabled
         #[cfg(feature = "gpl")]
         {
             candidates.push("libx265");

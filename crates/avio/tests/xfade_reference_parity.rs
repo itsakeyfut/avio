@@ -28,7 +28,7 @@
 //! - **Structured sources** carry a horizontal and a vertical ramp, so geometry and
 //!   direction are visible (a mirrored wipe reads ~127 here). The bound is looser because
 //!   `FFmpeg` selects per plane and chroma is half-resolution, while `apply_xfade` works
-//!   in rgba — a gap inherent to the two representations, not to the formulas (RK-022).
+//!   in rgba — a gap inherent to the two representations, not to the formulas.
 //!
 //! `Dissolve` is deliberately absent from the structured leg: its selection is per-pixel
 //! scatter, the worst case for 4:2:0, so it reads ~34 there no matter how exact the
@@ -38,13 +38,13 @@
 //! `TOL_FLAT_DISSOLVE_MEAN`). That same dependence is why the GPU *export* declines
 //! `Dissolve` outright.
 //!
-//! Probe-gated (RK-002): the source encode and the export skip gracefully when the
+//! Probe-gated: the source encode and the export skip gracefully when the
 //! environment cannot run them.
 //!
 //! Every export writes to a path keyed by its leg and kind. The two legs run in parallel
 //! under `cargo test`, so a shared output file would have them decoding each other's
 //! render — and that fails deterministically while reporting a mean of 107, which reads
-//! as "the formula is wrong" rather than "the file was overwritten" (RK-019).
+//! as "the formula is wrong" rather than "the file was overwritten".
 
 #![cfg(feature = "preview")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -67,7 +67,7 @@ const CLIP_FRAMES: usize = 30;
 /// Transition length in output frames: 0.5 s at 30 fps.
 const WINDOW: usize = 15;
 /// Frames written into each source file. A transition is fed by the outgoing clip's
-/// *handle* -- its frames past the out-point (ADR-0009) -- so a source cut flush to the
+/// *handle* -- its frames past the out-point -- so a source cut flush to the
 /// clip would clamp the blend away entirely. Twice the window, because a container
 /// reports its duration one frame interval short of what was pushed.
 const SOURCE_FRAMES: usize = CLIP_FRAMES + 2 * WINDOW;
@@ -238,7 +238,7 @@ fn worst_window_divergence(
 
     // The transition occupies outputs `CLIP_FRAMES ..< CLIP_FRAMES + WINDOW`: it starts
     // where clip B was authored and blends B's head against clip A's *handle*, the
-    // frames past A's out-point (ADR-0009). It used to sit a window earlier, when the
+    // frames past A's out-point. It used to sit a window earlier, when the
     // export overlapped the clips and lost `WINDOW` frames off the timeline.
     let mut worst = (0f64, 0usize);
     for j in 0..WINDOW {

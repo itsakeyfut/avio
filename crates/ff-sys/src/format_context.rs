@@ -1407,11 +1407,11 @@ mod tests {
 
     #[test]
     fn input_open_valid_file_should_allocate_and_drop_cleanly() {
-        // ADR-0003 Confirmation (drop-once): a successfully opened container is an
+        // Drop-once: a successfully opened container is an
         // owned `InputFormatContext` that frees exactly once on drop via
         // `avformat_close_input` — no manual close, no double free. Skip gracefully
         // when the fixture or its demuxer is unavailable (e.g. CI's minimal FFmpeg
-        // build) so the test never flakes (RK-002).
+        // build) so the test never flakes.
         let path = std::path::PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../assets/audio/konekonoosanpo.mp3"
@@ -1435,8 +1435,6 @@ mod tests {
 
     #[test]
     fn read_dict_should_collect_all_entries() {
-        // Build a small dictionary with av_dict_set, read it back through the
-        // shared helper, then free it. Deterministic and file-independent.
         let mut dict: *mut AVDictionary = std::ptr::null_mut();
         // SAFETY: `dict` starts null; `av_dict_set` allocates/extends it. The keys
         //         and values are valid NUL-terminated C strings.

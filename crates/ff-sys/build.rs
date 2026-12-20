@@ -64,10 +64,8 @@ fn main() {
         return;
     }
 
-    // Detect target platform
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
 
-    // Configure platform-specific linking and collect include paths
     let include_paths = match target_os.as_str() {
         "windows" => configure_windows(),
         "macos" => configure_macos(),
@@ -75,10 +73,8 @@ fn main() {
         other => panic!("Unsupported platform: {other}"),
     };
 
-    // Emit cfg flags based on detected FFmpeg/library API variants
     emit_api_cfg_flags(&include_paths);
 
-    // Generate FFI bindings
     generate_bindings(&include_paths);
 }
 
@@ -96,14 +92,12 @@ const FFMPEG_LIBS: &[&str] = &[
 ///
 /// Returns include paths for bindgen.
 fn configure_windows() -> Vec<String> {
-    // Rebuild if environment variables change
     println!("cargo:rerun-if-env-changed=VCPKG_ROOT");
     println!("cargo:rerun-if-env-changed=LIBCLANG_PATH");
 
     let vcpkg_root = env::var("VCPKG_ROOT").unwrap_or_else(|_| "C:\\vcpkg".to_string());
     let installed_path = Path::new(&vcpkg_root).join("installed").join("x64-windows");
 
-    // Verify VCPKG FFmpeg installation exists
     let lib_path = installed_path.join("lib");
     let include_path = installed_path.join("include");
     let bin_path = installed_path.join("bin");
@@ -117,7 +111,6 @@ fn configure_windows() -> Vec<String> {
         );
     }
 
-    // Verify required libraries exist
     for lib in FFMPEG_LIBS {
         let lib_file = lib_path.join(format!("{lib}.lib"));
         if !lib_file.exists() {
@@ -130,21 +123,17 @@ fn configure_windows() -> Vec<String> {
         }
     }
 
-    // Set library search path
     println!("cargo:rustc-link-search=native={}", lib_path.display());
 
-    // Link FFmpeg libraries (dynamic linking)
     for lib in FFMPEG_LIBS {
         println!("cargo:rustc-link-lib=dylib={lib}");
     }
 
-    // Set DLL search path for runtime
     // This helps locate FFmpeg DLLs when running the application
     if bin_path.exists() {
         println!("cargo:rustc-env=FFMPEG_DLL_PATH={}", bin_path.display());
     }
 
-    // Configure LLVM/clang path for bindgen
     configure_llvm_for_bindgen();
 
     vec![include_path.to_string_lossy().into_owned()]
@@ -166,7 +155,6 @@ fn configure_llvm_for_bindgen() {
     for path in llvm_paths.into_iter().flatten() {
         let clang_dll = Path::new(&path).join("libclang.dll");
         if clang_dll.exists() {
-            // Set LIBCLANG_PATH for bindgen
             // SAFETY: This is a build script running in a single-threaded context.
             // Setting environment variables is safe here as no other threads are
             // accessing environment variables concurrently.
@@ -227,7 +215,6 @@ fn try_homebrew() -> Option<Vec<String>> {
     // - Apple Silicon (arm64): /opt/homebrew
     // - Intel (x86_64): /usr/local
     let homebrew_prefix = env::var("HOMEBREW_PREFIX").unwrap_or_else(|_| {
-        // Auto-detect based on architecture
         let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
         if arch == "aarch64" {
             "/opt/homebrew".to_string()
@@ -240,15 +227,12 @@ fn try_homebrew() -> Option<Vec<String>> {
     let lib_path = homebrew_path.join("lib");
     let include_path = homebrew_path.join("include");
 
-    // Verify Homebrew installation exists
     if !lib_path.exists() {
         return None;
     }
 
-    // Verify FFmpeg libraries exist
     let mut all_found = true;
     for lib in FFMPEG_LIBS {
-        // Check for .dylib files (macOS dynamic libraries)
         let dylib_file = lib_path.join(format!("lib{lib}.dylib"));
         if !dylib_file.exists() {
             // Also check for .a files (static libraries)
@@ -264,16 +248,13 @@ fn try_homebrew() -> Option<Vec<String>> {
         return None;
     }
 
-    // Verify include path contains FFmpeg headers
     let avcodec_header = include_path.join("libavcodec").join("avcodec.h");
     if !avcodec_header.exists() {
         return None;
     }
 
-    // Set library search path
     println!("cargo:rustc-link-search=native={}", lib_path.display());
 
-    // Link FFmpeg libraries (dynamic linking)
     for lib in FFMPEG_LIBS {
         println!("cargo:rustc-link-lib=dylib={lib}");
     }
@@ -340,7 +321,6 @@ fn try_pkgconfig_unix() -> Option<Vec<String>> {
             .probe(lib)
         {
             Ok(library) => {
-                // Collect include paths from pkg-config
                 for path in &library.include_paths {
                     let path_str = path.to_string_lossy().to_string();
                     if !include_paths.contains(&path_str) {
@@ -445,41 +425,34 @@ fn read_version_major(include_paths: &[String], lib: &str) -> Option<u32> {
 /// # Arguments
 /// * `include_paths` - Include paths collected from platform-specific configuration
 fn generate_bindings(include_paths: &[String]) {
-    // Build bindgen with include paths
     let mut builder = bindgen::Builder::default().header("wrapper.h");
 
-    // Add all include paths
     for path in include_paths {
         builder = builder.clang_arg(format!("-I{path}"));
     }
 
     let bindings = builder
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
-        // Allowlist FFmpeg functions
         .allowlist_function("av_.*")
         .allowlist_function("avformat_.*")
         .allowlist_function("avcodec_.*")
         .allowlist_function("sws_.*")
         .allowlist_function("swr_.*")
-        // Allowlist FFmpeg types
         .allowlist_type("AV.*")
         .allowlist_type("Sws.*")
         .allowlist_type("Swr.*")
-        // Allowlist FFmpeg constants
         .allowlist_var("AV_.*")
         .allowlist_var("AVERROR.*")
         .allowlist_var("AVSEEK_.*")
         .allowlist_var("AVIO_.*")
         .allowlist_var("SWS_.*")
         .allowlist_var("SWR_.*")
-        // Allowlist libavfilter functions and types
         .allowlist_function("avfilter_.*")
         .allowlist_function("av_buffersrc_.*")
         .allowlist_function("av_buffersink_.*")
         .allowlist_type("AVFilter.*")
         .allowlist_var("AV_BUFFERSRC_.*")
         .allowlist_var("AV_BUFFERSINK_.*")
-        // Derive traits for safety and convenience
         .derive_debug(true)
         .derive_default(true)
         // Disable doc comments - FFmpeg C comments contain invalid Rust code

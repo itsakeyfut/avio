@@ -16,8 +16,8 @@
 //! `blend_modes.c`'s `DEPTH == 8` branch. The **export** path is deliberately not
 //! covered: it normalises both blend inputs to `yuv420p` first
 //! (`composition_inner.rs`), and `all_mode` evaluates per plane, so the same mode
-//! yields different numbers there (RK-012). ADR-0010 makes the `DEPTH == 32` float
-//! branch the *formulas'* reference, and the GPU evaluates them in float, so the two
+//! yields different numbers there. The GPU shaders take the `DEPTH == 32` float
+//! branch as the *formulas'* reference, and the GPU evaluates them in float, so the two
 //! sides agree on the formula but not on the arithmetic. The assertion is therefore
 //! not equality: it is that the gap stays rounding-sized.
 //!
@@ -32,7 +32,7 @@
 //!
 //! Generating from the float branch instead (a `format=gbrpf32le` before the blend)
 //! is not an improvement: `and`, `or` and `xor` are bitwise on IEEE-754 bit patterns
-//! there, which is why ADR-0010 takes their 8-bit definition, and the float path's
+//! there, which is why the shaders take their 8-bit definition, and the float path's
 //! singular modes (`divide`, `freeze`, `glow`, `reflect`) then pass infinities
 //! through swscale's conversion. Measured here, the float reference put 23 of 40
 //! modes outside tolerance against the 8-bit reference's 5.
@@ -49,7 +49,7 @@
 //! # Running
 //!
 //! Verification is a normal adapter-gated test (an `#[ignore]`d one would run neither
-//! locally, since `.claude/scripts/test.sh` passes no `--include-ignored`, nor on CI).
+//! locally, since the usual test commands pass no `--include-ignored`, nor on CI).
 //! Only regeneration is ignored:
 //!
 //! ```text
@@ -58,7 +58,7 @@
 //!
 //! Regeneration needs both an `FFmpeg` built with filters and a GPU adapter, and it
 //! fails loudly rather than skipping when either is missing: a silent skip would write
-//! no fixtures and still report success (RK-024).
+//! no fixtures and still report success.
 
 #![cfg(feature = "gpu")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -225,8 +225,6 @@ const COMPOSITE_CASES: &[(&str, CompositeOp)] = &[
     ("xor", CompositeOp::Xor),
 ];
 
-// Fixtures
-
 fn fixture_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gpu_reference")
 }
@@ -302,10 +300,8 @@ fn layer(blend_mode: BlendMode, composite_op: CompositeOp) -> RealtimeLayer {
     }
 }
 
-// Rendering
-
 /// Composites `bottom` under `top` on the CPU (`RealtimeComposer` = real
-/// libavfilter), returning rgba, or `None` when `FFmpeg` has no filters (RK-002).
+/// libavfilter), returning rgba, or `None` when `FFmpeg` has no filters.
 fn cpu_render(
     bottom: &[u8],
     top: &[u8],
@@ -345,8 +341,6 @@ fn gpu_render(
     Some(rgba)
 }
 
-// PNG I/O
-
 fn save_rgb(path: &Path, rgba: &[u8]) {
     let mut img = RgbImage::new(SIZE, SIZE);
     for (px, out) in rgba.as_chunks::<4>().0.iter().zip(img.pixels_mut()) {
@@ -380,8 +374,6 @@ fn load(path: &Path, channels: usize) -> Vec<u8> {
         n => panic!("unsupported channel count {n}"),
     }
 }
-
-// Comparison
 
 struct Deviation {
     mean: f64,
@@ -434,8 +426,6 @@ fn deviation(rgba: &[u8], expected: &[u8], channels: usize, skip_saturated: bool
     }
 }
 
-// Generation
-
 /// Regenerates every fixture. Ignored (it writes into the repo) and loud on a missing
 /// adapter or a filterless `FFmpeg`, so it can never report success without having
 /// written the references.
@@ -478,8 +468,6 @@ fn gpu_reference_fixtures_should_regenerate() {
         dir.display()
     );
 }
-
-// Verification
 
 #[test]
 fn blend_mode_gpu_render_should_match_the_ffmpeg_reference_images() {
@@ -551,8 +539,6 @@ fn composite_op_gpu_render_should_match_the_reference_images() {
         failures.join("\n  ")
     );
 }
-
-// Non-vacuity
 
 /// A reference suite passes trivially if the fixtures are all the same image, or all
 /// equal to an input. Needs no GPU, so it guards the fixtures on every machine.
@@ -651,7 +637,7 @@ fn composite_fixtures_should_satisfy_the_w3c_alpha_closed_forms() {
                     CompositeOp::Out => (1.0 - da, 0.0),
                     CompositeOp::Atop => (da, 1.0 - sa),
                     CompositeOp::Xor => (1.0 - da, 1.0 - sa),
-                    // `CompositeOp` is `#[non_exhaustive]` from ff-filter (RK-003).
+                    // `CompositeOp` is `#[non_exhaustive]` from ff-filter.
                     _ => panic!("{name}: operator has no closed form here"),
                 };
                 let expected = ((sa * fa + da * fb) * 255.0 + 0.5) as u8;

@@ -233,7 +233,6 @@ impl SubtitleTrack {
             .unwrap_or("")
             .to_ascii_lowercase();
 
-        // Validate extension before performing I/O.
         match ext.as_str() {
             "srt" | "ass" | "ssa" | "vtt" => {}
             _ => return Err(SubtitleError::UnsupportedFormat { extension: ext }),
@@ -249,8 +248,6 @@ impl SubtitleTrack {
         }
     }
 }
-
-// SRT parser
 
 fn parse_srt(input: &str) -> Result<SubtitleTrack, SubtitleError> {
     let mut events: Vec<SubtitleEvent> = Vec::new();
@@ -351,8 +348,6 @@ fn parse_srt_timestamp(s: &str) -> Option<Duration> {
     let total_ms = hms[0] * 3_600_000 + hms[1] * 60_000 + hms[2] * 1_000 + ms;
     Some(Duration::from_millis(total_ms))
 }
-
-// ASS/SSA parser
 
 fn parse_ass(input: &str) -> Result<SubtitleTrack, SubtitleError> {
     let mut events: Vec<SubtitleEvent> = Vec::new();
@@ -469,8 +464,6 @@ fn parse_ass_timestamp(s: &str) -> Option<Duration> {
     Some(Duration::from_millis(total_ms))
 }
 
-// WebVTT parser
-
 fn parse_vtt(input: &str) -> Result<SubtitleTrack, SubtitleError> {
     let mut lines_iter = input.lines();
 
@@ -520,13 +513,11 @@ fn parse_vtt(input: &str) -> Result<SubtitleTrack, SubtitleError> {
 }
 
 fn parse_vtt_block(block: &[String], index: usize) -> Option<SubtitleEvent> {
-    // Skip metadata blocks.
     let first = block[0].as_str();
     if first.starts_with("NOTE") || first.starts_with("STYLE") || first.starts_with("REGION") {
         return None;
     }
 
-    // Find the line containing "-->".
     let Some(ts_idx) = block.iter().position(|l| l.contains("-->")) else {
         log::warn!("vtt block has no timestamp line, skipping block_start={first}");
         return None;
@@ -589,8 +580,6 @@ fn parse_vtt_timestamp(s: &str) -> Option<Duration> {
     Some(Duration::from_millis(total_ms))
 }
 
-// Timestamp serialisation helpers
-
 /// Format a [`Duration`] as `HH:MM:SS,mmm` (SRT / `SubRip` style).
 #[allow(clippy::cast_possible_truncation)]
 fn duration_to_srt_timestamp(d: Duration) -> String {
@@ -626,8 +615,6 @@ fn duration_to_vtt_timestamp(d: Duration) -> String {
     let h = secs / 3_600;
     format!("{h:02}:{m:02}:{s:02}.{ms:03}")
 }
-
-// Tag stripping helpers
 
 /// Strip HTML-style tags (`<tag>`, `</tag>`) from `s`.
 fn strip_html_tags(s: &str) -> String {
@@ -687,8 +674,6 @@ fn strip_ass_tags(s: &str) -> String {
 mod tests {
     use super::*;
 
-    // SRT
-
     #[test]
     fn from_srt_should_parse_single_event() {
         let input = "1\n00:00:01,000 --> 00:00:04,000\nHello world\n";
@@ -741,8 +726,6 @@ mod tests {
         assert!(matches!(result, Err(SubtitleError::NoEvents)));
     }
 
-    // ASS
-
     const ASS_SAMPLE: &str = "\
 [Script Info]
 Title: Test
@@ -788,8 +771,6 @@ Dialogue: 0,0:00:05.00,0:00:07.00,Default,,0,0,0,,Second line
         let result = SubtitleTrack::from_ass(input);
         assert!(matches!(result, Err(SubtitleError::NoEvents)));
     }
-
-    // VTT
 
     const VTT_SAMPLE: &str = "\
 WEBVTT
@@ -839,8 +820,6 @@ Hello world
         assert!(matches!(result, Err(SubtitleError::NoEvents)));
     }
 
-    // from_file
-
     #[test]
     fn from_file_should_return_unsupported_for_unknown_extension() {
         let result = SubtitleTrack::from_file("subtitle.xyz");
@@ -849,8 +828,6 @@ Hello world
             Err(SubtitleError::UnsupportedFormat { .. })
         ));
     }
-
-    // timestamp helpers
 
     #[test]
     fn parse_srt_timestamp_should_parse_millisecond_precision() {
@@ -885,8 +862,6 @@ Hello world
         assert_eq!(ts, Duration::from_millis(expected_ms));
     }
 
-    // tag stripping helpers
-
     #[test]
     fn strip_html_tags_should_remove_italic_bold_underline() {
         assert_eq!(strip_html_tags("<i>italic</i>"), "italic");
@@ -911,8 +886,6 @@ Hello world
         assert_eq!(strip_ass_tags("line1\\nline2"), "line1\nline2");
     }
 
-    // timestamp serialisation helpers
-
     #[test]
     fn duration_to_srt_timestamp_should_format_correctly() {
         let d = Duration::from_millis(1 * 3_600_000 + 23 * 60_000 + 45 * 1_000 + 678);
@@ -930,8 +903,6 @@ Hello world
         let d = Duration::from_millis(1 * 3_600_000 + 2 * 60_000 + 3 * 1_000 + 456);
         assert_eq!(duration_to_vtt_timestamp(d), "01:02:03.456");
     }
-
-    // to_srt
 
     #[test]
     fn to_srt_should_produce_1_based_sequential_indices() {
@@ -993,8 +964,6 @@ Hello world
         }
     }
 
-    // to_ass
-
     #[test]
     fn to_ass_should_contain_required_sections() {
         let track = SubtitleTrack {
@@ -1032,8 +1001,6 @@ Hello world
         }
     }
 
-    // to_vtt
-
     #[test]
     fn to_vtt_should_start_with_webvtt_header() {
         let track = SubtitleTrack {
@@ -1067,8 +1034,6 @@ Hello world
         }
     }
 
-    // write_to_file
-
     #[test]
     fn write_to_file_should_return_unsupported_for_unknown_extension() {
         let track = SubtitleTrack {
@@ -1081,8 +1046,6 @@ Hello world
             Err(SubtitleError::UnsupportedFormat { .. })
         ));
     }
-
-    // helpers
 
     fn make_event(index: usize, start_ms: u64, end_ms: u64, text: &str) -> SubtitleEvent {
         SubtitleEvent {

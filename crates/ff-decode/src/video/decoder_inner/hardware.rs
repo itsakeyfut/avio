@@ -55,7 +55,6 @@ impl VideoDecoderInner {
     ) -> Result<(Option<HwDeviceContext>, HardwareAccel), DecodeError> {
         match accel {
             HardwareAccel::Auto => {
-                // Try hardware accelerators in priority order
                 for &hw_type in Self::hw_accel_auto_priority() {
                     match Self::try_init_hw_device(codec_ctx, hw_type) {
                         Ok((Some(device), active)) => {
@@ -73,14 +72,8 @@ impl VideoDecoderInner {
                 // All hardware accelerators failed, fall back to software
                 Ok((None, HardwareAccel::None))
             }
-            HardwareAccel::None => {
-                // Software decoding explicitly requested
-                Ok((None, HardwareAccel::None))
-            }
-            _ => {
-                // Specific hardware accelerator requested
-                Self::try_init_hw_device(codec_ctx, accel)
-            }
+            HardwareAccel::None => Ok((None, HardwareAccel::None)),
+            _ => Self::try_init_hw_device(codec_ctx, accel),
         }
     }
 
@@ -89,7 +82,6 @@ impl VideoDecoderInner {
         codec_ctx: &mut CodecContext,
         accel: HardwareAccel,
     ) -> Result<(Option<HwDeviceContext>, HardwareAccel), DecodeError> {
-        // Get the FFmpeg device type
         let Some(device_type) = Self::hw_accel_to_device_type(accel) else {
             return Ok((None, HardwareAccel::None));
         };
@@ -153,7 +145,6 @@ impl VideoDecoderInner {
             ),
         })?;
 
-        // Transfer GPU-side data from the hardware frame into the software frame.
         sw_frame
             .hwframe_transfer_data(&self.frame, 0)
             .map_err(|e| DecodeError::Ffmpeg {
@@ -164,7 +155,6 @@ impl VideoDecoderInner {
                 ),
             })?;
 
-        // Copy metadata (pts, duration, etc.) from hardware frame to software frame
         sw_frame.set_pts(self.frame.pts());
         sw_frame.set_pkt_dts(self.frame.pkt_dts());
         sw_frame.set_duration(self.frame.duration());

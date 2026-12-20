@@ -19,7 +19,6 @@ fn main() -> BoxResult<()> {
     let tmp = tempfile::tempdir()?;
     let input = resolve_input(&args, tmp.path())?;
 
-    // ── Probe metadata ────────────────────────────────────────────────────────
     let info = avio::open(&input)?;
     let video = info.video_streams();
     let primary = video.first();
@@ -27,7 +26,6 @@ fn main() -> BoxResult<()> {
         primary.map_or((0, 0, 0.0), |v| (v.width(), v.height(), v.fps()));
     let duration = info.duration();
 
-    // ── Decode every frame ────────────────────────────────────────────────────
     let mut decoder = VideoDecoder::open(&input).build()?;
     let dec_w = decoder.width();
     let dec_h = decoder.height();
@@ -47,7 +45,6 @@ fn main() -> BoxResult<()> {
         duration.as_secs_f64()
     );
 
-    // ── Verify ────────────────────────────────────────────────────────────────
     let mut report = Report::new("single_clip_import");
     report.check("primary video stream present", primary.is_some());
     report.check("probe fps > 0", probe_fps > 0.0);

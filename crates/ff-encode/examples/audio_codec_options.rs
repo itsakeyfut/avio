@@ -63,8 +63,6 @@ fn main() {
         process::exit(1);
     });
 
-    // Probe source
-
     let probe = match AudioDecoder::open(&input).build() {
         Ok(d) => d,
         Err(e) => {
@@ -86,11 +84,6 @@ fn main() {
         .unwrap_or(&output);
 
     println!("Input:  {in_name}  {sample_rate} Hz  {channels} ch");
-
-    // Select codec + AudioCodecOptions
-    //
-    // AudioCodecOptions is the v0.7.0 API for per-codec audio configuration.
-    // Each variant holds a typed options struct specific to that codec.
 
     // Each arm returns (codec, options, bitrate, container, description).
     // container — Some(c) sets the muxer explicitly; None infers from the
@@ -181,13 +174,6 @@ fn main() {
     println!("Output: {out_name}");
     println!();
 
-    // Build encoder
-    //
-    // .codec_options() applies the per-codec option struct.
-    // .audio_bitrate() sets the target bitrate (ignored by lossless codecs and
-    // VBR-quality modes such as Mp3Quality::Vbr).
-    // .container() overrides the muxer; None lets FFmpeg infer from the path.
-
     let mut enc_builder = AudioEncoder::create(&output)
         .audio(sample_rate, channels)
         .audio_codec(audio_codec)
@@ -205,8 +191,6 @@ fn main() {
             process::exit(1);
         }
     };
-
-    // Decode + encode loop
 
     let mut decoder = match AudioDecoder::open(&input).build() {
         Ok(d) => d,

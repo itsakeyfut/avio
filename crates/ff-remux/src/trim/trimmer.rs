@@ -62,7 +62,6 @@ impl StreamCopyTrimmer {
     /// already inserts the filter a container requires — copying H.264 from MP4 into
     /// MPEG-TS produces Annex B with nothing set here — so this exists for the
     /// explicit ones (`extract_extradata`, `dump_extra`, the `*_metadata` family).
-    /// See ADR-0011.
     ///
     /// An unregistered or malformed spec fails in [`run`](Self::run) with
     /// [`RemuxError::InvalidConfig`].
@@ -113,8 +112,6 @@ impl StreamCopyTrimmer {
         )
     }
 }
-
-// StreamCopyTrim
 
 /// Trim a media file to a time range using stream copy (no re-encode).
 ///

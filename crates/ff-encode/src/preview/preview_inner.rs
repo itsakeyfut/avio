@@ -41,7 +41,6 @@ fn probe_video_duration_secs(path: &Path) -> Result<f64, PreviewImageError> {
         .map_err(|e| PreviewImageError::from_ffmpeg_error(e.code()))?;
 
     let duration_av = fmt_ctx.duration();
-    // `fmt_ctx` drops here, closing the input.
 
     if duration_av <= 0 {
         return Err(PreviewImageError::OperationFailed {
@@ -140,7 +139,6 @@ unsafe fn generate_sprite_sheet_unsafe(
         });
     }
 
-    // 1. movie source
     let movie_filt = avfilter_get_by_name(c"movie".as_ptr());
     if movie_filt.is_null() {
         bail!(graph, "filter not found: movie");
@@ -158,7 +156,6 @@ unsafe fn generate_sprite_sheet_unsafe(
         bail!(graph, format!("movie create_filter failed code={ret}"));
     }
 
-    // 2. fps filter
     let fps_filt = avfilter_get_by_name(c"fps".as_ptr());
     if fps_filt.is_null() {
         bail!(graph, "filter not found: fps");
@@ -176,7 +173,6 @@ unsafe fn generate_sprite_sheet_unsafe(
         bail!(graph, format!("fps create_filter failed code={ret}"));
     }
 
-    // 3. scale filter
     let scale_filt = avfilter_get_by_name(c"scale".as_ptr());
     if scale_filt.is_null() {
         bail!(graph, "filter not found: scale");
@@ -194,7 +190,6 @@ unsafe fn generate_sprite_sheet_unsafe(
         bail!(graph, format!("scale create_filter failed code={ret}"));
     }
 
-    // 4. tile filter
     let tile_filt = avfilter_get_by_name(c"tile".as_ptr());
     if tile_filt.is_null() {
         bail!(graph, "filter not found: tile");
@@ -212,7 +207,6 @@ unsafe fn generate_sprite_sheet_unsafe(
         bail!(graph, format!("tile create_filter failed code={ret}"));
     }
 
-    // 5. buffersink
     let buffersink_filt = avfilter_get_by_name(c"buffersink".as_ptr());
     if buffersink_filt.is_null() {
         bail!(graph, "filter not found: buffersink");
@@ -230,7 +224,6 @@ unsafe fn generate_sprite_sheet_unsafe(
         bail!(graph, format!("buffersink create_filter failed code={ret}"));
     }
 
-    // Links: movie → fps → scale → tile → buffersink
     let ret = avfilter_link(movie_ctx, 0, fps_ctx, 0);
     if ret < 0 {
         bail!(graph, format!("avfilter_link movie→fps failed code={ret}"));
@@ -251,7 +244,6 @@ unsafe fn generate_sprite_sheet_unsafe(
         );
     }
 
-    // Configure graph
     let ret = avfilter_graph_config(graph, ptr::null_mut());
     if ret < 0 {
         bail!(graph, format!("avfilter_graph_config failed code={ret}"));
@@ -277,7 +269,6 @@ unsafe fn generate_sprite_sheet_unsafe(
         frame_height,
     );
 
-    // Cleanup filter graph; `tile_frame` drops at end of scope.
     let mut g = graph;
     avfilter_graph_free(std::ptr::addr_of_mut!(g));
 
@@ -305,7 +296,7 @@ unsafe fn encode_frame_as_png(
     frame_width: u32,
     frame_height: u32,
 ) -> Result<(), PreviewImageError> {
-    let _ = (cols, rows, frame_width, frame_height); // used via frame dimensions
+    let _ = (cols, rows, frame_width, frame_height);
 
     let width = frame.width();
     let height = frame.height();
@@ -326,7 +317,6 @@ unsafe fn encode_frame_as_png(
         cf.set_format(AVPixelFormat_AV_PIX_FMT_RGB24);
         cf.get_buffer(0)
             .map_err(|e| PreviewImageError::from_ffmpeg_error(e.code()))?;
-        // `sws_ctx` and `cf` drop on any `?` below, freeing their resources.
         let mut sws_ctx = ff_sys::ScaleContext::new(
             width,
             height,
@@ -350,7 +340,6 @@ unsafe fn encode_frame_as_png(
         None => frame,
     };
 
-    // `cf_owned` (if any) drops at end of scope, freeing the conversion frame.
     encode_frame_as_png_inner(converted_frame, output, width, height)
 }
 
@@ -368,7 +357,6 @@ unsafe fn encode_frame_as_png_inner(
 ) -> Result<(), PreviewImageError> {
     let pix_fmt = AVPixelFormat_AV_PIX_FMT_RGB24;
 
-    // Allocate output format context (owned)
     // Use the image2 muxer explicitly: it accepts the png encoder for single-
     // frame output, regardless of the file extension.  The "apng" muxer only
     // accepts the APNG (animated PNG) codec — not the plain PNG codec — and
@@ -377,12 +365,10 @@ unsafe fn encode_frame_as_png_inner(
     let mut fmt_ctx = OutputFormatContext::new(Some("image2"), output)
         .map_err(|e| PreviewImageError::from_ffmpeg_error(e.code()))?;
 
-    // Create video stream
     let stream_idx = fmt_ctx
         .new_stream(None)
         .map_err(|e| PreviewImageError::from_ffmpeg_error(e.code()))?;
 
-    // Find and open PNG encoder
     let Some(codec) = ff_sys::Codec::find_encoder(AVCodecID_AV_CODEC_ID_PNG) else {
         return Err(PreviewImageError::UnsupportedCodec {
             codec: "png".to_string(),
@@ -401,13 +387,10 @@ unsafe fn encode_frame_as_png_inner(
         .open_codec(codec)
         .map_err(|e| PreviewImageError::from_ffmpeg_error(e.code()))?;
 
-    // Copy codec parameters to stream (includes width/height/format from the
-    // opened PNG encoder context).
     fmt_ctx
         .apply_stream_params_from_context(stream_idx, &codec_ctx)
         .map_err(|e| PreviewImageError::from_ffmpeg_error(e.code()))?;
 
-    // Open output IO and write header
     fmt_ctx
         .open_io(output)
         .map_err(|e| PreviewImageError::from_ffmpeg_error(e.code()))?;
@@ -416,7 +399,6 @@ unsafe fn encode_frame_as_png_inner(
         .write_header()
         .map_err(|e| PreviewImageError::from_ffmpeg_error(e.code()))?;
 
-    // Allocate packet
     let Ok(mut packet) = ff_sys::Packet::new() else {
         return Err(PreviewImageError::Ffmpeg {
             code: 0,
@@ -424,7 +406,6 @@ unsafe fn encode_frame_as_png_inner(
         });
     };
 
-    // Encode: send frame → flush → drain packets
     frame.set_pts(0);
 
     let encode_result = (|| -> Result<(), PreviewImageError> {
@@ -439,8 +420,6 @@ unsafe fn encode_frame_as_png_inner(
         Ok(())
     })();
 
-    // Finalise the file, then let `packet`, `codec_ctx`, and `fmt_ctx` free
-    // themselves at end of scope (the owned context closes its IO on drop).
     let _ = fmt_ctx.write_trailer();
     fmt_ctx.close_io();
 
@@ -485,8 +464,6 @@ unsafe fn drain_packets(
     Ok(())
 }
 
-// GifPreview implementation
-
 /// Generates an animated GIF from `input` using a two-pass palettegen approach.
 ///
 /// Pass 1: builds a palette from the time range via
@@ -530,7 +507,6 @@ unsafe fn generate_gif_preview_unsafe(
     let palette_path =
         std::env::temp_dir().join(format!("ff_gif_palette_{}.png", std::process::id()));
 
-    // Pass 1: generate palette
     let palette_result =
         generate_palette_unsafe(input, start_sec, dur_sec, fps, width, &palette_path);
 
@@ -539,7 +515,6 @@ unsafe fn generate_gif_preview_unsafe(
         return Err(e);
     }
 
-    // Pass 2: encode GIF
     let gif_result =
         encode_gif_unsafe(input, start_sec, dur_sec, fps, width, &palette_path, output);
 
@@ -613,7 +588,6 @@ unsafe fn generate_palette_unsafe(
         });
     }
 
-    // 1. movie source
     let movie_filt = avfilter_get_by_name(c"movie".as_ptr());
     if movie_filt.is_null() {
         bail!(graph, "filter not found: movie");
@@ -631,7 +605,6 @@ unsafe fn generate_palette_unsafe(
         bail!(graph, format!("movie create_filter failed code={ret}"));
     }
 
-    // 2. trim filter
     let trim_filt = avfilter_get_by_name(c"trim".as_ptr());
     if trim_filt.is_null() {
         bail!(graph, "filter not found: trim");
@@ -649,7 +622,6 @@ unsafe fn generate_palette_unsafe(
         bail!(graph, format!("trim create_filter failed code={ret}"));
     }
 
-    // 3. fps filter
     let fps_filt = avfilter_get_by_name(c"fps".as_ptr());
     if fps_filt.is_null() {
         bail!(graph, "filter not found: fps");
@@ -667,7 +639,6 @@ unsafe fn generate_palette_unsafe(
         bail!(graph, format!("fps create_filter failed code={ret}"));
     }
 
-    // 4. scale filter
     let scale_filt = avfilter_get_by_name(c"scale".as_ptr());
     if scale_filt.is_null() {
         bail!(graph, "filter not found: scale");
@@ -685,7 +656,6 @@ unsafe fn generate_palette_unsafe(
         bail!(graph, format!("scale create_filter failed code={ret}"));
     }
 
-    // 5. palettegen filter
     let palettegen_filt = avfilter_get_by_name(c"palettegen".as_ptr());
     if palettegen_filt.is_null() {
         bail!(graph, "filter not found: palettegen");
@@ -703,7 +673,6 @@ unsafe fn generate_palette_unsafe(
         bail!(graph, format!("palettegen create_filter failed code={ret}"));
     }
 
-    // 6. buffersink
     let sink_filt = avfilter_get_by_name(c"buffersink".as_ptr());
     if sink_filt.is_null() {
         bail!(graph, "filter not found: buffersink");
@@ -721,7 +690,6 @@ unsafe fn generate_palette_unsafe(
         bail!(graph, format!("buffersink create_filter failed code={ret}"));
     }
 
-    // Links: movie → trim → fps → scale → palettegen → buffersink
     let ret = avfilter_link(movie_ctx, 0, trim_ctx, 0);
     if ret < 0 {
         bail!(graph, format!("avfilter_link movie→trim failed code={ret}"));
@@ -767,7 +735,6 @@ unsafe fn generate_palette_unsafe(
             // Keep this candidate; reassigning drops (frees) any previous one.
             palette_frame = Some(candidate);
         } else {
-            // `candidate` drops here, freeing it.
             break;
         }
     }
@@ -781,7 +748,6 @@ unsafe fn generate_palette_unsafe(
         });
     };
 
-    // Save the palette frame to disk as PNG; `palette_frame` drops at end of scope.
     encode_frame_as_png(&mut palette_frame, palette_path, 0, 0, 0, 0)
 }
 
@@ -861,7 +827,6 @@ unsafe fn encode_gif_unsafe(
         });
     }
 
-    // 1. movie source for video
     let movie_filt = avfilter_get_by_name(c"movie".as_ptr());
     if movie_filt.is_null() {
         bail!(graph, "filter not found: movie");
@@ -879,7 +844,6 @@ unsafe fn encode_gif_unsafe(
         bail!(graph, format!("movie_vid create_filter failed code={ret}"));
     }
 
-    // 2. movie source for palette PNG
     let mut movie_pal_ctx: *mut ff_sys::AVFilterContext = ptr::null_mut();
     let ret = avfilter_graph_create_filter(
         &raw mut movie_pal_ctx,
@@ -893,7 +857,6 @@ unsafe fn encode_gif_unsafe(
         bail!(graph, format!("movie_pal create_filter failed code={ret}"));
     }
 
-    // 3. trim
     let trim_filt = avfilter_get_by_name(c"trim".as_ptr());
     if trim_filt.is_null() {
         bail!(graph, "filter not found: trim");
@@ -911,7 +874,6 @@ unsafe fn encode_gif_unsafe(
         bail!(graph, format!("trim create_filter failed code={ret}"));
     }
 
-    // 4. fps
     let fps_filt = avfilter_get_by_name(c"fps".as_ptr());
     if fps_filt.is_null() {
         bail!(graph, "filter not found: fps");
@@ -929,7 +891,6 @@ unsafe fn encode_gif_unsafe(
         bail!(graph, format!("fps create_filter failed code={ret}"));
     }
 
-    // 5. scale
     let scale_filt = avfilter_get_by_name(c"scale".as_ptr());
     if scale_filt.is_null() {
         bail!(graph, "filter not found: scale");
@@ -947,7 +908,6 @@ unsafe fn encode_gif_unsafe(
         bail!(graph, format!("scale create_filter failed code={ret}"));
     }
 
-    // 6. paletteuse (2 input pads: pad 0 = video, pad 1 = palette)
     let paletteuse_filt = avfilter_get_by_name(c"paletteuse".as_ptr());
     if paletteuse_filt.is_null() {
         bail!(graph, "filter not found: paletteuse");
@@ -965,7 +925,6 @@ unsafe fn encode_gif_unsafe(
         bail!(graph, format!("paletteuse create_filter failed code={ret}"));
     }
 
-    // 7. buffersink
     let sink_filt = avfilter_get_by_name(c"buffersink".as_ptr());
     if sink_filt.is_null() {
         bail!(graph, "filter not found: buffersink");
@@ -983,10 +942,6 @@ unsafe fn encode_gif_unsafe(
         bail!(graph, format!("buffersink create_filter failed code={ret}"));
     }
 
-    // Links:
-    //   movie_vid → trim → fps → scale → paletteuse[0]
-    //   movie_pal                       → paletteuse[1]
-    //   paletteuse → buffersink
     let ret = avfilter_link(movie_vid_ctx, 0, trim_ctx, 0);
     if ret < 0 {
         bail!(
@@ -1029,7 +984,6 @@ unsafe fn encode_gif_unsafe(
         bail!(graph, format!("avfilter_graph_config failed code={ret}"));
     }
 
-    // Open GIF output (owned format context)
     // The owned context frees itself and closes its IO on drop; each early return
     // below still frees the raw filter graph explicitly.
     let mut fmt_ctx = match OutputFormatContext::new(Some("gif"), output) {
@@ -1093,7 +1047,6 @@ unsafe fn encode_gif_unsafe(
     let out_height = first_frame.height();
     let out_pix_fmt = first_frame.format();
 
-    // Configure GIF encoder.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let fps_int = fps.round().max(1.0) as u32;
     codec_ctx.set_width(out_width);
@@ -1113,15 +1066,12 @@ unsafe fn encode_gif_unsafe(
         return Err(PreviewImageError::from_ffmpeg_error(e.code()));
     }
 
-    // Copy codec parameters to stream (width/height/format from the opened
-    // GIF encoder context).
     if let Err(e) = fmt_ctx.apply_stream_params_from_context(stream_idx, &codec_ctx) {
         let mut g = graph;
         avfilter_graph_free(std::ptr::addr_of_mut!(g));
         return Err(PreviewImageError::from_ffmpeg_error(e.code()));
     }
 
-    // Open output IO and write header.
     if let Err(e) = fmt_ctx.open_io(output) {
         let mut g = graph;
         avfilter_graph_free(std::ptr::addr_of_mut!(g));
@@ -1143,11 +1093,9 @@ unsafe fn encode_gif_unsafe(
         });
     };
 
-    // Encode all frames
     let encode_result = (|| -> Result<(), PreviewImageError> {
         let mut frame_counter: i64 = 0;
 
-        // Encode the first frame we already pulled.
         first_frame.set_pts(frame_counter);
         frame_counter += 1;
         codec_ctx
@@ -1155,7 +1103,6 @@ unsafe fn encode_gif_unsafe(
             .map_err(|e| PreviewImageError::from_ffmpeg_error(e.code()))?;
         drain_packets(&mut codec_ctx, &mut fmt_ctx, &mut packet, false)?;
 
-        // Pull and encode remaining frames.
         loop {
             let Ok(mut frame) = ff_sys::Frame::new() else {
                 break;
@@ -1164,19 +1111,16 @@ unsafe fn encode_gif_unsafe(
                 ff_sys::buffersink_get_frame(sink_ctx, &mut frame),
                 Ok(ff_sys::BufferSinkOutcome::Frame)
             ) {
-                // `frame` drops here, freeing it.
                 break;
             }
             frame.set_pts(frame_counter);
             frame_counter += 1;
-            // `frame` drops at end of iteration (or on the `?` below), freeing it.
             codec_ctx
                 .send_frame(Some(&frame))
                 .map_err(|e| PreviewImageError::from_ffmpeg_error(e.code()))?;
             drain_packets(&mut codec_ctx, &mut fmt_ctx, &mut packet, false)?;
         }
 
-        // Flush encoder.
         codec_ctx
             .send_frame(None)
             .map_err(|e| PreviewImageError::from_ffmpeg_error(e.code()))?;

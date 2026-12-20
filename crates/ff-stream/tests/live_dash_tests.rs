@@ -15,10 +15,6 @@ use ff_format::{AudioFrame, PixelFormat, SampleFormat, VideoFrame};
 use ff_stream::{LiveDashOutput, StreamOutput};
 use std::time::Duration;
 
-// ============================================================================
-// Helpers
-// ============================================================================
-
 fn make_video_frame(pts_ms: i64, width: u32, height: u32) -> VideoFrame {
     VideoFrame::new_black(width, height, PixelFormat::Yuv420p, pts_ms)
 }
@@ -26,10 +22,6 @@ fn make_video_frame(pts_ms: i64, width: u32, height: u32) -> VideoFrame {
 fn make_audio_frame(pts_ms: i64, sample_rate: u32, channels: u32) -> AudioFrame {
     AudioFrame::new_silent(sample_rate, channels, SampleFormat::F32p, pts_ms)
 }
-
-// ============================================================================
-// Tests
-// ============================================================================
 
 #[test]
 fn live_dash_output_should_generate_valid_manifest_and_segments() {
@@ -62,7 +54,6 @@ fn live_dash_output_should_generate_valid_manifest_and_segments() {
     }
     Box::new(dash).finish().expect("finish");
 
-    // assertions
     let manifest = out_dir.path().join("manifest.mpd");
     assert!(manifest.exists(), "manifest.mpd must exist after finish()");
 

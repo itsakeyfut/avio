@@ -135,7 +135,6 @@ impl AudioDecoderInner {
             crate::network::check_srt_url(path_str)?;
         }
 
-        // Open the input source (owned demux context).
         let mut ctx = if is_network_url {
             let network = network_opts.unwrap_or_default();
             log::info!(
@@ -149,7 +148,6 @@ impl AudioDecoderInner {
             open_input_ctx(path)?
         };
 
-        // Read stream information
         ctx.find_stream_info().map_err(|e| DecodeError::Ffmpeg {
             code: e.code(),
             message: format!(
@@ -161,13 +159,11 @@ impl AudioDecoderInner {
         // Detect live/streaming source via the AVFMT_TS_DISCONT flag on AVInputFormat.
         let is_live = (ctx.iformat_flags() & ff_sys::AVFMT_TS_DISCONT) != 0;
 
-        // Find the audio stream
         let (stream_index, codec_id) =
             Self::find_audio_stream(&ctx).ok_or_else(|| DecodeError::NoAudioStream {
                 path: path.to_path_buf(),
             })?;
 
-        // Find the decoder for this codec
         // SAFETY: codec_id is valid from FFmpeg
         let codec_name = unsafe { Self::extract_codec_name(codec_id) };
         let codec =
@@ -185,7 +181,6 @@ impl AudioDecoderInner {
                 ),
             })?;
 
-        // Copy codec parameters from stream to context
         let codecpar = ctx
             .stream(stream_index)
             .ok_or_else(|| DecodeError::NoAudioStream {
@@ -202,7 +197,6 @@ impl AudioDecoderInner {
                 ),
             })?;
 
-        // Open the codec
         codec_ctx
             .open_codec(codec)
             .map_err(|e| DecodeError::Ffmpeg {
@@ -213,8 +207,6 @@ impl AudioDecoderInner {
                 ),
             })?;
 
-        // Extract stream and container information through the borrowed
-        // stream / codec-context accessors.
         // The container's duration, which `extract_stream_info` uses only as the
         // fallback for a stream that does not carry its own (#1861).
         let container_micros = ctx.duration();
@@ -225,7 +217,6 @@ impl AudioDecoderInner {
             })?;
         let stream_info = Self::extract_stream_info(stream, &codec_ctx, container_micros)?;
 
-        // Extract container information
         let container_info = Self::extract_container_info(&ctx);
 
         // Allocate packet and frame (owned; free on drop, including on an early
@@ -245,7 +236,6 @@ impl AudioDecoderInner {
             ),
         })?;
 
-        // All initialization successful - transfer ownership to AudioDecoderInner
         Ok((
             Self {
                 format_ctx: ctx,
@@ -319,17 +309,13 @@ impl AudioDecoderInner {
         // than the audio holds (#1861).
         let duration = stream_duration(stream, container_micros);
 
-        // Extract sample format
         let sample_format = resample_inner::convert_sample_format(sample_fmt);
 
-        // Extract channel layout
         let channel_layout_enum = Self::convert_channel_layout(&channel_layout, channels);
 
-        // Extract codec
         let codec = Self::convert_codec(codec_id);
         let codec_name = unsafe { Self::extract_codec_name(codec_id) };
 
-        // Build stream info
         let mut builder = AudioStreamInfo::builder()
             .index(stream_index as u32)
             .codec(codec)
@@ -458,7 +444,6 @@ impl AudioDecoderInner {
 
         unsafe {
             loop {
-                // Try to receive a frame from the decoder
                 match self.codec_ctx.receive_frame(&mut self.frame).map_err(|e| {
                     DecodeError::DecodingFailed {
                         timestamp: Some(self.position),
@@ -466,7 +451,6 @@ impl AudioDecoderInner {
                     }
                 })? {
                     ff_sys::ReceiveOutcome::Frame => {
-                        // Successfully received a frame.
                         // SAFETY (within the enclosing unsafe block): `stream_index`
                         // is valid for this decoder's context.
                         let audio_frame = resample_inner::convert_frame_to_audio_frame(
@@ -480,7 +464,6 @@ impl AudioDecoderInner {
                             &mut self.swr_key,
                         )?;
 
-                        // Update position based on frame timestamp
                         let pts = self.frame.pts();
                         if pts != ff_sys::AV_NOPTS_VALUE
                             && let Some(stream) = self.format_ctx.stream(self.stream_index as usize)
@@ -503,8 +486,6 @@ impl AudioDecoderInner {
                             return Ok(None);
                         }
 
-                        // Need to send more packets to the decoder
-                        // Read a packet from the file
                         match self.format_ctx.read_frame(&mut self.packet) {
                             Ok(()) => {}
                             Err(e) if e.is_eof() => {
@@ -536,9 +517,7 @@ impl AudioDecoderInner {
                             }
                         }
 
-                        // Check if this packet belongs to the audio stream
                         if self.packet.stream_index() == self.stream_index {
-                            // Send the packet to the decoder
                             let send_result = self.codec_ctx.send_packet(&self.packet);
                             self.packet.unref();
 
@@ -554,12 +533,10 @@ impl AudioDecoderInner {
                                 });
                             }
                         } else {
-                            // Not our stream, unref and continue
                             self.packet.unref();
                         }
                     }
                     ff_sys::ReceiveOutcome::Drained => {
-                        // Decoder has been fully flushed
                         self.drained = true;
                         return Ok(None);
                     }
@@ -632,7 +609,6 @@ impl AudioDecoderInner {
         let timestamp = self.duration_to_pts(position);
         let flags = ff_sys::avformat::seek_flags::BACKWARD;
 
-        // 1. Clear any pending packet and frame
         self.packet.unref();
         self.frame.unref();
         // A frame a previous `Exact` seek held back belongs to where the decoder used
@@ -640,7 +616,6 @@ impl AudioDecoderInner {
         // slot exists to fix, so it goes before the seek rather than after it.
         self.pending = None;
 
-        // 2. Seek in the format context
         self.format_ctx
             .seek_frame(self.stream_index, timestamp, flags)
             .map_err(|e| DecodeError::SeekFailed {
@@ -648,14 +623,13 @@ impl AudioDecoderInner {
                 reason: ff_sys::av_error_string(e.code()),
             })?;
 
-        // 3. Flush decoder buffers and reset the cached SwrContext so the
+        // Flush decoder buffers and reset the cached SwrContext so the
         //    resampler does not carry stale delay samples across the seek point.
         // SAFETY: the codec context was opened during construction.
         unsafe { self.codec_ctx.flush_buffers() };
         self.swr_ctx = None;
         self.swr_key = None;
 
-        // 4. Drain any remaining frames from the decoder after flush
         // Drain while frames are produced. NeedInput / Drained / real errors all
         // end draining (preserves the pre-migration `Err(_) => break` behaviour that
         // swallowed errors here).
@@ -664,11 +638,9 @@ impl AudioDecoderInner {
             self.frame.unref();
         }
 
-        // 5. Reset internal state
         self.demuxer_eof = false;
         self.drained = false;
 
-        // 6. For exact mode, skip frames to reach exact position
         if mode == SeekMode::Exact {
             self.skip_to_exact(position)?;
         }
@@ -685,7 +657,6 @@ impl AudioDecoderInner {
     ///
     /// * `target` - The exact target position.
     fn skip_to_exact(&mut self, target: Duration) -> Result<(), DecodeError> {
-        // Decode frames until we reach or pass the target
         while let Some(frame) = self.decode_one()? {
             let frame_time = frame.timestamp().as_duration();
             if frame_time >= target {
@@ -696,7 +667,6 @@ impl AudioDecoderInner {
                 self.pending = Some(frame);
                 break;
             }
-            // Continue decoding to get closer (frames before the target are dropped)
         }
         Ok(())
     }
@@ -711,8 +681,6 @@ impl AudioDecoderInner {
         // part of that, or it would outlive the position it belongs to.
         self.pending = None;
     }
-
-    // Reconnect helpers
 
     /// Attempts to reconnect to the stream URL using exponential backoff.
     ///
@@ -761,7 +729,6 @@ impl AudioDecoderInner {
         // context drops the previous one, which closes and frees it.
         self.format_ctx = open_url_ctx(url, &self.network_opts)?;
 
-        // Re-read stream information.
         self.format_ctx
             .find_stream_info()
             .map_err(|e| DecodeError::Ffmpeg {
@@ -921,10 +888,6 @@ mod tests {
             ChannelLayout::from_channels(6)
         );
     }
-
-    // -------------------------------------------------------------------------
-    // extract_codec_name
-    // -------------------------------------------------------------------------
 
     #[test]
     fn codec_name_should_return_h264_for_h264_codec_id() {

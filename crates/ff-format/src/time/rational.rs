@@ -238,7 +238,6 @@ impl Rational {
     /// ```
     #[must_use]
     pub const fn invert(self) -> Self {
-        // Handle sign normalization when inverting
         if self.num < 0 {
             Self {
                 num: -self.den,
@@ -381,13 +380,10 @@ impl From<(i32, i32)> for Rational {
     }
 }
 
-// Arithmetic operations for Rational
-
 impl Add for Rational {
     type Output = Self;
 
     fn add(self, rhs: Self) -> Self::Output {
-        // a/b + c/d = (ad + bc) / bd
         let num =
             i64::from(self.num) * i64::from(rhs.den) + i64::from(rhs.num) * i64::from(self.den);
         let den = i64::from(self.den) * i64::from(rhs.den);
@@ -402,7 +398,6 @@ impl Sub for Rational {
     type Output = Self;
 
     fn sub(self, rhs: Self) -> Self::Output {
-        // a/b - c/d = (ad - bc) / bd
         let num =
             i64::from(self.num) * i64::from(rhs.den) - i64::from(rhs.num) * i64::from(self.den);
         let den = i64::from(self.den) * i64::from(rhs.den);
@@ -416,7 +411,6 @@ impl Mul for Rational {
     type Output = Self;
 
     fn mul(self, rhs: Self) -> Self::Output {
-        // a/b * c/d = ac / bd
         let num = i64::from(self.num) * i64::from(rhs.num);
         let den = i64::from(self.den) * i64::from(rhs.den);
 
@@ -430,8 +424,6 @@ impl Div for Rational {
 
     #[allow(clippy::suspicious_arithmetic_impl)]
     fn div(self, rhs: Self) -> Self::Output {
-        // a/b / c/d = a/b * d/c = ad / bc
-        // Using multiplication by inverse is mathematically correct for rational division
         self * rhs.invert()
     }
 }
@@ -472,7 +464,6 @@ impl PartialOrd for Rational {
 
 impl Ord for Rational {
     fn cmp(&self, other: &Self) -> Ordering {
-        // Compare a/b with c/d by comparing ad with bc
         let left = i64::from(self.num) * i64::from(other.den);
         let right = i64::from(other.num) * i64::from(self.den);
         left.cmp(&right)
@@ -506,7 +497,6 @@ mod tests {
 
         #[test]
         fn test_new_negative_denominator() {
-            // Negative denominator should be normalized
             let r = Rational::new(1, -2);
             assert_eq!(r.num(), -1);
             assert_eq!(r.den(), 2);
@@ -556,7 +546,6 @@ mod tests {
             assert_eq!(inv.num(), 4);
             assert_eq!(inv.den(), 3);
 
-            // Negative value
             let r = Rational::new(-3, 4);
             let inv = r.invert();
             assert_eq!(inv.num(), -4);
@@ -706,8 +695,6 @@ mod tests {
             assert!((fps.as_f64() - 59.94).abs() < 0.01);
         }
     }
-
-    // ==================== GCD Tests ====================
 
     #[test]
     fn test_gcd() {

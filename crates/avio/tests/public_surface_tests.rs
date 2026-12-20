@@ -42,8 +42,6 @@ fn format_value_types_should_be_publicly_reachable() {
     let _: avio::MediaInfo = avio::MediaInfo::default();
 }
 
-// preview feature
-
 #[cfg(feature = "preview")]
 #[test]
 fn preview_surface_should_be_publicly_reachable() {
@@ -56,8 +54,6 @@ fn preview_surface_should_be_publicly_reachable() {
     let _ = std::mem::size_of::<avio::RgbaSink>();
     let _: Option<Box<dyn avio::FrameSink>> = None;
 }
-
-// gpu feature
 
 #[cfg(feature = "gpu")]
 #[test]

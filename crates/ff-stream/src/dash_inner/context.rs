@@ -2,10 +2,6 @@
 
 use ff_sys::AVPixelFormat;
 
-// ============================================================================
-// Per-rendition encoder state for ABR
-// ============================================================================
-
 /// Per-rendition encoder state for the ABR DASH mux loop.
 ///
 /// The owned `vid_enc_ctx` / `sws_ctx` are freed on drop, so a `Vec<RenditionState>`

@@ -14,10 +14,6 @@ mod fixtures;
 use ff_encode::{AudioCodec, AudioEncoder, BitrateMode, EncodeError, VideoCodec, VideoEncoder};
 use fixtures::{create_black_frame, test_output_path};
 
-// ============================================================================
-// Configuration Error Tests
-// ============================================================================
-
 #[test]
 fn test_invalid_output_path() {
     // create() is now infallible; validation happens at build() time.
@@ -34,7 +30,6 @@ fn test_invalid_output_path() {
 fn test_encoder_without_video_config() {
     let output_path = test_output_path("test_no_video.mp4");
 
-    // Build without calling .video() — must fail validation.
     let result = VideoEncoder::create(&output_path).build();
 
     assert!(
@@ -84,10 +79,6 @@ fn test_negative_framerate() {
         .build();
     assert!(result.is_err(), "Should fail with negative framerate");
 }
-
-// ============================================================================
-// Runtime Error Tests
-// ============================================================================
 
 #[test]
 fn test_finish_without_frames() {
@@ -143,10 +134,6 @@ fn test_push_video_with_wrong_dimensions() {
     }
 }
 
-// ============================================================================
-// Codec Error Tests
-// ============================================================================
-
 #[test]
 fn test_unsupported_codec_fallback() {
     let output_path = test_output_path("test_codec_fallback.mp4");
@@ -167,10 +154,6 @@ fn test_unsupported_codec_fallback() {
         }
     }
 }
-
-// ============================================================================
-// File System Error Tests
-// ============================================================================
 
 #[test]
 fn test_readonly_directory() {
@@ -203,10 +186,6 @@ fn test_readonly_directory() {
         }
     }
 }
-
-// ============================================================================
-// Edge Case Tests
-// ============================================================================
 
 #[test]
 fn test_very_large_dimensions() {
@@ -263,10 +242,6 @@ fn test_very_high_framerate() {
         }
     }
 }
-
-// ============================================================================
-// Dimension Validation Tests (issue #283)
-// ============================================================================
 
 #[test]
 fn width_zero_should_return_invalid_dimensions() {
@@ -339,10 +314,6 @@ fn minimum_valid_dimensions_should_build_without_dimension_error() {
     );
 }
 
-// ============================================================================
-// Bitrate Validation Tests (issue #283)
-// ============================================================================
-
 #[test]
 fn cbr_bitrate_above_800mbps_should_return_invalid_bitrate() {
     let output_path = test_output_path("bitrate_cbr_max.mp4");
@@ -385,10 +356,6 @@ fn cbr_bitrate_at_800mbps_boundary_should_not_return_invalid_bitrate() {
     );
 }
 
-// ============================================================================
-// FPS Upper Bound Tests (issue #283)
-// ============================================================================
-
 #[test]
 fn fps_above_1000_should_return_invalid_config() {
     let output_path = test_output_path("fps_max.mp4");
@@ -412,10 +379,6 @@ fn fps_at_1000_boundary_should_not_return_fps_error() {
         if reason.contains("fps") && reason.contains("maximum"));
     assert!(!is_fps_error, "expected no fps cap error for fps=1000.0");
 }
-
-// ============================================================================
-// Audio Validation Tests (issue #286)
-// ============================================================================
 
 #[test]
 fn channels_above_8_should_return_invalid_channel_count() {

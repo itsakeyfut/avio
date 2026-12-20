@@ -33,7 +33,6 @@ fn main() {
         process::exit(1);
     });
 
-    // Check supported extension
     let ext = Path::new(&input)
         .extension()
         .and_then(|e| e.to_str())

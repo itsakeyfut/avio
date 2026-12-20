@@ -21,8 +21,6 @@ use crate::playback::decode_buffer::{DecodeBuffer, FrameResult};
 
 use super::audio_resampling::spawn_audio_track_thread;
 
-// ClipVideoSource
-
 /// The per-clip video source the runner pulls frames from: a decoded media file,
 /// or a **held** constant frame for a generated (solid/text) source.
 ///
@@ -137,8 +135,6 @@ pub(super) fn db_to_linear(db: f64) -> f32 {
     10.0_f64.powf(db / 20.0) as f32
 }
 
-// ClipState
-
 pub(super) struct ClipState {
     /// The clip's video source (file or generated). Used to spawn the audio thread
     /// on clip transition (only a `File` source has audio) and to detect a source
@@ -198,8 +194,6 @@ pub(super) struct ClipState {
     pub(super) pitch: f64,
 }
 
-// TransitionState
-
 pub(super) struct TransitionState {
     /// Index of the incoming clip (the one being faded in).
     pub(super) next_idx: usize,
@@ -210,8 +204,6 @@ pub(super) struct TransitionState {
     /// The `xfade` kind to render for this transition.
     pub(super) kind: XfadeTransition,
 }
-
-// OverlayLayer
 
 /// One secondary video layer (V2, V3, …) inside [`SceneRunner`](super::runner::SceneRunner).
 pub(super) struct OverlayLayer {
@@ -228,8 +220,6 @@ pub(super) struct OverlayLayer {
     /// reaches it. Decouples decode order from the present rate.
     pub(super) pending: Option<VideoFrame>,
 }
-
-// LavfiOverlayState
 
 /// A timeline-global generated `lavfi` overlay, composited as the topmost layer.
 ///
@@ -289,7 +279,6 @@ impl LavfiOverlayState {
                 },
             };
             if f.timestamp().as_duration() > target_pts {
-                // Not due yet — hold it for a later present.
                 self.pending = Some(f);
                 break;
             }
@@ -317,8 +306,6 @@ impl LavfiOverlayState {
         }
     }
 }
-
-// AudioFadeConfig
 
 /// Fade-in / fade-out parameters forwarded to
 /// [`spawn_audio_track_thread`](super::audio_resampling::spawn_audio_track_thread).
@@ -349,8 +336,6 @@ impl AudioFadeConfig {
     };
 }
 
-// AudioOnlyTrack
-
 /// One dedicated audio-only clip (from an A1/A2/… track) inside
 /// [`SceneRunner`](super::runner::SceneRunner).
 pub(super) struct AudioOnlyTrack {
@@ -378,7 +363,6 @@ pub(super) struct AudioOnlyTrack {
 
 impl AudioOnlyTrack {
     pub(super) fn start_at(&mut self, from_pts: Duration) {
-        // Cancel any running thread first.
         if let Some(c) = self.cancel.take() {
             c.store(true, Ordering::Release);
         }
@@ -425,7 +409,6 @@ mod tests {
 
     #[test]
     fn db_to_linear_should_convert_gain() {
-        // The shared dB→linear conversion used by every audio-gain site.
         assert!((db_to_linear(0.0) - 1.0).abs() < 1e-6, "0 dB = unity");
         assert!(
             (db_to_linear(-6.0) - 0.501_187).abs() < 1e-3,
@@ -437,7 +420,7 @@ mod tests {
 
     #[test]
     fn held_source_should_return_injected_frame_with_advancing_pts() {
-        // #1615 (RK-013 injection): the held-frame routing is deterministic without
+        // #1615: the held-frame routing is deterministic without
         // FFmpeg. The pixels are constant, but the PTS must advance by 1/fps each pull
         // (the runner drives clip progression off the frame PTS — a fixed PTS would
         // stall V1 / spin overlays forever). `seek` resets the cursor.

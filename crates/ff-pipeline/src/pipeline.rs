@@ -67,7 +67,6 @@ impl Pipeline {
         let mut filter = self.filter;
         let num_inputs = self.inputs.len();
 
-        // Open the first input to determine output dimensions.
         let first_vdec = VideoDecoder::open(first_input).build()?;
         let (out_width, out_height) = enc_config.resolution.unwrap_or_else(|| {
             filter
@@ -92,7 +91,6 @@ impl Pipeline {
             self.secondary_inputs.len()
         );
 
-        // Probe audio from the first input to configure the encoder audio track.
         let audio_config: Option<(u32, u32)> = match AudioDecoder::open(first_input).build() {
             Ok(adec) => Some((
                 adec.stream_info().sample_rate(),
@@ -205,7 +203,6 @@ impl Pipeline {
 
                 let frame = if let Some(ref mut fg) = filter {
                     fg.push_video(0, &raw_frame)?;
-                    // Feed secondary inputs to slots 1..N.
                     for (slot_idx, sec_frame) in secondary_frames.iter().enumerate() {
                         fg.push_video(slot_idx + 1, sec_frame)?;
                     }
@@ -237,12 +234,10 @@ impl Pipeline {
                 }
             }
 
-            // Advance PTS offset to the end of the last frame of this input.
             pts_offset_secs = last_frame_end_secs;
             log::debug!("input complete path={input} pts_offset_secs={pts_offset_secs:.3}");
         }
 
-        // Audio pass: process each input sequentially, rebasing timestamps.
         if !cancelled && run_audio && audio_config.is_some() {
             let mut audio_offset_secs: f64 = 0.0;
             for input in &self.inputs {

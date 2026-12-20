@@ -42,8 +42,6 @@ use crate::EncodeError;
 /// Maximum number of planes in AVFrame data/linesize arrays.
 const MAX_PLANES: usize = 8;
 
-// Public options struct
-
 /// Options forwarded from the builder to the encoder.
 pub(super) struct ImageEncodeOptions {
     /// Override output width (pixels). `None` → use source frame width.
@@ -55,8 +53,6 @@ pub(super) struct ImageEncodeOptions {
     /// Output pixel format override. `None` → codec-native default.
     pub(super) pixel_format: Option<PixelFormat>,
 }
-
-// RAII wrapper
 
 /// Owns all FFmpeg resources for a single still-image encode operation.
 ///
@@ -205,7 +201,6 @@ impl ImageEncoderInner {
     ///
     /// `self` must have been successfully opened via [`open`].
     unsafe fn encode_frame(&mut self, src: &VideoFrame) -> Result<(), EncodeError> {
-        // Fill dst_frame
         let src_fmt = pixel_format_to_av(src.format());
         let needs_conversion = src_fmt != self.pix_fmt
             || src.width() != self.dst_width
@@ -243,19 +238,16 @@ impl ImageEncoderInner {
                     &mut self.dst_frame,
                 );
 
-            // Drop the context now — single use; the owned field frees it.
             self.sws_ctx = None;
 
             scale_result.map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
         } else {
-            // Direct plane copy — same format and dimensions.
             for (i, plane) in src.planes().iter().enumerate() {
                 if i >= MAX_PLANES {
                     break;
                 }
                 let src_stride = src.strides()[i];
                 let plane_data = plane.data();
-                // The destination stride is the frame's own linesize for plane i.
                 let dst_stride = self.dst_frame.linesize(i) as usize;
                 // `video_plane_mut` yields `None` for an absent plane (null data),
                 // matching the previous null-plane break.
@@ -281,23 +273,18 @@ impl ImageEncoderInner {
 
         self.dst_frame.set_pts(0);
 
-        // Send frame → encoder
         self.codec_ctx
             .send_frame(Some(&self.dst_frame))
             .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
 
-        // Receive packets
         self.drain_packets(false)?;
 
-        // Flush encoder
         self.codec_ctx
             .send_frame(None)
             .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
 
-        // Drain remaining packets
         self.drain_packets(true)?;
 
-        // Finalise file
         // Preserve the prior behaviour of not surfacing a trailer error here.
         let _ = self.format_ctx.write_trailer();
         // Close the IO now (nulls `pb`) so the later drop does not double-close.
@@ -340,8 +327,6 @@ impl ImageEncoderInner {
         Ok(())
     }
 }
-
-// Extension / format helpers
 
 /// Return the `AVCodecID` for the given file extension.
 ///
@@ -424,8 +409,6 @@ fn pixel_format_to_av(fmt: PixelFormat) -> AVPixelFormat {
     }
 }
 
-// Quality helper
-
 /// Apply a quality value (0–100, 100 = best) to the codec context.
 ///
 /// Must be called after the codec context fields are set but before
@@ -452,7 +435,6 @@ fn apply_quality(codec_ctx: &mut ff_sys::CodecContext, codec_id: AVCodecID, qual
             log::info!("PNG compression_level applied quality={q} level={level}");
         }
     } else if codec_id == AVCodecID_AV_CODEC_ID_WEBP {
-        // Direct 0–100 mapping for WebP quality.
         if let Err(e) = codec_ctx.set_opt("quality", &q.to_string()) {
             log::warn!(
                 "av_opt_set quality failed for WebP, ignoring \
@@ -474,8 +456,6 @@ fn apply_quality(codec_ctx: &mut ff_sys::CodecContext, codec_id: AVCodecID, qual
         log::warn!("quality option has no effect for {fmt_name} images, ignoring quality={q}");
     }
 }
-
-// Public entry point
 
 /// Encode a single `VideoFrame` and write it to `path`.
 ///
@@ -511,7 +491,7 @@ pub(super) fn encode_image(
         );
 
         Ok(())
-    } // unsafe
+    }
 }
 
 #[cfg(test)]
@@ -647,10 +627,9 @@ mod tests {
             dst_height: 0,
             pix_fmt: ff_sys::AVPixelFormat_AV_PIX_FMT_NONE,
         };
-        drop(inner); // must not panic
+        drop(inner);
     }
 
-    // Verify codec_from_extension is case-insensitive (uses .to_lowercase()).
     #[test]
     fn codec_from_extension_case_insensitive_should_work() {
         let _ = codec_from_extension(&PathBuf::from("IMG.JPG")).unwrap();

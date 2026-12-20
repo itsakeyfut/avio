@@ -8,7 +8,7 @@
 //! Both sides work in rgba with no encode in between, so the bound is tight: this is
 //! GPU-versus-CPU arithmetic, not a round trip.
 //!
-//! Probe-gated (RK-002): skips without an adapter.
+//! Probe-gated: skips without an adapter.
 
 #![cfg(all(feature = "gpu", feature = "preview"))]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -42,7 +42,7 @@ const NOT_ROUTED: &[XfadeTransition] = &[
 const TOL_MEAN: f64 = 1.0;
 
 /// Structured, colourful frames: on a flat fill a dip looks the same whatever it does to
-/// the colour channels, so a mis-keyed one would pass unnoticed (RK-022).
+/// the colour channels, so a mis-keyed one would pass unnoticed.
 fn structured(phase: u8) -> Vec<u8> {
     let mut rgba = vec![0u8; (W * H * 4) as usize];
     for y in 0..H {

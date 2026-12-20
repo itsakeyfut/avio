@@ -128,7 +128,6 @@ impl WaveformAnalyzer {
             }
         }
 
-        // Flush the final partial interval.
         if !bucket.is_empty() {
             results.push(waveform_sample_from_bucket(interval_start, &bucket));
         }

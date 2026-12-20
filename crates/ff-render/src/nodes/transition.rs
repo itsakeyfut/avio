@@ -27,8 +27,6 @@ fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-// WipeTransitionNode
-
 /// Directional wipe that reveals clip B behind a moving edge.
 ///
 /// `progress = 0` outputs clip A, `progress = 1` outputs clip B, and an edge sweeps
@@ -38,7 +36,7 @@ fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
 /// the edge travels right-to-left; at `angle = π/2` it enters from the **bottom**.
 ///
 /// That is the opposite of how `FFmpeg` names its `xfade` wipes — `wiperight` sweeps its
-/// edge rightward, so clip B enters from the left and maps to `angle = π` (RK-020).
+/// edge rightward, so clip B enters from the left and maps to `angle = π`.
 ///
 /// `softness` feathers the edge (normalised units).
 pub struct WipeTransitionNode {
@@ -154,8 +152,6 @@ impl RenderNodeCpu for WipeTransitionNode {
     }
 }
 
-// FadeTransitionNode
-
 /// Linear cross-blend: clip A mixed into clip B by `progress`.
 ///
 /// This is `FFmpeg`'s `xfade=transition=fade`, not its `dissolve` — `dissolve` reveals
@@ -215,8 +211,6 @@ impl RenderNodeCpu for FadeTransitionNode {
         }
     }
 }
-
-// DissolveTransitionNode
 
 /// Per-pixel dissolve: clip B shows through wherever the supplied `mask` is set.
 ///
@@ -286,8 +280,6 @@ impl RenderNodeCpu for DissolveTransitionNode {
         }
     }
 }
-
-// DipToColorNode
 
 /// Two-phase transition: clip A fades to a solid `color`, then the colour fades to
 /// clip B. `progress = 0.5` is the fully solid dip (a fade-to-black/white/brand dip).
@@ -368,8 +360,6 @@ impl RenderNodeCpu for DipToColorNode {
     }
 }
 
-// GPU path (shared 2-input plumbing)
-
 /// Identifies a compiled transition pipeline: every input `build_pipeline` bakes in
 /// except the shader source, which the label stands for.
 #[cfg(feature = "wgpu")]
@@ -425,7 +415,7 @@ fn cached_pipeline(
     };
     // Keyed by everything `build_pipeline` bakes in, not by the label alone. The four
     // labels happen to determine the rest today, but nothing enforces that, and a fifth
-    // node reusing a label would otherwise be handed another shader's pipeline (RK-025:
+    // node reusing a label would otherwise be handed another shader's pipeline:
     // a cache key has to reflect every input the cached thing was built from). The
     // colour target is absent because `build_pipeline` hard-codes `Rgba8Unorm` for all
     // of them; if that ever varies it belongs in this key too.

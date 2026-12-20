@@ -4,10 +4,6 @@
 
 use std::path::PathBuf;
 
-// ============================================================================
-// Output Path Helpers
-// ============================================================================
-
 /// Returns the path to the shared test output directory.
 pub fn test_output_dir() -> PathBuf {
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
@@ -20,10 +16,6 @@ pub fn tmp_dir(name: &str) -> PathBuf {
     std::fs::create_dir_all(&dir).ok();
     dir
 }
-
-// ============================================================================
-// Cleanup Helpers
-// ============================================================================
 
 /// Guard that removes a directory tree when dropped.
 ///
@@ -45,10 +37,6 @@ impl Drop for DirGuard {
         }
     }
 }
-
-// ============================================================================
-// Video Fixture Helper
-// ============================================================================
 
 /// Create a minimal synthetic video file at `path` using ff_encode.
 ///

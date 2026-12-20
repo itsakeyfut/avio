@@ -1,7 +1,5 @@
 //! Porter-Duff alpha-compositing operators.
 
-// CompositeOp
-
 /// Porter-Duff compositing operator for combining two video layers.
 ///
 /// # Which path renders which operator
@@ -11,7 +9,7 @@
 /// compositor only**, which implements the W3C / Porter-Duff definitions
 /// (#1670). On the filter path they are **refused at build time** with
 /// [`FilterError::UnsupportedCompositeOp`](crate::FilterError::UnsupportedCompositeOp)
-/// (#1753, ADR-0014): libavfilter has no Porter-Duff filter, `blend`'s
+/// (#1753): libavfilter has no Porter-Duff filter, `blend`'s
 /// `all_expr` can only reference the same plane of both inputs, and the
 /// composite chain normalises to `yuv420p`, so the only thing it could compute
 /// is per-channel arithmetic wearing the operator's name. A filter-path

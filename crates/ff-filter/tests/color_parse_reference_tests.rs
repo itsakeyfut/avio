@@ -4,7 +4,7 @@
 //! The table mirrors `libavutil/parseutils.c`'s `color_table`, and a hand-written
 //! copy of 140 rows is exactly where a typo survives forever. `ff-format` has no
 //! `FFmpeg` dependency and so cannot check itself; this test lives here, in the
-//! lowest crate that has one, and asks `FFmpeg` for every row (RK-005: verify
+//! lowest crate that has one, and asks `FFmpeg` for every row (verify
 //! tokens against the real thing, not against documentation).
 //!
 //! Each name is rendered with the `color` filter and the pixel read back. Both
@@ -61,7 +61,7 @@ fn render_color(spec: &str) -> Option<[u8; 4]> {
 ///
 /// Probes with a **hex** spec, which `parse_ffmpeg` handles without consulting the
 /// name table — so the gate exercises a different thing from what is asserted and
-/// cannot mask a wrong row (RK-002). Requiring the exact value also rules out a
+/// cannot mask a wrong row. Requiring the exact value also rules out a
 /// build whose format conversions are lossy, where every assertion below would be
 /// noise.
 fn exact_color_rendering_available() -> bool {
@@ -142,7 +142,7 @@ fn the_table_should_agree_with_ffmpeg_on_the_values_memory_gets_wrong() {
 fn the_parser_should_not_accept_a_form_ffmpeg_rejects() {
     // The parser's contract is "accept what FFmpeg accepts", and being *more*
     // permissive is the harmful direction: the GPU would map a colour the CPU
-    // filter path cannot build, and ADR-0007 makes the CPU the correctness
+    // filter path cannot build, and the CPU path is the correctness
     // reference. `0X` is the one form the two disagreed on when the boundary was
     // measured, so it is checked here against FFmpeg rather than against a belief
     // about FFmpeg.

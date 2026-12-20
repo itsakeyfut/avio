@@ -102,7 +102,6 @@ fn main() {
         process::exit(1);
     }
 
-    // Parse ladder
     let ladder_pairs = match ladder_str {
         Some(ref s) => parse_ladder(s).unwrap_or_else(|e| {
             eprintln!("Error: {e}");
@@ -165,7 +164,6 @@ fn main() {
     }
     println!();
 
-    // Create output directory
     if let Err(e) = std::fs::create_dir_all(&output) {
         eprintln!("Error: cannot create output directory: {e}");
         process::exit(1);

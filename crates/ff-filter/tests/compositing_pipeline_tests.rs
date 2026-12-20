@@ -87,7 +87,6 @@ fn garbage_matte_chromakey_blend_over_background_should_composite_correctly() {
         }
     }
 
-    // Pull and assert
     let out = graph
         .pull_video()
         .expect("pull_video must not fail")

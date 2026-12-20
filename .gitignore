@@ -27,12 +27,7 @@ Desktop.ini
 
 # Ignore build artifacts and lock files
 **/target/
-
 /Cargo.lock
-
-# Claude Code
-/CLAUDE.md
-/.claude/
 
 # Personal working notes
 /TODO.md

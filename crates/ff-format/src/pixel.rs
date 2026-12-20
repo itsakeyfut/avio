@@ -37,7 +37,6 @@ use std::fmt;
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum PixelFormat {
-    // Packed RGB
     /// 24-bit RGB (8:8:8) - 3 bytes per pixel
     Rgb24,
     /// 32-bit RGBA (8:8:8:8) - 4 bytes per pixel with alpha
@@ -47,7 +46,6 @@ pub enum PixelFormat {
     /// 32-bit BGRA (8:8:8:8) - 4 bytes per pixel with alpha, reversed channel order
     Bgra,
 
-    // Planar YUV
     /// YUV 4:2:0 planar - most common video format (H.264, etc.)
     Yuv420p,
     /// YUV 4:2:2 planar - higher chroma resolution
@@ -55,13 +53,11 @@ pub enum PixelFormat {
     /// YUV 4:4:4 planar - full chroma resolution
     Yuv444p,
 
-    // Semi-planar (NV12/NV21)
     /// Y plane + interleaved UV - common in hardware decoders
     Nv12,
     /// Y plane + interleaved VU - Android camera format
     Nv21,
 
-    // High bit depth
     /// 10-bit YUV 4:2:0 planar - HDR content
     Yuv420p10le,
     /// 10-bit YUV 4:2:2 planar - `ProRes` 422 profiles
@@ -73,15 +69,12 @@ pub enum PixelFormat {
     /// 10-bit semi-planar NV12 - HDR hardware decoding
     P010le,
 
-    // Grayscale
     /// 8-bit grayscale
     Gray8,
 
-    // Float formats
     /// 32-bit float planar GBR — native output of the `OpenEXR` decoder
     Gbrpf32le,
 
-    // Extensibility
     /// Unknown or unsupported format with `FFmpeg`'s `AVPixelFormat` value
     Other(u32),
 }
@@ -139,7 +132,6 @@ impl PixelFormat {
     #[must_use]
     pub const fn num_planes(&self) -> usize {
         match self {
-            // Planar YUV - Y, U, V planes (and YUVA with alpha as 4th plane)
             Self::Yuv420p
             | Self::Yuv422p
             | Self::Yuv444p
@@ -148,9 +140,7 @@ impl PixelFormat {
             | Self::Yuv444p10le
             | Self::Gbrpf32le => 3,
             Self::Yuva444p10le => 4,
-            // Semi-planar - Y plane + interleaved UV plane
             Self::Nv12 | Self::Nv21 | Self::P010le => 2,
-            // Packed formats and unknown - single plane
             Self::Rgb24 | Self::Rgba | Self::Bgr24 | Self::Bgra | Self::Gray8 | Self::Other(_) => 1,
         }
     }
@@ -329,7 +319,6 @@ impl PixelFormat {
     #[must_use]
     pub const fn bytes_per_pixel(&self) -> usize {
         match self {
-            // Grayscale - 1 byte per pixel
             Self::Gray8 => 1,
 
             // YUV 4:2:0 (8-bit and 10-bit) and YUV 4:2:2 - average ~2 bytes per pixel
@@ -341,10 +330,8 @@ impl PixelFormat {
             | Self::Yuv422p
             | Self::Yuv422p10le => 2,
 
-            // RGB24/BGR24 and YUV 4:4:4 (8-bit and 10-bit) - 3 bytes per pixel
             Self::Rgb24 | Self::Bgr24 | Self::Yuv444p | Self::Yuv444p10le => 3,
 
-            // 32-bit float planar GBR - 12 bytes per pixel (3 channels × 4 bytes)
             Self::Gbrpf32le => 12,
 
             // RGBA/BGRA, YUVA 4:4:4 with alpha, and unknown formats - 4 bytes per pixel
@@ -443,31 +430,26 @@ mod tests {
 
     #[test]
     fn test_plane_count() {
-        // Packed formats - 1 plane
         assert_eq!(PixelFormat::Rgb24.num_planes(), 1);
         assert_eq!(PixelFormat::Rgba.num_planes(), 1);
         assert_eq!(PixelFormat::Bgr24.num_planes(), 1);
         assert_eq!(PixelFormat::Bgra.num_planes(), 1);
         assert_eq!(PixelFormat::Gray8.num_planes(), 1);
 
-        // Planar YUV - 3 planes
         assert_eq!(PixelFormat::Yuv420p.num_planes(), 3);
         assert_eq!(PixelFormat::Yuv422p.num_planes(), 3);
         assert_eq!(PixelFormat::Yuv444p.num_planes(), 3);
         assert_eq!(PixelFormat::Yuv420p10le.num_planes(), 3);
 
-        // Semi-planar - 2 planes
         assert_eq!(PixelFormat::Nv12.num_planes(), 2);
         assert_eq!(PixelFormat::Nv21.num_planes(), 2);
         assert_eq!(PixelFormat::P010le.num_planes(), 2);
 
-        // plane_count is alias for num_planes
         assert_eq!(PixelFormat::Yuv420p.plane_count(), 3);
     }
 
     #[test]
     fn test_packed_vs_planar() {
-        // Packed formats
         assert!(PixelFormat::Rgb24.is_packed());
         assert!(PixelFormat::Rgba.is_packed());
         assert!(PixelFormat::Bgr24.is_packed());
@@ -475,7 +457,6 @@ mod tests {
         assert!(PixelFormat::Gray8.is_packed());
         assert!(!PixelFormat::Rgb24.is_planar());
 
-        // Planar formats
         assert!(PixelFormat::Yuv420p.is_planar());
         assert!(PixelFormat::Yuv422p.is_planar());
         assert!(PixelFormat::Yuv444p.is_planar());
@@ -521,21 +502,18 @@ mod tests {
 
     #[test]
     fn test_bits_per_pixel() {
-        // Packed formats have defined bits per pixel
         assert_eq!(PixelFormat::Rgb24.bits_per_pixel(), Some(24));
         assert_eq!(PixelFormat::Bgr24.bits_per_pixel(), Some(24));
         assert_eq!(PixelFormat::Rgba.bits_per_pixel(), Some(32));
         assert_eq!(PixelFormat::Bgra.bits_per_pixel(), Some(32));
         assert_eq!(PixelFormat::Gray8.bits_per_pixel(), Some(8));
 
-        // Planar formats don't have simple bits per pixel
         assert_eq!(PixelFormat::Yuv420p.bits_per_pixel(), None);
         assert_eq!(PixelFormat::Nv12.bits_per_pixel(), None);
     }
 
     #[test]
     fn test_bytes_per_pixel() {
-        // Packed formats
         assert_eq!(PixelFormat::Rgb24.bytes_per_pixel(), 3);
         assert_eq!(PixelFormat::Bgr24.bytes_per_pixel(), 3);
         assert_eq!(PixelFormat::Rgba.bytes_per_pixel(), 4);
@@ -547,13 +525,10 @@ mod tests {
         assert_eq!(PixelFormat::Nv12.bytes_per_pixel(), 2);
         assert_eq!(PixelFormat::Nv21.bytes_per_pixel(), 2);
 
-        // YUV 4:2:2 - 2 bytes
         assert_eq!(PixelFormat::Yuv422p.bytes_per_pixel(), 2);
 
-        // YUV 4:4:4 - 3 bytes
         assert_eq!(PixelFormat::Yuv444p.bytes_per_pixel(), 3);
 
-        // High bit depth
         assert_eq!(PixelFormat::Yuv420p10le.bytes_per_pixel(), 2);
         assert_eq!(PixelFormat::P010le.bytes_per_pixel(), 2);
     }
@@ -602,7 +577,6 @@ mod tests {
         assert_eq!(PixelFormat::Other(1), PixelFormat::Other(1));
         assert_ne!(PixelFormat::Other(1), PixelFormat::Other(2));
 
-        // Test Hash implementation
         let mut set = HashSet::new();
         set.insert(PixelFormat::Rgba);
         set.insert(PixelFormat::Yuv420p);
@@ -614,7 +588,6 @@ mod tests {
     fn test_copy() {
         let format = PixelFormat::Yuv420p;
         let copied = format;
-        // Both original and copy are still usable (Copy semantics)
         assert_eq!(format, copied);
         assert_eq!(format.name(), copied.name());
     }

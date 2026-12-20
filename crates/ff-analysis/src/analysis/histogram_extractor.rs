@@ -210,7 +210,6 @@ mod tests {
         let w = 4u32;
         let h = 4u32;
         let stride = w as usize * 3;
-        // Solid red: R=255, G=0, B=0.
         let mut data = vec![0u8; stride * h as usize];
         for pixel in data.chunks_mut(3) {
             pixel[0] = 255;

@@ -30,7 +30,6 @@ fn main() -> BoxResult<()> {
     // The ratio drives the timeline; the decimal is only for the messages below.
     let fps = rate.as_f64();
 
-    // ── Overlay opacity animated 0 -> 1 over the first second ─────────────────
     let opacity = AnimationTrack::new()
         .push(Keyframe::new(Duration::ZERO, 0.0, Easing::Linear))
         .push(Keyframe::new(Duration::from_secs(1), 1.0, Easing::Linear));
@@ -48,7 +47,6 @@ fn main() -> BoxResult<()> {
     );
     timeline.render(&output, EncoderConfig::builder().build())?;
 
-    // ── Verify the rendered output ────────────────────────────────────────────
     let size = std::fs::metadata(&output).map(|m| m.len()).unwrap_or(0);
     let mut report = Report::new("keyframe_export");
     report.check("output file is non-empty", size > 0);

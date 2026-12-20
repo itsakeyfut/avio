@@ -19,10 +19,6 @@ use std::time::{Duration, Instant};
 
 use ff_probe::open;
 
-// ============================================================================
-// Test Helpers
-// ============================================================================
-
 /// Returns the path to the test assets directory.
 fn assets_dir() -> PathBuf {
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
@@ -49,10 +45,6 @@ where
     let duration = start.elapsed();
     (result, duration)
 }
-
-// ============================================================================
-// Metadata Extraction Performance Tests
-// ============================================================================
 
 #[test]
 fn test_probe_video_performance_target() {
@@ -132,14 +124,12 @@ fn test_repeated_probe_performance() {
 fn test_metadata_access_performance() {
     let path = test_video_path();
 
-    // Pre-load the media info
     let info = open(&path).expect("Failed to probe video");
 
     // Accessing metadata should be instant (under 1ms)
     const THRESHOLD_MICROS: u128 = 1000; // 1ms
 
     let (_, duration) = measure(|| {
-        // Access various metadata fields
         let _ = info.has_video();
         let _ = info.video_stream_count();
         let _ = info.primary_video();
@@ -171,13 +161,11 @@ fn test_probe_performance_consistency() {
     const ITERATIONS: usize = 20;
     let mut durations = Vec::with_capacity(ITERATIONS);
 
-    // Measure probe time for multiple iterations
     for _ in 0..ITERATIONS {
         let (_, duration) = measure(|| open(&path).expect("Failed to probe"));
         durations.push(duration.as_micros());
     }
 
-    // Calculate statistics
     let avg = durations.iter().sum::<u128>() / durations.len() as u128;
     let max = *durations.iter().max().unwrap();
     let min = *durations.iter().min().unwrap();
