@@ -874,7 +874,7 @@ fn gpu_export_should_match_the_cpu_export_for_every_rendered_transition() {
     const CLIP_FRAMES: usize = 30; // 1 s at 30 fps
     const WINDOW: usize = 15; // 0.5 s at 30 fps
     // The blend reads the outgoing clip's handle -- its frames past the out-point
-    // (ADR-0009) -- so the source has to hold more than the clip trims out of it.
+    // -- so the source has to hold more than the clip trims out of it.
     const SOURCE_FRAMES: usize = CLIP_FRAMES + 2 * WINDOW;
 
     let a = test_output_path("gpuexport_tr_a.mp4");
@@ -937,7 +937,7 @@ fn gpu_export_should_match_the_cpu_export_for_every_rendered_transition() {
             return; // decoder unavailable -> skip
         }
 
-        // The transition preserves the timeline length (ADR-0009): both clips are
+        // The transition preserves the timeline length: both clips are
         // trimmed to a second, so the track runs for two whatever the transition does.
         // Its own length is what the two routes must agree on frame for frame below;
         // this is the guard that the drain did not silently drop or double the window.
@@ -1003,8 +1003,8 @@ fn render_with_progress_forcing_cpu_should_report_progress_and_export() {
 #[cfg(feature = "gpu")]
 #[test]
 fn a_positioned_base_clip_should_export_the_same_on_both_routes() {
-    // A lone clip at (10, 4) scaled 0.5: the CPU export has always placed it, and since
-    // ADR-0016 the GPU export places it too, in the same canvas space. Before, the GPU
+    // A lone clip at (10, 4) scaled 0.5: the CPU export has always placed it, and the GPU export now
+    // also places it too, in the same canvas space. Before, the GPU
     // route ignored the placement, so the export changed with the adapter.
     let bright = test_output_path("placed_base_src.mp4");
     let _gs = FileGuard::new(bright.clone());

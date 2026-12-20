@@ -10,7 +10,7 @@
 //! - **Colour** is composited against an **opaque black backdrop**, so the blend
 //!   result is not reweighted by the backdrop alpha the way W3C's
 //!   `Cs' = (1 - ab) * Cs + ab * B(Cb, Cs)` would. That matches the CPU
-//!   compositor's `color=c=#000000` canvas, which ADR-0007 keeps as the
+//!   compositor's `color=c=#000000` canvas, which stays the
 //!   correctness reference.
 //! - **Alpha** accumulates as src-over **coverage**, `ao = as + ab * (1 - as)`:
 //!   zero where no layer has drawn (letterbox bands, the transparent regions a

@@ -3,8 +3,8 @@
 //! `vf_blend` applies its formula per plane, so the CPU composition used to blend
 //! luma against luma and chroma against chroma: `Darken` of a red and a green
 //! returned green, while the GPU compositor returned the RGB answer. Both sides now
-//! blend in planar float RGB, which is the arithmetic ADR-0010 transcribed into the
-//! shaders.
+//! blend in planar float RGB, which is the arithmetic of FFmpeg's `vf_blend`,
+//! transcribed into the shaders.
 //!
 //! The fixture is chromatic on purpose. A grey base and a grey overlay cannot show a
 //! per-channel divergence, because every channel carries the same number (RK-022),

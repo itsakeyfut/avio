@@ -45,7 +45,7 @@ pub struct RealtimeLayer {
     /// X position (pixels) of this layer's top-left on the canvas, static or
     /// animated. Maps to the `overlay` filter's `x` (Normal blend only); a
     /// [`AnimatedValue::Track`] uses `:eval=frame` + per-frame `send_command`.
-    /// Applies to the base layer 0 too (ADR-0016).
+    /// Applies to the base layer 0 too.
     pub x: AnimatedValue<f64>,
     /// Overlay Y position; see [`x`](Self::x).
     pub y: AnimatedValue<f64>,
@@ -140,7 +140,7 @@ pub struct RealtimeComposer {
     graph: FilterGraph,
     layer_count: usize,
     /// The hidden input slot of the canvas accumulator, when the base layer is placed
-    /// rather than used as the accumulator itself (ADR-0016).
+    /// rather than used as the accumulator itself.
     canvas_slot: Option<usize>,
     /// The black canvas frame pushed into `canvas_slot` before every base frame,
     /// stamped with that frame's timestamp so the `overlay` sees them as one tick.
@@ -160,7 +160,7 @@ impl RealtimeComposer {
 
     /// Like [`new`](Self::new), but composites onto a project canvas of
     /// `canvas = (width, height)` pixels: every layer, the base included, is placed
-    /// in canvas pixels by its `x` / `y` / `scale` / `rotation` (ADR-0016), and the
+    /// in canvas pixels by its `x` / `y` / `scale` / `rotation`, and the
     /// output is exactly canvas-sized. A base whose frames are not canvas-sized sits
     /// at its native size from the top-left; framing against the canvas is a
     /// `FitMode` effect, never implicit. `None` uses the base layer's own size as the
@@ -699,8 +699,8 @@ mod tests {
 
     #[test]
     fn with_canvas_should_place_the_base_at_native_size_on_the_canvas() {
-        // A 640x360 base on a 1080x1920 canvas is neither letterboxed nor stretched
-        // (ADR-0016): the output is canvas-sized with the base at its own size from the
+        // A 640x360 base on a 1080x1920 canvas is neither letterboxed nor stretched.
+        // The output is canvas-sized with the base at its own size from the
         // top-left and the canvas black elsewhere. Framing is a `FitMode` effect.
         let Some((rgba, w, h)) =
             composite_white(placed_base(640, 360, 0.0, 0.0, 1.0, 0.0), (1080, 1920))
@@ -2178,7 +2178,7 @@ mod tests {
 
     #[test]
     fn overlay_composite_expr_ops_should_be_rejected_at_build() {
-        // C4b, inverted by #1753 (ADR-0014): the expression operators are refused
+        // C4b, inverted by #1753: the expression operators are refused
         // when the realtime composer is built, because the filter path cannot carry
         // the backdrop's alpha and would otherwise compute per-channel arithmetic
         // under the operator's name. The `all_opacity` branch those operators drove

@@ -1,4 +1,4 @@
-//! Where a transition sits on the timeline, and what it costs (#1731, ADR-0009).
+//! Where a transition sits on the timeline, and what it costs (#1731).
 //!
 //! A transition preserves the timeline length and is fed by the outgoing clip's handle
 //! -- its frames past the out-point. Every assertion here was false before that decision
@@ -268,7 +268,7 @@ fn transition_should_preserve_the_hard_cut_length() {
         faded.len(),
         cut.len(),
         "a transition must not change the timeline length; it is fed by the outgoing \
-         clip's handle, not by material taken out of the timeline (ADR-0009)",
+         clip's handle, not by material taken out of the timeline",
     );
 
     // And it really blended: the window frames belong to neither clip alone. Not all

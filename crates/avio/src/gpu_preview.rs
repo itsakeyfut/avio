@@ -265,7 +265,7 @@ mod tests {
     #[test]
     fn gpu_preview_compositor_should_place_a_positioned_base_layer() {
         // A lone layer is the compositor's **base**, and its placement renders in
-        // canvas space like any layer's (ADR-0016): moved two pixels right on a 4x4
+        // canvas space like any layer's: moved two pixels right on a 4x4
         // canvas, the left two columns are the canvas and the right two the frame.
         // Probe-gated (RK-002).
         let Some(mut gpu) = GpuPreviewCompositor::new() else {

@@ -30,7 +30,7 @@
 //!
 //! A third reason used to be real-time playback: the runner dropped frames under load,
 //! so the preview side could only be asserted by the span it covered. The runner is
-//! driven unpaced here (`Pacing::Unpaced`, #1757, ADR-0015), which delivers every
+//! driven unpaced here (`Pacing::Unpaced`, #1757), which delivers every
 //! frame, so the preview leg is now compared by frame count like the export leg.
 //! Closing the remaining gap needs the two compositors to share a colour space.
 //!
@@ -248,7 +248,7 @@ fn preview_and_export_should_agree_structurally() {
             }
         };
         // Unpaced: every decoded frame is delivered, so the preview leg is compared
-        // by frame count like the export leg (ADR-0015).
+        // by frame count like the export leg.
         runner.set_pacing(avio::Pacing::Unpaced);
         runner.set_sink(Box::new(ParitySink {
             state: Arc::clone(&state),
@@ -311,8 +311,8 @@ fn preview_and_export_should_agree_structurally() {
     // Unpaced delivery drops nothing, so the preview must have played the same frames
     // the export encoded, and its last frame must be the last one before `end`. This
     // used to be a half-span bound and then an elapsed-time arm (#1723, #1780), each
-    // widened for a wall-clock runner that lost frames under load; ADR-0015 removed
-    // the wall clock from this test instead.
+    // widened for a wall-clock runner that lost frames under load; driving the runner
+    // unpaced removed the wall clock from this test instead.
     let frame_period = Duration::from_secs_f64(1.0 / FPS.as_f64());
     assert_eq!(
         preview.frames, EXPECTED_FRAMES,

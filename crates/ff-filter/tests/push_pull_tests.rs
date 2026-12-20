@@ -2475,8 +2475,8 @@ fn composite_under_should_place_bottom_over_top() {
     assert_eq!(out.height(), 64, "output height must match input");
 }
 
-/// The expression operators are refused at `build()` on the filter path (#1753,
-/// ADR-0014). What the chain could compute for them is per-channel arithmetic on
+/// The expression operators are refused at `build()` on the filter path (#1753).
+/// What the chain could compute for them is per-channel arithmetic on
 /// `yuv420p`, not alpha compositing, so it does not build them at all until #1784
 /// carries alpha through the chain.
 ///

@@ -124,7 +124,7 @@ pub struct ScenePlacement {
     /// open; an animated one is evaluated per tick.
     pub volume: AnimatedValue<f64>,
     /// Per-clip audio pitch shift in semitones (`0.0` = none). A set `pitch_track`
-    /// is evaluated at its `t=0` value (static, per ADR-0002); the preview applies
+    /// is evaluated at its `t=0` value (static); the preview applies
     /// it duration-preserving, matching the export shift at the model level.
     pub pitch: f64,
     /// Resolved stereo pan (`-1.0` left .. `+1.0` right, `0.0` center), static or
@@ -167,7 +167,7 @@ pub struct SceneAudioPlacement {
     /// open; an animated one is evaluated per tick.
     pub volume: AnimatedValue<f64>,
     /// Per-clip audio pitch shift in semitones (`0.0` = none). A set `pitch_track`
-    /// is evaluated at its `t=0` value (static, per ADR-0002); the preview applies
+    /// is evaluated at its `t=0` value (static); the preview applies
     /// it duration-preserving, matching the export shift at the model level.
     pub pitch: f64,
     /// Resolved stereo pan (`-1.0` left .. `+1.0` right, `0.0` center), static or

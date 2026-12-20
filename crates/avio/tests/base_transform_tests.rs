@@ -1,8 +1,9 @@
-//! A base layer's placement renders the same on every route (#1766, ADR-0016).
+//! A base layer's placement renders the same on every route (#1766).
 //!
 //! The four routes a timeline is rendered by are the CPU export (`render_forcing_cpu`),
 //! the GPU export (`render`, with an adapter), the CPU preview (`open_forcing_cpu`) and
-//! the GPU preview (`open`). Before ADR-0016 only the first placed a lone clip's `x` /
+//! the GPU preview (`open`). Before every layer was placed in canvas space, only the first
+//! placed a lone clip's `x` /
 //! `y` / `scale`, and only the first left a clip smaller than the canvas at its native
 //! size; the other three ignored the placement and letterboxed the clip. So the same
 //! timeline rendered one way headless and another with an adapter, and one way in

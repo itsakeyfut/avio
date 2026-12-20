@@ -33,14 +33,14 @@ pub(crate) fn have_filter(name: &std::ffi::CStr) -> bool {
 /// it `yuv420p` blends luma against luma and chroma against chroma: `Darken` of a red
 /// and a green returns green (#1806). Planar RGB puts the same formula on R, G and B.
 ///
-/// Float planar RGB for almost every mode, because ADR-0010 transcribed the
+/// Float planar RGB for almost every mode, because the GPU shaders transcribe the
 /// `DEPTH == 32` branch of `blend_modes.c` into the GPU shaders and that branch is the
 /// float one (`PIXEL float`, `MAX 1.f`). Feeding `gbrpf32` makes both routes evaluate
 /// the same arithmetic rather than merely the same colour space, which is what the
 /// modes whose 8-bit branch wraps (`Bleach`, `Stain`, `GrainExtract`, `GrainMerge`,
 /// `LinearLight`, `Multiply128`, `Divide`) need to agree.
 ///
-/// `And` / `Or` / `Xor` are the exception ADR-0010 already names: their C is bitwise
+/// `And` / `Or` / `Xor` are the exception: their C is bitwise
 /// on the raw sample, which on the float branch means the IEEE-754 bit pattern and is
 /// not an image operation at all. The shaders implement the 8-bit integer definition,
 /// so the CPU route is given 8-bit planar RGB for those three and agrees. Measured:
@@ -2231,7 +2231,7 @@ pub(crate) unsafe fn add_composite_step(
 ) -> Result<*mut ff_sys::AVFilterContext, FilterError> {
     // Every public entry point refuses these before reaching here; this keeps the
     // invariant local so no future caller can build the per-channel arithmetic and
-    // call it Porter-Duff (#1753, ADR-0014).
+    // call it Porter-Duff (#1753).
     if !op.is_filter_path_supported() {
         return Err(FilterError::UnsupportedCompositeOp { op });
     }

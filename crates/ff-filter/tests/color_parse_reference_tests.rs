@@ -142,7 +142,7 @@ fn the_table_should_agree_with_ffmpeg_on_the_values_memory_gets_wrong() {
 fn the_parser_should_not_accept_a_form_ffmpeg_rejects() {
     // The parser's contract is "accept what FFmpeg accepts", and being *more*
     // permissive is the harmful direction: the GPU would map a colour the CPU
-    // filter path cannot build, and ADR-0007 makes the CPU the correctness
+    // filter path cannot build, and the CPU path is the correctness
     // reference. `0X` is the one form the two disagreed on when the boundary was
     // measured, so it is checked here against FFmpeg rather than against a belief
     // about FFmpeg.

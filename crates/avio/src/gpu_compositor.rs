@@ -10,7 +10,7 @@
 //! with no GPU equivalent) or any GPU error, so the caller falls back to the CPU
 //! compositor for that frame -- never a panic, never a partial result.
 //!
-//! **Placement (ADR-0016):** `layer_transform` places every layer, the base included, in
+//! **Placement:** `layer_transform` places every layer, the base included, in
 //! **canvas space**: its top-left at `(x, y)` canvas pixels, at its native size when
 //! `scale == 1` and at `canvas * scale` otherwise, clipped at the canvas edge. That is the
 //! CPU export composer's construction, which the realtime composer now shares, so the
@@ -550,7 +550,7 @@ impl GpuCompositor {
 /// Wraps each processed layer frame in a [`FrameLayer`] with the transform that places
 /// it, or `None` when a layer's placement has no GPU equivalent.
 ///
-/// Every layer, the base included, is placed in canvas space (ADR-0016), the
+/// Every layer, the base included, is placed in canvas space, the
 /// construction the CPU export composer has always used and the realtime composer now
 /// shares. Nothing is fitted or stretched to the canvas here.
 fn assemble(
@@ -707,7 +707,7 @@ mod tests {
 
     #[test]
     fn layer_transform_should_place_the_base_like_any_layer() {
-        // Measured on every route (ADR-0016): a lone 64x64 layer at (10, 4) scaled 0.5 on
+        // Measured on every route: a lone 64x64 layer at (10, 4) scaled 0.5 on
         // a 64x64 canvas lights (10, 4)..(41, 35) inclusive, the half-open box
         // (10, 4)..(42, 36). The base gets no special treatment.
         let moved = plan_layer(10.0, 4.0, (0.5, 0.5), 0.0);

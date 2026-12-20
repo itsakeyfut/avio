@@ -70,7 +70,7 @@ use ff_pipeline::pipeline::hwaccel_to_hardware_encoder;
 /// [`Project`](crate::Project) is what writes and reads a project, and it puts the
 /// version in an envelope around this model. A bare serialised `Timeline` still loads,
 /// as format version 0, because that is what every document written before the envelope
-/// existed looks like (#1905, ADR-0024).
+/// existed looks like (#1905).
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Timeline {
@@ -156,7 +156,7 @@ impl Timeline {
     /// [`TimelineBuilder::canvas`], or `None` when they were auto-probed from the
     /// first clip. Rendering does not consult this: every route places layers on
     /// [`canvas_width`](Self::canvas_width) x [`canvas_height`](Self::canvas_height)
-    /// whichever way it was chosen (ADR-0016). It tells an application whether the
+    /// whichever way it was chosen. It tells an application whether the
     /// size was the author's decision or a default it may want to confirm.
     pub fn explicit_canvas(&self) -> Option<(u32, u32)> {
         if self.canvas_explicit {
@@ -649,8 +649,8 @@ impl Timeline {
             // Per-track running length (seconds) of the composited stream, used as
             // the xfade `offset` arg when the next clip has a transition. It
             // accumulates the *authored* durations: a transition preserves the
-            // timeline length, so the stream is as long as a hard cut would be
-            // (ADR-0009), and each clip's offset is its own authored start.
+            // timeline length, so the stream is as long as a hard cut would be,
+            // and each clip's offset is its own authored start.
             let mut stream_len_by_track: HashMap<usize, f64> = HashMap::new();
 
             // Generate the canvas/conform at the timeline rate — the same rate
@@ -1039,8 +1039,8 @@ fn is_still_source(format: &str, frame_count: Option<u64>) -> bool {
 /// (#1803).
 ///
 /// A transition is **not** subtracted. It preserves the timeline length, being fed by
-/// the outgoing clip's handle rather than by material taken out of the timeline
-/// (ADR-0009), which is the same reading the cross-fade bookkeeping in `render_inner`
+/// the outgoing clip's handle rather than by material taken out of the timeline,
+/// which is the same reading the cross-fade bookkeeping in `render_inner`
 /// takes.
 ///
 /// `None` when any active clip's length cannot be established: no `out_point`, and the
@@ -1051,7 +1051,7 @@ fn is_still_source(format: &str, frame_count: Option<u64>) -> bool {
 ///
 /// The length is quantised to whole frames at `frame_rate`, **per clip**, as
 /// `offset_frames(offset) + derive::clip_slots(clip)`: the frame the clip's end rounds to
-/// by the placement's own rule (#1972, ADR-0030). Both routes make every layer fill
+/// by the placement's own rule (#1972). Both routes make every layer fill
 /// exactly its slots, holding its last frame or cutting it, so the canvas, the GPU drain
 /// and the layer agree by construction rather than by predicting what the filters emit,
 /// which #1974 measured cannot be done.
@@ -1498,8 +1498,8 @@ impl TimelineBuilder {
         }
 
         // A clip whose source cannot serve the track it was placed on. The builder
-        // reaches this state with no command at all, so `apply`'s guard is not enough
-        // (ADR-0023). Checked before ids are stamped, because the caller has not seen
+        // reaches this state with no command at all, so `apply`'s guard is not enough.
+        // Checked before ids are stamped, because the caller has not seen
         // them: the track's name and the clip's position are what it can act on.
         for (tracks, kind) in [
             (&self.video_tracks, TrackKind::Video),
@@ -1521,8 +1521,8 @@ impl TimelineBuilder {
         }
 
         // A source the render cannot use, refused while the user still knows which file
-        // they picked (#1850). `build` is where a rule that needs to read a file lives,
-        // per ADR-0023; the edit path cannot, because it is pure.
+        // they picked (#1850). `build` is where a rule that needs to read a file lives;
+        // the edit path cannot, because it is pure.
         for (path, kinds) in required_source_kinds(&self.video_tracks, &self.audio_tracks) {
             let info = ff_probe::open(path).map_err(|e| TimelineError::SourceUnusable {
                 path: path.display().to_string(),
@@ -1650,7 +1650,7 @@ impl TimelineBuilder {
 /// `is_base` selects the V1 base track, where a crossfade transition contributes a
 /// `xfade_dur`; overlays force zero (matching the compositor).
 ///
-/// `transition` and `handle` are this clip's two placement quantities under ADR-0009:
+/// `transition` and `handle` are this clip's two placement quantities:
 /// how long its own transition really lasts, and how far past its out-point it has to
 /// keep producing video for the next clip's. Both come from the caller, which resolves
 /// the whole track through `transition::effective_durations` -- the same rule the export
@@ -1756,7 +1756,7 @@ impl Timeline {
     ///
     /// This is otherwise a pure model projection, with one exception: a **transition
     /// boundary** is probed, because its duration is clamped to the handle the
-    /// outgoing clip has left (ADR-0009) and only the source knows how long that is.
+    /// outgoing clip has left, and only the source knows how long that is.
     /// Both routes read it through the same `transition::effective_durations`, so
     /// preview and export cannot blend over different spans. The base track's
     /// boundaries are resolved in one pass, so the cost is one probe per *transition* —
@@ -1825,8 +1825,8 @@ impl Timeline {
             // The scene carries a decimal; the conversion is the usual boundary one.
             fps: self.frame_rate().as_f64().max(1.0),
             // Always concrete: explicit, or probed from the first clip at build. The
-            // preview places every layer on this canvas exactly as the export does
-            // (ADR-0016), so an implicit canvas must not leave the runner to derive
+            // preview places every layer on this canvas exactly as the export does,
+            // so an implicit canvas must not leave the runner to derive
             // its own from the base frame.
             canvas: Some((self.canvas_width, self.canvas_height)),
             lavfi_overlay: self.lavfi_overlay.clone(),
@@ -2141,7 +2141,7 @@ mod tests {
     // --- a degenerate frame rate is refused when the timeline is built (#1932) ---
 
     /// The builder reaches the state with no command at all, so `apply`'s guard is not
-    /// enough (ADR-0023).
+    /// enough.
     ///
     /// These are #1932's cases, respelled rather than relaxed. A `Rational` cannot be
     /// `NaN` or infinite, but it degenerates in four ways instead, because
@@ -2353,8 +2353,8 @@ mod tests {
         );
 
         // The clamp, seen from the projection: none of these paths is a real file, so
-        // the handle behind clip 0 is unknown and the boundary degrades to a hard cut
-        // (ADR-0009). The media-backed case -- where the kind and the full duration do
+        // the handle behind clip 0 is unknown and the boundary degrades to a hard cut.
+        // The media-backed case -- where the kind and the full duration do
         // reach the placement -- is
         // `preview_transition_reach::a_derived_scene_should_give_the_outgoing_clip_the_handle_its_transition_needs`,
         // which needs an encoded source and so cannot live here.
@@ -2396,7 +2396,7 @@ mod tests {
         // Track 1 (overlay) gets timeline scale_x + rotation animations, and an opacity
         // animation the neutral clip should fall back to (the 3-way merge). The single
         // derive must route all three into the preview placement's layer: opacity as an
-        // animated scalar, scale/rotation as self-animating effect steps (ADR-0005).
+        // animated scalar, scale/rotation as self-animating effect steps.
         let timeline = Timeline::builder()
             .canvas(1920, 1080)
             .frame_rate(30.into())

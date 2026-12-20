@@ -622,7 +622,7 @@ fn animated_opacity_fade_should_darken_composite_over_time() {
 }
 
 /// Verifies that a per-frame animated scale/rotation is evaluated each frame in the
-/// compositor (not frozen at `t=0`, ADR-0005): a white overlay pinned at the top-left
+/// compositor (not frozen at `t=0`): a white overlay pinned at the top-left
 /// grows from a corner square to full canvas, so the centre pixel goes from the black
 /// background to white across the clip. A `RotateAnimated` (0 -> 360 deg) rides the
 /// same layer so the rotated path is exercised (360 deg = identity at the last frame,
@@ -690,7 +690,7 @@ fn compositor_should_evaluate_per_frame_scale_and_rotation() {
             proxy: None,
             x: AnimatedValue::Static(0.0),
             y: AnimatedValue::Static(0.0),
-            // Neutral scalars: the animation lives in `effects` (ADR-0005).
+            // Neutral scalars: the animation lives in `effects`.
             scale_x: AnimatedValue::Static(1.0),
             scale_y: AnimatedValue::Static(1.0),
             rotation: AnimatedValue::Static(0.0),
@@ -1105,7 +1105,7 @@ fn multi_track_composition_should_produce_yuv420p_frames() {
 
 /// A layer with an expression operator (here `In`) is refused when the composer is
 /// built: the filter path cannot carry the backdrop's alpha, so it does not build
-/// these operators at all (#1753, ADR-0014; #1784 lifts this). The check is pure
+/// these operators at all (#1753; #1784 lifts this). The check is pure
 /// and runs before any `FFmpeg` call, so it is asserted without a probe gate.
 #[test]
 fn composite_op_in_layer_should_be_rejected_at_build() {

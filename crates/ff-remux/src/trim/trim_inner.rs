@@ -20,7 +20,7 @@ const AV_TIME_BASE: i64 = 1_000_000;
 /// Empty by default: `FFmpeg` already inserts the filter a container requires (a
 /// muxer's `check_bitstream` callback runs from every `av_*write_frame` path under
 /// `AVFMT_FLAG_AUTO_BSF`), so nothing here is needed for a correct container change.
-/// These carry the filters `FFmpeg` never applies by itself. See ADR-0011.
+/// These carry the filters `FFmpeg` never applies by itself.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct BsfSpec {
     pub(crate) video: Option<String>,

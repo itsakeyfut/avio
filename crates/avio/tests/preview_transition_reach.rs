@@ -1,7 +1,8 @@
 //! The preview reaches its transition on a scene the *engine* derived (#1737).
 //!
 //! The runner arms a transition only while the outgoing clip is still producing frames
-//! at the incoming clip's offset. Before ADR-0009 the engine derived clips that met
+//! at the incoming clip's offset. Before transitions preserved the timeline length, the
+//! engine derived clips that met
 //! exactly (`overlap = 0 ns`), so the runner advanced to the incoming clip first and the
 //! blend was never offered: measured 0 calls, against 13 for a hand-built overlapping
 //! scene. The preview showed a hard cut wherever the export wrote a cross-fade, and
@@ -182,7 +183,7 @@ fn a_derived_scene_should_give_the_outgoing_clip_the_handle_its_transition_needs
         placements[1].offset,
         Duration::from_secs(1),
         "no clip moves: the transition is fed by the handle, not by shifting the \
-         timeline (ADR-0009)"
+         timeline"
     );
     // The clips still meet rather than overlap. The handle is what bridges them, and it
     // is video-only, so the audio window is untouched.
@@ -224,7 +225,7 @@ fn the_preview_runner_should_reach_the_transition_on_a_derived_scene() {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     println!("the runner offered {blends} blends");
     // Unpaced, every frame in the window is offered, so the count is the window's
-    // nominal 15 frames exactly (ADR-0015). Zero is #1737: the preview showing a hard
+    // nominal 15 frames exactly. Zero is #1737: the preview showing a hard
     // cut where the export writes a cross-fade.
     assert_eq!(
         blends, 15,

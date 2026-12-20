@@ -74,8 +74,8 @@ pub enum Command {
     /// at or after `at`. A clip that straddles `at` on any track is cut there: the left
     /// piece keeps its id, and the right piece gets a fresh id and fresh effect ids and
     /// moves with the rest. The right pieces of one group are linked in a new group,
-    /// as [`Command::SplitClip`] links them (ADR-0019). Opening the gap everywhere is
-    /// what keeps picture, dialogue and music in sync (ADR-0029). The placed clip gets
+    /// as [`Command::SplitClip`] links them. Opening the gap everywhere is
+    /// what keeps picture, dialogue and music in sync. The placed clip gets
     /// a fresh id and no group, as with [`Command::AddClip`].
     ///
     /// To place a linked video and audio pair, insert the video, then
@@ -106,7 +106,7 @@ pub enum Command {
     /// whole span keeps both parts: the left with its id, the right with a fresh id.
     /// The pieces keep their group, and a linked partner on another track is **not**
     /// cut: overwriting the picture over someone talking keeps their voice. That is
-    /// the one place a grouped clip is cut without its partner (ADR-0029).
+    /// the one place a grouped clip is cut without its partner.
     ///
     /// Fails like [`InsertClip`](Self::InsertClip), except that only the target track
     /// being locked refuses it.
@@ -170,8 +170,8 @@ pub enum Command {
     /// Set the source in/out points of the clip with id `clip`.
     ///
     /// A grouped clip carries its linked members: each one's window moves by the
-    /// same change expressed in timeline time, clamped to what that member can hold
-    /// (ADR-0019). The addressed clip takes the given values unchanged.
+    /// same change expressed in timeline time, clamped to what that member can hold.
+    /// The addressed clip takes the given values unchanged.
     TrimClip {
         /// Clip to trim.
         clip: ClipId,
@@ -215,7 +215,7 @@ pub enum Command {
     /// contains `at`; a member the cut does not cross is left whole. The left halves
     /// keep the original [`GroupId`] and the right halves take one fresh group, so
     /// audio and video stay linked across the cut while the two sides of it stop
-    /// dragging each other (ADR-0019).
+    /// dragging each other.
     SplitClip {
         /// Clip to split.
         clip: ClipId,
@@ -255,13 +255,13 @@ pub enum Command {
     /// the left piece keeps the clip's id, and the right piece starts at `start`
     /// with a fresh id (and fresh effect ids), as [`Command::SplitClip`] makes it. The
     /// right pieces of a grouped clip are linked to each other in a new group, by the
-    /// rule `SplitClip` follows (ADR-0019). Where no left piece remains, the right
+    /// rule `SplitClip` follows. Where no left piece remains, the right
     /// piece keeps the clip's id and group; where the range covers the whole clip, the
     /// clip is removed. A member the range does not cross is left alone.
     ///
     /// It is a command rather than a split followed by a ripple delete because a
     /// [`Command::Batch`] is built before it runs, and could not name the piece the
-    /// split creates (ADR-0028).
+    /// split creates.
     ///
     /// Fails with [`EditError::RangeOutOfClip`] unless `start < end` and the range lies
     /// within the addressed clip's span (its end is not checked when the clip runs to
@@ -304,8 +304,7 @@ pub enum Command {
     /// [`SplitClip`](Self::SplitClip) on any member propagates to the whole group as
     /// one undo step (see [`apply`]). A placement carries the offset delta, a trim
     /// carries the timeline-time change of each edge, and a razor cuts at the same
-    /// timeline position; ADR-0019 has the rules and what happens to a member that
-    /// cannot follow.
+    /// timeline position. A member that cannot follow its full delta is clamped.
     /// Every named clip must exist, otherwise the edit is rejected with
     /// [`EditError::ClipNotFound`] and the timeline is unchanged. A clip already in a
     /// group is reassigned to the new one; an empty `clips` list is a no-op.
@@ -494,7 +493,7 @@ pub enum EditError {
     ///
     /// A [`ClipSource::File`](crate::ClipSource::File) clip is **not** refused here
     /// even when the file cannot serve the track, because deciding that means reading
-    /// the file and [`apply`] is pure (ADR-0023). That half is checked where I/O is
+    /// the file and [`apply`] is pure. That half is checked where I/O is
     /// allowed (#1850).
     #[error("clip {clip:?} has a source that cannot serve {kind:?} track {track:?}")]
     ClipCannotServeTrack {
@@ -613,12 +612,12 @@ impl EditError {
 pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditError> {
     // A locked track refuses the edit before anything is cloned or changed.
     // `Command::Batch` re-enters here per sub-command, so a batch is covered by this
-    // one guard and stays atomic (#1805, ADR-0021).
+    // one guard and stays atomic (#1805).
     if let Some(id) = locked_target(timeline, command) {
         return Err(EditError::TrackLocked { id });
     }
     // After the lock: a locked track refuses every edit before any other rule is
-    // consulted (ADR-0021), so an edit that is both locked out and cross-kind reports
+    // consulted, so an edit that is both locked out and cross-kind reports
     // the lock.
     if let Some((clip, track, kind)) = unservable_target(timeline, command) {
         return Err(EditError::ClipCannotServeTrack { clip, track, kind });
@@ -677,7 +676,7 @@ pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditErr
         } => {
             let c = find_clip_mut(&mut next, *clip).ok_or(EditError::ClipNotFound { id: *clip })?;
             // Read the edges before writing them: the deltas the group follows are
-            // this clip's change, expressed in timeline time (ADR-0019).
+            // this clip's change, expressed in timeline time.
             let (d_in, d_out) = trim_deltas(c, *in_point, *out_point);
             let group = c.group;
             // The addressed clip takes what the caller asked for, unclamped; only
@@ -752,7 +751,7 @@ pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditErr
             // The right halves are linked to each other rather than to the left
             // ones, so razoring a group does not leave one group spanning both
             // sides of the cut, where moving either half would drag the other
-            // (ADR-0019). An ungrouped clip's halves stay ungrouped.
+            // An ungrouped clip's halves stay ungrouped.
             let right_group = group.map(|_| GroupId::from_raw(next.next_group_id));
             // The addressed clip is razored first, so a cut outside its span still
             // fails with `SplitOutOfRange` and leaves the timeline untouched.
@@ -1062,7 +1061,7 @@ fn stamp_effect_ids(clip: &mut Clip, next_id: &mut u64) {
 ///
 /// `known` is what the clip being replaced was carrying. An id in it survives, so a
 /// host that sends a clip back through [`Command::SetClip`] keeps the ids its effect
-/// panel and undo entries are bound to (#1814, ADR-0001).
+/// panel and undo entries are bound to (#1814).
 ///
 /// Anything else is minted fresh: `EffectId::UNSET` because it was never assigned,
 /// and an id from another clip or another document because keeping it would put two
@@ -1071,7 +1070,7 @@ fn stamp_effect_ids(clip: &mut Clip, next_id: &mut u64) {
 fn stamp_unknown_effect_ids(clip: &mut Clip, known: &[EffectId], next_id: &mut u64) {
     // An id survives once. A patch can carry the same known id twice — a host that
     // duplicates an effect row clones the struct, id included — and keeping both
-    // would put two effects under one id, which is the property ADR-0001 exists for.
+    // would put two effects under one id, which ids exist to prevent.
     let mut kept: Vec<EffectId> = Vec::new();
     for effect in &mut clip.effects {
         if known.contains(&effect.id) && !kept.contains(&effect.id) {
@@ -1094,10 +1093,10 @@ fn tracks_mut(timeline: &mut Timeline, kind: TrackKind) -> &mut Vec<Track> {
 ///
 /// `None` when the command changes no track, changes only unlocked ones, or is
 /// [`Command::SetTrackLock`], which a locked track still accepts because it is how
-/// the lock is released (ADR-0021).
+/// the lock is released.
 ///
 /// A clip-addressed command resolves the clip's own track. The commands that carry a
-/// grouped edit to the rest of the group (ADR-0019) resolve the members' tracks too:
+/// grouped edit to the rest of the group resolve the members' tracks too:
 /// a linked pair half-edited because one side was locked would break the very sync
 /// the group exists to protect.
 fn locked_target(timeline: &Timeline, command: &Command) -> Option<TrackId> {
@@ -1202,8 +1201,7 @@ fn locked_holder(timeline: &Timeline, clip: ClipId) -> Option<TrackId> {
 /// another one, and [`Command::SetClip`] replaces a clip's value in place, source
 /// included. Every other command either cannot change which source sits on which
 /// track, or is [`Command::Batch`], which the guard covers by [`apply`] re-entering
-/// for each sub-command. Only the I/O-free half of the rule is decided here
-/// (ADR-0023).
+/// for each sub-command. Only the I/O-free half of the rule is decided here.
 fn unservable_target(
     timeline: &Timeline,
     command: &Command,
@@ -1358,8 +1356,8 @@ fn edge_delta_secs(old: Option<Duration>, new: Option<Duration>, speed: f64) -> 
 
 /// The timeline-time change a trim makes to a clip's two edges.
 ///
-/// This is what a group follows: the addressed clip's change, not its new values
-/// (ADR-0019), mirroring `shift_group_offsets` carrying an offset delta.
+/// This is what a group follows: the addressed clip's change, not its new values,
+/// mirroring `shift_group_offsets` carrying an offset delta.
 fn trim_deltas(
     clip: &Clip,
     in_point: Option<Duration>,
@@ -1377,7 +1375,7 @@ fn trim_deltas(
 /// One linked member's edges after a group trim's timeline-time deltas.
 ///
 /// The deltas are converted back through this member's own `speed`, so members that
-/// run at different rates keep their timeline edges together (ADR-0019). The member
+/// run at different rates keep their timeline edges together. The member
 /// is clamped rather than refused: `apply` cannot see source lengths, so the only
 /// clamps available are `in >= 0` and `out >= in`, and a member that runs out of
 /// material is the one place a grouped trim loses sync.
@@ -4160,7 +4158,7 @@ mod tests {
         );
     }
 
-    // --- a locked track refuses edits (#1805, ADR-0021) ---
+    // --- a locked track refuses edits (#1805) ---
 
     /// A locked video track holding one clip, plus an unlocked audio track holding
     /// one, so a grouped edit can cross the boundary.
@@ -4691,7 +4689,7 @@ mod tests {
         assert_eq!(effects[0].id, effect, "the first occurrence keeps the id");
         assert_ne!(
             effects[1].id, effect,
-            "the copy must not share it: two effects under one id is what ADR-0001 rules out"
+            "the copy must not share it: two effects under one id is what unique ids rule out"
         );
     }
 
@@ -4853,7 +4851,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(err, EditError::EffectNotFound { .. }));
     }
-    // --- a clip may not sit on a track its source cannot serve (#1927, ADR-0023) ---
+    // --- a clip may not sit on a track its source cannot serve (#1927) ---
 
     /// One video track and one audio track, each holding a file-backed clip.
     fn video_and_audio() -> (Timeline, ClipId, TrackId, TrackId) {
@@ -5006,8 +5004,8 @@ mod tests {
         assert!(out.is_ok(), "a title belongs on a video track: {out:?}");
     }
 
-    /// A locked track refuses every edit before any other rule is consulted
-    /// (ADR-0021), so an edit that is both locked out and cross-kind reports the lock.
+    /// A locked track refuses every edit before any other rule is consulted,
+    /// so an edit that is both locked out and cross-kind reports the lock.
     #[test]
     fn a_locked_track_should_be_refused_before_the_kind_rule() {
         let t = Timeline::builder()
@@ -5062,7 +5060,7 @@ mod tests {
             "the batch should be refused for the audio sub-command, got {err:?}"
         );
     }
-    // --- removing a time range (#1880, ADR-0028) ---
+    // --- removing a time range (#1880) ---
 
     fn secs(v: f64) -> Duration {
         Duration::from_secs_f64(v)
@@ -5272,7 +5270,7 @@ mod tests {
             "the neighbour is untouched apart from its move"
         );
     }
-    // --- insert and overwrite (#1825, ADR-0029) ---
+    // --- insert and overwrite (#1825) ---
 
     /// Video track: `a` 0..4 and `b` 4..8. Audio track: `d` 0..8. A marker at 5 s.
     fn two_tracks() -> (Timeline, ClipId, ClipId, ClipId) {

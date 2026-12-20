@@ -1,7 +1,7 @@
 // Blend mode compositing.
 //
 // Every mode except the four HSL ones reproduces FFmpeg's `blend` filter, so a
-// frame composited here matches the CPU compositor that ADR-0007 keeps as the
+// frame composited here matches the CPU compositor, which stays the
 // correctness reference. The formulas come from the `DEPTH == 32` branch of
 // `libavfilter/blend_modes.c` (identical in release/7.1 and release/8.0), which
 // is already normalised to [0, 1].
@@ -390,7 +390,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     // The blend above is deliberately *not* reweighted by the backdrop alpha the
     // way W3C's `Cs' = (1 - ab) * Cs + ab * B(Cb, Cs)` would: it blends against
     // an opaque black backdrop, which is what the CPU compositor's
-    // `color=c=#000000` canvas does, and ADR-0007 keeps that the reference. The
+    // `color=c=#000000` canvas does, and the CPU compositor is the reference. The
     // clamp reproduces the float-to-8-bit conversion for the modes the
     // `DEPTH == 32` branch leaves outside [0, 1]; `FrameLayer.opacity` is not
     // clamped either, so an out-of-range value extrapolates and the

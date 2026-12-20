@@ -1,5 +1,5 @@
 //! The engine refuses `In`/`Out`/`Atop`/`Xor` wherever only the CPU compositor could
-//! render them (#1753, ADR-0014).
+//! render them (#1753).
 //!
 //! The filter path cannot carry the backdrop's alpha, so for these four operators it
 //! would compute per-channel arithmetic under the operator's name. Rather than ship

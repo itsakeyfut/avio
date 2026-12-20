@@ -31,7 +31,7 @@ fn main() -> BoxResult<()> {
     // ── Two 1s clips back to back, with a 0.5s crossfade into the second ──────
     //
     // The clips tile the timeline: a transition does not overlap them and does not
-    // shorten the result (ADR-0009). It is fed by the first clip's *handle* -- the
+    // shorten the result. It is fed by the first clip's *handle* -- the
     // frames past its out-point -- which this input has, being longer than the 1s
     // trimmed out of it.
     let clip_len = Duration::from_secs(1);
