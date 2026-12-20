@@ -1034,4 +1034,78 @@ mod tests {
             Duration::from_secs(4)
         );
     }
+    #[test]
+    fn editor_linked_pair_recipe_should_be_one_undo_step_and_stay_linked() {
+        use std::time::Duration;
+        let s = Duration::from_secs;
+        let base = Timeline::builder()
+            .canvas(1920, 1080)
+            .frame_rate(30.into())
+            .video_track(vec![Clip::new("a.mp4").trim(Duration::ZERO, s(4))])
+            .audio_track(vec![Clip::new("a.wav").trim(Duration::ZERO, s(4))])
+            .build()
+            .unwrap();
+        let (v, a) = (base.video_tracks()[0].id, base.audio_tracks()[0].id);
+        let shape = |t: &Timeline| -> Vec<(Duration, Option<Duration>)> {
+            t.video_tracks()[0]
+                .clips
+                .iter()
+                .chain(&t.audio_tracks()[0].clips)
+                .map(|c| (c.offset, c.out_point))
+                .collect()
+        };
+        let mut ed = Editor::new(base.clone());
+
+        ed.begin_group();
+        ed.apply(&Command::InsertClip {
+            track: v,
+            clip: Box::new(Clip::new("b.mp4").trim(Duration::ZERO, s(2))),
+            at: s(1),
+        })
+        .unwrap();
+        let video = ed.current().video_tracks()[0]
+            .clips
+            .iter()
+            .find(|c| c.offset == s(1))
+            .unwrap()
+            .id;
+        ed.apply(&Command::OverwriteClip {
+            track: a,
+            clip: Box::new(Clip::new("b.wav").trim(Duration::ZERO, s(2))),
+            at: s(1),
+        })
+        .unwrap();
+        let audio = ed.current().audio_tracks()[0]
+            .clips
+            .iter()
+            .find(|c| c.offset == s(1))
+            .unwrap()
+            .id;
+        ed.apply(&Command::GroupClips {
+            clips: vec![video, audio],
+        })
+        .unwrap();
+        ed.commit_group_labeled("Insert b");
+
+        let t = ed.current();
+        let vb = t.video_tracks()[0]
+            .clips
+            .iter()
+            .find(|c| c.id == video)
+            .unwrap();
+        let ab = t.audio_tracks()[0]
+            .clips
+            .iter()
+            .find(|c| c.id == audio)
+            .unwrap();
+        assert_eq!((vb.offset, ab.offset), (s(1), s(1)), "aligned");
+        assert!(vb.group.is_some() && vb.group == ab.group, "linked");
+        // The overwrite filled exactly the gap the insert opened: three pieces a track.
+        assert_eq!(t.audio_tracks()[0].clips.len(), 3);
+
+        assert_eq!(ed.undo_label(), Some("Insert b"));
+        let back = ed.undo().unwrap();
+        assert_eq!(shape(back), shape(&base), "one undo restores the timeline");
+        assert!(!ed.can_undo());
+    }
 }
