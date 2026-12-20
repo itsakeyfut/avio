@@ -62,4 +62,15 @@ impl VideoEncoderBuilder {
         self.color_primaries = Some(cp);
         self
     }
+
+    /// Sets the sample (pixel) aspect ratio written to the output: into the
+    /// bitstream, and into the container where it has a field for it (an MP4
+    /// `pasp` box). A 720×576 picture at `64/45` is displayed as 16:9, at `16/15`
+    /// as 4:3. The frames are encoded at their stored size either way; only how
+    /// a player stretches them changes. A ratio that is not positive is ignored.
+    #[must_use]
+    pub fn sample_aspect_ratio(mut self, ratio: ff_format::Rational) -> Self {
+        self.sample_aspect_ratio = ratio.is_positive().then_some(ratio);
+        self
+    }
 }

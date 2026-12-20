@@ -135,6 +135,7 @@ impl VideoEncoderInner {
         color_space: Option<ff_format::ColorSpace>,
         color_transfer: Option<ff_format::ColorTransfer>,
         color_primaries: Option<ff_format::ColorPrimaries>,
+        sample_aspect_ratio: Option<ff_format::Rational>,
     ) -> Result<(), EncodeError> {
         use crate::BitrateMode;
         // One frame as a fraction of a second, kept for packet durations. Built
@@ -258,6 +259,13 @@ impl VideoEncoderInner {
         if let Some(cp) = color_primaries {
             codec_ctx.set_color_primaries(color_primaries_to_av(cp));
         }
+        let sar = sample_aspect_ratio.map(|r| ff_sys::AVRational {
+            num: r.num(),
+            den: r.den(),
+        });
+        if let Some(sar) = sar {
+            codec_ctx.set_sample_aspect_ratio(sar);
+        }
 
         // For two-pass, set the pass-1 flag before opening the codec.
         if two_pass {
@@ -282,6 +290,12 @@ impl VideoEncoderInner {
 
         self.format_ctx
             .set_stream_time_base(stream_idx, codec_ctx.time_base());
+        // The container's copy of the ratio, which a muxer such as MP4 writes as its
+        // `pasp` box; the bitstream's copy travels in the codec parameters below.
+        if let Some(sar) = sar {
+            self.format_ctx
+                .set_stream_sample_aspect_ratio(stream_idx, sar);
+        }
 
         // Copy all codec parameters (including extradata) to the stream.
         self.format_ctx

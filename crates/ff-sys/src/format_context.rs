@@ -713,6 +713,17 @@ impl OutputFormatContext {
         }
     }
 
+    /// Sets the sample (pixel) aspect ratio the container records for output stream
+    /// `idx`, which a muxer such as MP4 writes as its `pasp` box (no-op when out of
+    /// range).
+    pub fn set_stream_sample_aspect_ratio(&mut self, idx: usize, ratio: AVRational) {
+        let stream = self.stream_ptr(idx);
+        if !stream.is_null() {
+            // SAFETY: `stream` is a valid non-null stream from this context.
+            unsafe { (*stream).sample_aspect_ratio = ratio };
+        }
+    }
+
     /// Copies `ctx`'s codec parameters into output stream `idx` (encoder → stream).
     ///
     /// The encoder-side counterpart of [`copy_stream_params`](Self::copy_stream_params)
@@ -1053,6 +1064,14 @@ impl<'a> StreamRef<'a> {
         unsafe { (*self.ptr.as_ptr()).avg_frame_rate }
     }
 
+    /// Returns the sample (pixel) aspect ratio the container records for the stream,
+    /// such as an MP4 `pasp` box; `0/1` when it records none.
+    #[must_use]
+    pub fn sample_aspect_ratio(&self) -> AVRational {
+        // SAFETY: `self.ptr` borrows a valid stream from a live format context.
+        unsafe { (*self.ptr.as_ptr()).sample_aspect_ratio }
+    }
+
     /// Returns the stream's real base frame rate (may be `0/0` when unknown).
     ///
     /// This is the lowest frame rate with which all timestamps can be
@@ -1156,6 +1175,14 @@ impl CodecParameters<'_> {
     pub fn width(&self) -> c_int {
         // SAFETY: `self.ptr` borrows valid codec parameters from a live stream.
         unsafe { (*self.ptr.as_ptr()).width }
+    }
+
+    /// Returns the sample (pixel) aspect ratio the bitstream records; `0/1` when it
+    /// records none.
+    #[must_use]
+    pub fn sample_aspect_ratio(&self) -> AVRational {
+        // SAFETY: `self.ptr` borrows valid codec parameters from a live stream.
+        unsafe { (*self.ptr.as_ptr()).sample_aspect_ratio }
     }
 
     /// Returns the coded height in pixels (0 for non-video streams).

@@ -305,6 +305,12 @@ impl VideoEncoderInner {
         if let Some(cp) = config.color_primaries {
             codec_ctx.set_color_primaries(color_primaries_to_av(cp));
         }
+        if let Some(r) = config.sample_aspect_ratio {
+            codec_ctx.set_sample_aspect_ratio(ff_sys::AVRational {
+                num: r.num(),
+                den: r.den(),
+            });
+        }
 
         // Set the pass-2 flag and provide stats_in.
         codec_ctx.set_flags(codec_ctx.flags() | AV_CODEC_FLAG_PASS2);

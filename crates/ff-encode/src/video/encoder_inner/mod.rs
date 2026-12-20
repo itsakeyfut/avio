@@ -157,6 +157,7 @@ pub(super) struct VideoEncoderConfig {
     pub(super) color_space: Option<ff_format::ColorSpace>,
     pub(super) color_transfer: Option<ff_format::ColorTransfer>,
     pub(super) color_primaries: Option<ff_format::ColorPrimaries>,
+    pub(super) sample_aspect_ratio: Option<ff_format::Rational>,
     /// Binary attachments: (raw data, MIME type, filename).
     pub(super) attachments: Vec<(Vec<u8>, String, String)>,
     pub(super) container: Option<crate::OutputContainer>,
@@ -236,6 +237,7 @@ impl VideoEncoderInner {
                     config.color_space,
                     config.color_transfer,
                     config.color_primaries,
+                    config.sample_aspect_ratio,
                 )?;
             }
 
