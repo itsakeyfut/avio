@@ -377,19 +377,22 @@ fn a_clip_contributing_a_fraction_of_a_frame_should_keep_all_of_them() {
     }
 }
 
-/// Clips that tile the timeline are the shape the GPU route accepts, and the rounding is
-/// applied per clip, so the sum of the parts is not the rounding of the sum: two clips of
-/// 13.5 frames each occupy 14 + 14 = 28 frames, where rounding their combined 27 frames
-/// would give 27 and take one away. Both halves of a razored retimed clip have this shape,
-/// so it is the case the fix has to get right for an editor, and a single clip cannot see
-/// it.
+/// Clips that tile the timeline are the shape the GPU route accepts, and both halves of a
+/// razored retimed clip have this shape, so it is the case the fix has to get right for
+/// an editor, and a single clip cannot see it.
+///
+/// Two clips of 13.5 frames each meet half way through frame 13. They used to occupy
+/// 14 + 14 = 28 frames, each rounding its own fraction up, which counted the shared frame
+/// twice and made the programme a frame longer than its 0.9 s (#1972, ADR-0030). A clip
+/// now occupies the frames between its rounded start and its rounded end, so the two
+/// tile to 14 + 13 = 27: the length of the timeline, with every slot filled.
 #[test]
-fn tiled_retimed_clips_should_each_keep_their_fractional_frame() {
+fn tiled_retimed_clips_should_tile_without_counting_the_shared_frame_twice() {
     let Some((video, _gv, _tone, _gt)) = sources("tiled") else {
         return;
     };
-    // 0.9s of source at 2x is 0.45s on the timeline, which is 13.5 frames: each clip
-    // needs 14, and the second starts where the first ended.
+    // 0.9s of source at 2x is 0.45s on the timeline, which is 13.5 frames, and the
+    // second clip starts where the first ended.
     let half = |in_pt: f64, offset: f64| {
         Clip::new(&video)
             .trim(s(in_pt), s(in_pt + 0.9))
@@ -400,8 +403,8 @@ fn tiled_retimed_clips_should_each_keep_their_fractional_frame() {
         return;
     };
     assert_eq!(
-        r.frames, 28,
-        "each clip occupies the frame its fraction needs: 14 + 14, not 27"
+        r.frames, 27,
+        "two clips meeting mid-frame occupy the timeline's 27 frames, not 28"
     );
     assert_eq!(
         r.last_lit,

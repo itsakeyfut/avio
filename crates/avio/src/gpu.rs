@@ -502,6 +502,8 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
         // concern here.
         FilterStep::Trim { .. }
         | FilterStep::ResetPts
+        | FilterStep::HoldLastFrame
+        | FilterStep::Fps { .. }
         | FilterStep::OffsetPts { .. }
         | FilterStep::Speed { .. } => StepClass::Skip,
         FilterStep::Eq {

@@ -91,12 +91,14 @@ fn window_frames(d: Duration, frame_rate: f64) -> u64 {
     (d.as_secs_f64() * frame_rate).round().max(0.0) as u64
 }
 
-/// A clip's output-frame budget (its trimmed duration at the timeline rate), or `None`
-/// when the clip runs to end-of-file.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+/// A clip's output-frame budget, or `None` when the clip runs to end-of-file.
+///
+/// The clip's slots as `derive::clip_slots` defines them, the same count the canvas ends
+/// on and the CPU layer is cut to (#1972, ADR-0030). This used to round the trimmed
+/// duration on its own while the canvas took the ceiling, so the two could disagree by a
+/// slot.
 fn budget_frames(clip: &Clip, frame_rate: f64) -> Option<u64> {
-    clip.duration()
-        .map(|d| (d.as_secs_f64() * frame_rate).round().max(0.0) as u64)
+    crate::derive::clip_slots(clip, frame_rate)
 }
 
 /// The clip's export [`VideoLayer`], with any transition removed.
@@ -616,16 +618,46 @@ impl ClipSource {
         }
     }
 
-    /// The frame for this clip's next output, or `None` when the clip is finished --
-    /// its budget is spent, or its source ran out first (a clip shorter than declared).
+    /// The frame for this clip's next output, or `None` when the clip is finished.
+    ///
+    /// With a budget the clip produces exactly that many outputs: a source that runs
+    /// out first holds its last frame for the rest, so the clip fills the slots the
+    /// canvas gives it (#1972, ADR-0030). Without one (a clip running to end-of-file)
+    /// it ends when its source does.
     fn next(&mut self) -> Result<Option<Pulled<'_>>, TimelineError> {
         if self.budget.is_some_and(|b| self.produced >= b) {
             return Ok(None);
         }
         if self.one_to_one {
-            let Some(frame) = self.decoder.decode_one()? else {
+            // The source already ran out: hold its last frame until the budget is spent.
+            if self.eof {
+                if self.held.is_none() {
+                    return Ok(None);
+                }
+                self.produced += 1;
+                return Ok(self.held.as_ref().map(Pulled::Held));
+            }
+            let current = match self.pending.take() {
+                Some((frame, _)) => Some(frame),
+                None => self.decoder.decode_one()?,
+            };
+            let Some(frame) = current else {
+                self.eof = true;
                 return Ok(None);
             };
+            // Decode one ahead only when more outputs are owed, so a frame can be kept
+            // for holding without copying every frame: the one before end-of-file is
+            // the one that stays.
+            if self.budget.is_some_and(|b| self.produced + 1 < b) {
+                if let Some(next) = self.decoder.decode_one()? {
+                    self.pending = Some((next, Duration::ZERO));
+                } else {
+                    self.eof = true;
+                    self.held = Some(frame);
+                    self.produced += 1;
+                    return Ok(self.held.as_ref().map(Pulled::Held));
+                }
+            }
             self.produced += 1;
             return Ok(Some(Pulled::Owned(frame)));
         }
@@ -662,9 +694,10 @@ impl ClipSource {
         if self.held.is_none() {
             return Ok(None); // The clip decoded no frames at all.
         }
-        // The source is spent and this output is past its last frame: the clip ends
-        // here, matching the matching-rate path's "shorter than declared" stop.
-        if self.eof && self.pending.is_none() && want > self.held_at {
+        // The source is spent and this output is past its last frame. A clip with a
+        // budget holds that frame until the budget is spent, so it fills its slots
+        // (#1972); one running to end-of-file ends here.
+        if self.budget.is_none() && self.eof && self.pending.is_none() && want > self.held_at {
             return Ok(None);
         }
         self.produced += 1;

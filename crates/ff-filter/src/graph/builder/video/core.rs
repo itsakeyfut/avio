@@ -123,7 +123,7 @@ mod tests {
     fn filter_step_offset_pts_should_produce_setpts_offset_expr() {
         let step = FilterStep::OffsetPts { seconds: 2.5 };
         assert_eq!(step.filter_name(), "setpts");
-        assert_eq!(step.args(), "PTS+2.5/TB");
+        assert_eq!(step.args(), "PTS+round(2.5/TB)");
     }
 
     #[test]
