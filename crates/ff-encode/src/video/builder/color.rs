@@ -42,6 +42,15 @@ impl VideoEncoderBuilder {
         self
     }
 
+    /// Sets the colour range written to the stream: limited (`tv`, 16-235 luma) or
+    /// full (`pc`, 0-255). The pixels are encoded as given either way; the tag tells
+    /// a reader how to convert them. When omitted no range is recorded.
+    #[must_use]
+    pub fn color_range(mut self, range: ff_format::ColorRange) -> Self {
+        self.color_range = Some(range);
+        self
+    }
+
     /// Override the color transfer characteristic (gamma curve) written to the codec context.
     ///
     /// When omitted the encoder uses the `FFmpeg` default. HDR10 metadata
