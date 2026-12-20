@@ -178,9 +178,9 @@ avoids mixing GPU and CPU colour spaces within one frame. Per-layer hybrid compo
     divergence regression guard.
   - **Fallback** asserts the compositor returns `None` (never panics) for every unsupported input
     (non-identity transform, aspect mismatch, unsupported effect), and the preview runner
-    keeps advancing and terminates (never hangs, RK-019) when it falls back; `render_forcing_cpu` and the
+    keeps advancing and terminates (never hangs) when it falls back; `render_forcing_cpu` and the
     ineligible-timeline gate route export to CPU.
-  - Both parity legs are double-gated (RK-002): the GPU leg needs an adapter, the CPU leg needs an
+  - Both parity legs are double-gated: the GPU leg needs an adapter, the CPU leg needs an
     FFmpeg-with-filters (`RealtimeComposer` is libavfilter-based). Each skips gracefully, so the real parity
     runs on a full dev build / macOS CI and the suite stays green on headless / minimal CI. Exact pixel
     equality across GPU drivers is not asserted (`docs/rules/test.md`).

@@ -319,7 +319,7 @@ pub enum GpuEffect {
     /// `ff_render::MotionBlurNode` (exposure-trail accumulation). This node is
     /// **stateful**: the trail accumulates across frames on one node instance, so the
     /// compositor must reuse its cached graph within a clip and reset it at a clip
-    /// boundary (RK-025). The shutter is a constant (motion blur cannot animate the
+    /// boundary. The shutter is a constant (motion blur cannot animate the
     /// shutter per frame; see [`EffectKind::MotionBlur`](crate::EffectKind::MotionBlur)).
     MotionBlur {
         /// Shutter angle in degrees (`0.0` = no blur, `180.0` = standard film blur).
@@ -582,7 +582,7 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
             sigma: sigma.value_at(t) as f32,
         }),
         // The GPU SharpenNode is luma-only; a non-zero chroma amount cannot be
-        // represented, so it falls back rather than silently drop it (RK-020).
+        // represented, so it falls back rather than silently drop it.
         FilterStep::Unsharp {
             luma_strength,
             chroma_strength,
@@ -612,7 +612,7 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
             }
         }
         // The GPU VignetteNode is centred; an off-centre `vignette` falls back
-        // rather than render a differently-placed vignette (RK-020).
+        // rather than render a differently-placed vignette.
         FilterStep::Vignette { angle, x0, y0 } => {
             if *x0 != 0.0 || *y0 != 0.0 {
                 StepClass::Unsupported
@@ -714,7 +714,7 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
             lightness.value_at(t) as f32,
         ),
         // An empty path is the identity (no-op); otherwise the compositor loads the
-        // LUT file. A file it cannot load falls back to CPU there (RK-020).
+        // LUT file. A file it cannot load falls back to CPU there.
         FilterStep::Lut3d { path } => {
             if path.is_empty() {
                 StepClass::Skip
@@ -724,7 +724,7 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
         }
         // ChromaKey: parse the canonical `0xRRGGBB` colour back to the node's key
         // colour. A colour string this parser cannot read (a named/other form from
-        // a non-typed source) has no GPU node, so it falls back to CPU (RK-020).
+        // a non-typed source) has no GPU node, so it falls back to CPU.
         FilterStep::ChromaKey {
             color,
             similarity,
@@ -793,7 +793,7 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
         }
         // Everything else (other colour, masks, animated geometry, xfade, ...) has
         // no GPU node yet. `_` is required: `FilterStep` is `#[non_exhaustive]`
-        // from ff-filter (RK-003).
+        // from ff-filter.
         _ => StepClass::Unsupported,
     }
 }
@@ -846,7 +846,7 @@ fn map_blend_mode(mode: BlendMode) -> Option<RenderBlendMode> {
         BlendMode::VividLight => RenderBlendMode::VividLight,
         BlendMode::Xor => RenderBlendMode::Xor,
         // A mode added to `ff-filter` after #1669. `_` is required: `BlendMode`
-        // is `#[non_exhaustive]` from ff-filter (RK-003).
+        // is `#[non_exhaustive]` from ff-filter.
         _ => return None,
     })
 }
@@ -865,7 +865,7 @@ fn map_composite_op(op: CompositeOp) -> Option<RenderCompositeOp> {
         CompositeOp::Atop => RenderCompositeOp::Atop,
         CompositeOp::Xor => RenderCompositeOp::Xor,
         // An operator added to `ff-filter` after #1670. `_` is required:
-        // `CompositeOp` is `#[non_exhaustive]` from ff-filter (RK-003).
+        // `CompositeOp` is `#[non_exhaustive]` from ff-filter.
         _ => return None,
     })
 }
@@ -995,7 +995,7 @@ fn motion_blur_step(shutter_angle: f32, sub_frames: u8) -> StepClass {
 ///   the pre-existing one the static mapping already carries, not a new one.
 ///
 /// Any other fill has nothing to map to, so it falls back rather than render
-/// different corners (RK-020). The comparison is case-insensitive because
+/// different corners. The comparison is case-insensitive because
 /// `FFmpeg` colour names are.
 // The model's `f64` degrees narrow to the `f32` the plan carries; that is the
 // intended, lossy conversion, as in `eval_at`.
@@ -1037,7 +1037,7 @@ fn map_scale_algo(algo: ScaleAlgorithm) -> RenderScaleAlgorithm {
         ScaleAlgorithm::Fast | ScaleAlgorithm::Bilinear => RenderScaleAlgorithm::Bilinear,
         ScaleAlgorithm::Bicubic => RenderScaleAlgorithm::Bicubic,
         ScaleAlgorithm::Lanczos => RenderScaleAlgorithm::Lanczos,
-        // `ScaleAlgorithm` is `#[non_exhaustive]` from ff-filter (RK-003).
+        // `ScaleAlgorithm` is `#[non_exhaustive]` from ff-filter.
         _ => RenderScaleAlgorithm::Bilinear,
     }
 }
@@ -1056,7 +1056,7 @@ mod tests {
     /// adding a `GpuEffect` variant without a parity test fails to compile here, which
     /// enforces #1663's "a per-effect parity test exists for each supported effect" for
     /// every future node. **Never add a `_` arm** — that would defeat the guard (this is
-    /// in-crate, so `#[non_exhaustive]` does not force one; RK-003).
+    /// in-crate, so `#[non_exhaustive]` does not force one).
     fn parity_coverage(effect: &GpuEffect) -> &'static str {
         match effect {
             GpuEffect::ColorGrade { .. } => "color_grade_gpu_should_match_cpu_within_tolerance",
@@ -1290,7 +1290,7 @@ mod tests {
     fn map_scene_should_map_scale_animated_to_the_scale_node_at_the_frame_time() {
         // #1630. Width ramps 320 -> 640 and height 240 -> 480 over 0..2s, so t=1s
         // must read the midpoint. Asserting at a single `t` would pass for a
-        // mapping that ignored the tracks and used their t=0 values (RK-015).
+        // mapping that ignored the tracks and used their t=0 values.
         let track = |a: f64, b: f64| {
             AnimatedValue::Track(
                 AnimationTrack::new()
@@ -1382,8 +1382,7 @@ mod tests {
     fn map_scene_should_fall_back_for_a_rotate_animated_with_an_unmappable_fill() {
         // The GPU transform leaves the exposed corners transparent, so only a fill
         // that matches (`none`) or the one the static path already uses (`black`)
-        // can fold. Anything else has no mapping and must not be rendered as if it
-        // did (RK-020).
+        // can fold. Anything else has no mapping and must not be rendered as if it did.
         for fill in ["black", "none", "BLACK", "None"] {
             let mut layer = TestLayer::identity();
             layer.effects = vec![FilterStep::RotateAnimated {
@@ -1457,7 +1456,7 @@ mod tests {
         // Deliberately NOT mapped. `ChromaKeyNode` measures *chroma* distance (it
         // subtracts BT.709 luma from pixel and key first), which is `chromakey`'s
         // semantic; `colorkey` is a full-RGB distance. Routing it to that node
-        // would be a silent approximation (RK-020), so it stays a fallback and
+        // would be a silent approximation, so it stays a fallback and
         // this pins that the named-colour parser did not quietly enable it.
         let mut layer = TestLayer::identity();
         layer.effects = vec![FilterStep::ColorKey {
@@ -1543,7 +1542,7 @@ mod tests {
     #[test]
     fn map_scene_should_fall_back_on_unsharp_with_chroma() {
         // A non-zero chroma amount cannot be represented by the luma-only GPU node,
-        // so the whole frame must fall back rather than drop the chroma (RK-020).
+        // so the whole frame must fall back rather than drop the chroma.
         let mut layer = TestLayer::identity();
         layer.effects = vec![FilterStep::Unsharp {
             luma_strength: 0.5,
@@ -1605,7 +1604,7 @@ mod tests {
 
     #[test]
     fn map_scene_should_fall_back_on_off_centre_vignette() {
-        // The GPU node is centred, so an off-centre vignette falls back (RK-020).
+        // The GPU node is centred, so an off-centre vignette falls back.
         let mut layer = TestLayer::identity();
         layer.effects = vec![FilterStep::VignetteAnimated {
             amount: AnimatedValue::Static(0.5),

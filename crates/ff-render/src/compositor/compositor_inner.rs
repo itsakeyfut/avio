@@ -943,7 +943,7 @@ mod tests {
         assert_eq!((out_w, out_h), (w, h));
         assert_eq!(rgba.len(), (w * h * 4) as usize, "dense w*h*4 readback");
         // The composited RGB is the red layer over the black canvas (the alpha
-        // channel is a compositor detail; exact-pixel parity is Br5, RK-012).
+        // channel is a compositor detail; exact-pixel parity is Br5).
         assert!(
             rgba[0] > 150 && rgba[1] < 60 && rgba[2] < 60,
             "top-left is red"

@@ -28,7 +28,7 @@
 //! - **Structured sources** carry a horizontal and a vertical ramp, so geometry and
 //!   direction are visible (a mirrored wipe reads ~127 here). The bound is looser because
 //!   `FFmpeg` selects per plane and chroma is half-resolution, while `apply_xfade` works
-//!   in rgba — a gap inherent to the two representations, not to the formulas (RK-022).
+//!   in rgba — a gap inherent to the two representations, not to the formulas.
 //!
 //! `Dissolve` is deliberately absent from the structured leg: its selection is per-pixel
 //! scatter, the worst case for 4:2:0, so it reads ~34 there no matter how exact the
@@ -38,13 +38,13 @@
 //! `TOL_FLAT_DISSOLVE_MEAN`). That same dependence is why the GPU *export* declines
 //! `Dissolve` outright.
 //!
-//! Probe-gated (RK-002): the source encode and the export skip gracefully when the
+//! Probe-gated: the source encode and the export skip gracefully when the
 //! environment cannot run them.
 //!
 //! Every export writes to a path keyed by its leg and kind. The two legs run in parallel
 //! under `cargo test`, so a shared output file would have them decoding each other's
 //! render — and that fails deterministically while reporting a mean of 107, which reads
-//! as "the formula is wrong" rather than "the file was overwritten" (RK-019).
+//! as "the formula is wrong" rather than "the file was overwritten".
 
 #![cfg(feature = "preview")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

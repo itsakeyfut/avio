@@ -2416,7 +2416,7 @@ mod tests {
     /// re-evaluated per frame with `T` bound to the frame's presentation time
     /// (`vf_blend.c`, `values[VAR_T] = pts * time_base`). A string-equality test
     /// cannot tell whether the linked build agrees, so these push frames through the
-    /// real filter (RK-005). They live here rather than in `tests/` because `args()`
+    /// real filter. They live here rather than in `tests/` because `args()`
     /// is `pub(crate)` and widening it for a test would be the wrong trade.
     mod ffmpeg_reference {
         use super::*;
@@ -2457,7 +2457,7 @@ mod tests {
         /// visible at any time.
         ///
         /// `None` means this build could not run the graph, which the callers treat
-        /// as a skip (RK-002).
+        /// as a skip.
         fn run_tblend(args: &str, count: u32) -> Option<Vec<u8>> {
             let desc = format!("format=rgba,tblend={args},format=rgba");
             let mut graph = FilterGraph::parse_desc(&desc).ok()?;

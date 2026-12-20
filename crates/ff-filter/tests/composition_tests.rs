@@ -1138,7 +1138,7 @@ fn composite_op_in_layer_should_be_rejected_at_build() {
 /// construction (canvas over layer) — a distinct code path from the `blend
 /// all_expr` operators. `opacity = 0.5` additionally exercises the
 /// colorchannelmixer alpha pre-step and `format=auto` overlay. Probe-gated like
-/// the `In` test above (RK-002).
+/// the `In` test above.
 #[test]
 fn composite_op_under_layer_with_opacity_should_build_and_produce_frame() {
     let layer = VideoLayer {
@@ -1184,7 +1184,7 @@ fn composite_op_under_layer_with_opacity_should_build_and_produce_frame() {
 /// After #1330 the engine derive emits a clip's trim + timeline placement as
 /// leading `FilterStep`s (`Trim` + `ResetPts` + `OffsetPts`) instead of
 /// `VideoLayer` fields. Verify the compositor builds that effect chain and pulls
-/// a frame. Uses a `lavfi` source; probe-gated (RK-002): CI's Linux FFmpeg has no
+/// a frame. Uses a `lavfi` source; probe-gated: CI's Linux FFmpeg has no
 /// filters, so build/pull failure → skip.
 #[test]
 fn trim_and_offset_effects_should_build_and_produce_frame() {
@@ -1234,7 +1234,7 @@ fn trim_and_offset_effects_should_build_and_produce_frame() {
 /// After #1331 the engine derive emits a clip's audio source trim + timeline
 /// placement as leading `FilterStep`s (`ATrim` + `AResetPts` + `AudioDelay`)
 /// instead of `AudioTrack` fields. Verify the mixer builds that effect chain and
-/// pulls audio. Probe-gated (RK-002): build/pull failure → skip.
+/// pulls audio. Probe-gated: build/pull failure → skip.
 #[test]
 fn audio_trim_and_offset_effects_should_build_mix_and_pull() {
     let src = test_output_path("audio_trim_offset_src.mp4");
@@ -1280,7 +1280,7 @@ fn audio_trim_and_offset_effects_should_build_mix_and_pull() {
 /// After #1332 the engine emits a cross-fade as a primitive `FilterStep::XFade`
 /// on the transitioning layer (no `ClipTransition`/`in_transition`). Verify the
 /// compositor defers the predecessor's overlay and wires the xfade's second input
-/// from it. Two `lavfi` layers; probe-gated (RK-002): build/pull failure → skip.
+/// from it. Two `lavfi` layers; probe-gated: build/pull failure → skip.
 #[test]
 fn xfade_effect_layer_should_build_and_produce_frame() {
     let layer_a = VideoLayer {
@@ -1336,9 +1336,9 @@ fn xfade_effect_layer_should_build_and_produce_frame() {
 
 /// A generated Solid layer and a generated Text layer compose in one multi-layer
 /// graph and produce a canvas-sized frame. Generated sources build from the
-/// `color`(+`drawtext`) filter nodes, not the lavfi demuxer (RK-013), so this
+/// `color`(+`drawtext`) filter nodes, not the lavfi demuxer, so this
 /// verifies the compositor's generated-source path end to end. `build`/`pull`
-/// failure → skip (RK-002).
+/// failure → skip.
 #[test]
 fn generated_solid_and_text_layers_should_compose_and_produce_frame() {
     use ff_format::{Color, TextSpec};

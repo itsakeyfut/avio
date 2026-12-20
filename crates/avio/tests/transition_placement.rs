@@ -30,9 +30,9 @@
 //! is pinned by unit tests instead: `transition::tests::composited_secs_*` /
 //! `to_source_*` and `derive::tests::video_layer_should_convert_the_handle_to_source_*`.
 //!
-//! Probe-gated (RK-002): every leg skips when the environment cannot encode, export, or
+//! Probe-gated: every leg skips when the environment cannot encode, export, or
 //! decode. Each export writes to a path keyed by its test, so the suite is safe at
-//! default parallelism (RK-019).
+//! default parallelism.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

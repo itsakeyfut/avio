@@ -1,6 +1,6 @@
 //! Integration tests for the solid/color layer source primitive.
 //!
-//! Probe-gated (RK-002): CI's Linux FFmpeg is built with no filters, so the
+//! Probe-gated: CI's Linux FFmpeg is built with no filters, so the
 //! `color` filter may be absent and `SolidSource::new` fails → skip. On a
 //! full-FFmpeg machine this renders a real frame.
 

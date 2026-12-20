@@ -437,7 +437,7 @@ mod tests {
 
     #[test]
     fn held_source_should_return_injected_frame_with_advancing_pts() {
-        // #1615 (RK-013 injection): the held-frame routing is deterministic without
+        // #1615: the held-frame routing is deterministic without
         // FFmpeg. The pixels are constant, but the PTS must advance by 1/fps each pull
         // (the runner drives clip progression off the frame PTS — a fixed PTS would
         // stall V1 / spin overlays forever). `seek` resets the cursor.

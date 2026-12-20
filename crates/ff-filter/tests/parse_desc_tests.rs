@@ -10,7 +10,7 @@
 //! # Gating
 //!
 //! CI's Linux `FFmpeg` is built `--disable-everything`, so `scale`/`hue`/`split`
-//! are absent there (RK-002). Each test gates on the filters its description
+//! are absent there. Each test gates on the filters its description
 //! names, probed through `raw_filter` — the *single-filter* escape hatch, a
 //! different mechanism from the `parse2` path under test — so the gate cannot
 //! mask a defect in what is being asserted.
@@ -99,7 +99,7 @@ fn parse_desc_should_build_a_working_graph_from_a_chain_description() {
     // The whole point of taking a chain as one string: both filters must run.
     // Asserting only that a frame came out would pass if the parser had dropped
     // everything after the first comma, so each filter gets its own evidence —
-    // the output size proves `scale`, the neutral chroma proves `hue` (RK-015).
+    // the output size proves `scale`, the neutral chroma proves `hue`.
     if !has_filter("scale", "64:48") || !has_filter("hue", "s=0") {
         println!("skipping: this FFmpeg build lacks scale or hue");
         return;

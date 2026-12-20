@@ -1524,7 +1524,7 @@ fn placed_clip(timeline: &mut Timeline, clip: &Clip, at: Duration) -> Clip {
 /// [`Command::InsertClip`]: opens a gap of the clip's length at `at` on every track
 /// and places the clip in it on `track`.
 ///
-/// Each clip is classified from its own position before anything moves (RK-039):
+/// Each clip is classified from its own position before anything moves:
 /// at or after `at` it moves; straddling `at` it is cut and its right piece moves;
 /// otherwise it stays.
 fn insert_clip(
@@ -5383,7 +5383,7 @@ mod tests {
 
     #[test]
     fn insert_should_move_a_later_same_track_group_member_not_cut_it() {
-        // RK-039: `a` 0..10 and `b` 10..12 grouped on one track; inserting at 3 s must
+        // `a` 0..10 and `b` 10..12 grouped on one track; inserting at 3 s must
         // cut `a` and move `b`, deciding each from where it was.
         let (t, a, b) = clip_then_neighbour();
         let t = apply(&t, &Command::GroupClips { clips: vec![a, b] }).unwrap();

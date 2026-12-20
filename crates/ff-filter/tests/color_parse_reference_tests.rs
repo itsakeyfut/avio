@@ -4,7 +4,7 @@
 //! The table mirrors `libavutil/parseutils.c`'s `color_table`, and a hand-written
 //! copy of 140 rows is exactly where a typo survives forever. `ff-format` has no
 //! `FFmpeg` dependency and so cannot check itself; this test lives here, in the
-//! lowest crate that has one, and asks `FFmpeg` for every row (RK-005: verify
+//! lowest crate that has one, and asks `FFmpeg` for every row (verify
 //! tokens against the real thing, not against documentation).
 //!
 //! Each name is rendered with the `color` filter and the pixel read back. Both
@@ -61,7 +61,7 @@ fn render_color(spec: &str) -> Option<[u8; 4]> {
 ///
 /// Probes with a **hex** spec, which `parse_ffmpeg` handles without consulting the
 /// name table — so the gate exercises a different thing from what is asserted and
-/// cannot mask a wrong row (RK-002). Requiring the exact value also rules out a
+/// cannot mask a wrong row. Requiring the exact value also rules out a
 /// build whose format conversions are lossy, where every assertion below would be
 /// noise.
 fn exact_color_rendering_available() -> bool {

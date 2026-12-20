@@ -29,7 +29,7 @@ use crate::AnalysisError;
 
 /// Safe entry point for [`detect_scenes_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -229,7 +229,7 @@ unsafe fn detect_scenes_unsafe(
 
 /// Safe entry point for [`detect_silence_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -464,7 +464,7 @@ unsafe fn read_f64_meta(
 
 /// Safe entry point for [`detect_black_frames_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership
@@ -657,7 +657,7 @@ unsafe fn detect_black_frames_unsafe(
 
 /// Safe entry point for [`enumerate_keyframes_unsafe`].
 ///
-/// # Safety argument (RK-017)
+/// # Safety argument
 ///
 /// Takes no raw pointer and imposes no precondition on the caller: the
 /// callee's `# Safety` section documents only its own internal ownership

@@ -16,7 +16,7 @@
 //! `blend_modes.c`'s `DEPTH == 8` branch. The **export** path is deliberately not
 //! covered: it normalises both blend inputs to `yuv420p` first
 //! (`composition_inner.rs`), and `all_mode` evaluates per plane, so the same mode
-//! yields different numbers there (RK-012). The GPU shaders take the `DEPTH == 32` float
+//! yields different numbers there. The GPU shaders take the `DEPTH == 32` float
 //! branch as the *formulas'* reference, and the GPU evaluates them in float, so the two
 //! sides agree on the formula but not on the arithmetic. The assertion is therefore
 //! not equality: it is that the gap stays rounding-sized.
@@ -58,7 +58,7 @@
 //!
 //! Regeneration needs both an `FFmpeg` built with filters and a GPU adapter, and it
 //! fails loudly rather than skipping when either is missing: a silent skip would write
-//! no fixtures and still report success (RK-024).
+//! no fixtures and still report success.
 
 #![cfg(feature = "gpu")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -305,7 +305,7 @@ fn layer(blend_mode: BlendMode, composite_op: CompositeOp) -> RealtimeLayer {
 // Rendering
 
 /// Composites `bottom` under `top` on the CPU (`RealtimeComposer` = real
-/// libavfilter), returning rgba, or `None` when `FFmpeg` has no filters (RK-002).
+/// libavfilter), returning rgba, or `None` when `FFmpeg` has no filters.
 fn cpu_render(
     bottom: &[u8],
     top: &[u8],
@@ -651,7 +651,7 @@ fn composite_fixtures_should_satisfy_the_w3c_alpha_closed_forms() {
                     CompositeOp::Out => (1.0 - da, 0.0),
                     CompositeOp::Atop => (da, 1.0 - sa),
                     CompositeOp::Xor => (1.0 - da, 1.0 - sa),
-                    // `CompositeOp` is `#[non_exhaustive]` from ff-filter (RK-003).
+                    // `CompositeOp` is `#[non_exhaustive]` from ff-filter.
                     _ => panic!("{name}: operator has no closed form here"),
                 };
                 let expected = ((sa * fa + da * fb) * 255.0 + 0.5) as u8;

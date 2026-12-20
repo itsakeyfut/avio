@@ -23,7 +23,7 @@
 //! is deliberately not asserted, for two reasons that this test cannot remove:
 //!
 //! 1. **Colour space.** The preview composites in rgba, while the export normalises to
-//!    `yuv420p` before compositing (RK-012), so identical inputs land on different
+//!    `yuv420p` before compositing, so identical inputs land on different
 //!    numbers — the reason the tolerance here is coarse rather than tight.
 //! 2. **Lossy encode.** The export is compared *after* an H.264 encode/decode round
 //!    trip, which perturbs pixels independently of any compositing difference.
@@ -34,7 +34,7 @@
 //! frame, so the preview leg is now compared by frame count like the export leg.
 //! Closing the remaining gap needs the two compositors to share a colour space.
 //!
-//! Probe-gated (RK-002): the source encode, the preview open and the export each skip
+//! Probe-gated: the source encode, the preview open and the export each skip
 //! gracefully when the environment cannot run them, so the suite stays green on a
 //! minimal-`FFmpeg` CI. Only environment-unavailable errors are skipped; a structural
 //! failure (an export that decodes to nothing, a colour mismatch) fails the test.
@@ -42,7 +42,7 @@
 //! The source is a **file** clip encoded by the fixture helper, not a generated
 //! (`Solid`) clip: the export path renders a generated source through
 //! `movie=…:format_name=lavfi`, which needs the lavfi *virtual demuxer*. That demuxer
-//! is absent on this dev machine and on CI (RK-013), so `render` returns `Ok` while
+//! is absent on this dev machine and on CI, so `render` returns `Ok` while
 //! producing **zero** frames — a generated source would make this test permanently
 //! vacuous on both legs' behalf.
 
@@ -72,7 +72,7 @@ const FPS: Rational = Rational::new(30, 1);
 const EXPECTED_FRAMES: usize = 15;
 /// The source fill in YUV. Deliberately chromatic (≈ rgb(165, 110, 53)): a grey source
 /// would let a channel-blind comparison pass even if the pipelines disagreed per
-/// channel (RK-022), and it makes the "not a blank frame" guard below meaningful.
+/// channel, and it makes the "not a blank frame" guard below meaningful.
 const SRC_YUV: [u8; 3] = [120, 90, 160];
 /// Contrast for the clip's `ColorCorrect` effect. Non-neutral so an `Eq` step actually
 /// reaches both pipelines (see `build_timeline`).
@@ -88,7 +88,7 @@ const MIN_CHROMA_SPREAD: f64 = 40.0;
 /// not for slack.
 const TOL_PREVIEW_EXPORT_MEAN: f64 = 24.0;
 /// A spin guard: a healthy run delivers ~`EXPECTED_FRAMES` frames, so this only trips
-/// if the runner fails to terminate (the RK-019 failure mode), keeping the test bounded.
+/// if the runner fails to terminate (the hang failure mode), keeping the test bounded.
 const MAX_PREVIEW_FRAMES: usize = 200;
 
 /// Whether a render error means "this environment can't run the pipeline" (skip) as

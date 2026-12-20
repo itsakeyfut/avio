@@ -10,7 +10,7 @@
 //! is that file.
 //!
 //! The renders need the composition graph, which CI's minimal Linux FFmpeg cannot
-//! build; they skip on that reason alone (RK-002).
+//! build; they skip on that reason alone.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod fixtures;
@@ -218,7 +218,7 @@ fn an_anamorphic_clip_at_native_size_should_be_drawn_at_its_display_width() {
 
 /// The GPU route takes a single unity-speed clip placed at its native size, and maps the
 /// squaring `Scale` to its own scale node. Whether the route was really taken is checked
-/// once by hand (RK-030): a timeline the GPU route declines would compare the CPU route
+/// once by hand: a timeline the GPU route declines would compare the CPU route
 /// with itself.
 #[cfg(feature = "gpu")]
 #[test]

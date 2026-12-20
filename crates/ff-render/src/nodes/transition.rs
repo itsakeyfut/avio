@@ -38,7 +38,7 @@ fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
 /// the edge travels right-to-left; at `angle = π/2` it enters from the **bottom**.
 ///
 /// That is the opposite of how `FFmpeg` names its `xfade` wipes — `wiperight` sweeps its
-/// edge rightward, so clip B enters from the left and maps to `angle = π` (RK-020).
+/// edge rightward, so clip B enters from the left and maps to `angle = π`.
 ///
 /// `softness` feathers the edge (normalised units).
 pub struct WipeTransitionNode {
@@ -425,7 +425,7 @@ fn cached_pipeline(
     };
     // Keyed by everything `build_pipeline` bakes in, not by the label alone. The four
     // labels happen to determine the rest today, but nothing enforces that, and a fifth
-    // node reusing a label would otherwise be handed another shader's pipeline (RK-025:
+    // node reusing a label would otherwise be handed another shader's pipeline:
     // a cache key has to reflect every input the cached thing was built from). The
     // colour target is absent because `build_pipeline` hard-codes `Rgba8Unorm` for all
     // of them; if that ever varies it belongs in this key too.

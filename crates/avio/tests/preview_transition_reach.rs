@@ -7,16 +7,15 @@
 //! blend was never offered: measured 0 calls, against 13 for a hand-built overlapping
 //! scene. The preview showed a hard cut wherever the export wrote a cross-fade, and
 //! `ff-preview`'s seam suite passed the whole time because its fixture was a shape the
-//! engine did not produce (RK-015).
+//! engine did not produce.
 //!
 //! So this drives the **real** runner over a **`Timeline::to_scene`** derivation, and
 //! counts. The injected compositor declines every blend (returns `None`), leaving the
 //! runner on its own CPU path: what is asserted is that the transition *armed*, not what
 //! it rendered. `xfade_reference_parity` owns the pixels.
 //!
-//! Probe-gated (RK-002): skips when the environment cannot encode or open the preview.
-//! Its source files are keyed to this suite, so it is safe at default parallelism
-//! (RK-019).
+//! Probe-gated: skips when the environment cannot encode or open the preview.
+//! Its source files are keyed to this suite, so it is safe at default parallelism.
 
 #![cfg(feature = "preview")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -49,7 +48,7 @@ const XFADE: Duration = Duration::from_millis(500);
 /// ever uses `Fade` would pass even if the kind never reached the placement at all.
 const KIND: XfadeTransition = XfadeTransition::FadeBlack;
 /// A spin guard: a healthy run delivers ~60 frames, so this only trips if the runner
-/// fails to terminate (RK-019).
+/// fails to terminate.
 const MAX_FRAMES: u32 = 200;
 
 /// Counts the blends the runner offers, and declines them all so the picture is
