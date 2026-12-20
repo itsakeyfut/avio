@@ -19,6 +19,7 @@ pub type AVSampleFormat = c_int;
 pub type AVMediaType = c_int;
 pub type AVColorPrimaries = c_uint;
 pub type AVColorRange = c_uint;
+pub type AVFieldOrder = c_int;
 pub type AVColorSpace = c_uint;
 pub type AVHWDeviceType = c_int;
 pub type AVChannelOrder = c_uint;
@@ -338,6 +339,12 @@ pub const AVColorPrimaries_AVCOL_PRI_SMPTE432: AVColorPrimaries = 12;
 
 pub const AVColorRange_AVCOL_RANGE_UNSPECIFIED: AVColorRange = 0;
 pub const AVColorRange_AVCOL_RANGE_MPEG: AVColorRange = 1;
+pub const AVFieldOrder_AV_FIELD_UNKNOWN: AVFieldOrder = 0;
+pub const AVFieldOrder_AV_FIELD_PROGRESSIVE: AVFieldOrder = 1;
+pub const AVFieldOrder_AV_FIELD_TT: AVFieldOrder = 2;
+pub const AVFieldOrder_AV_FIELD_BB: AVFieldOrder = 3;
+pub const AVFieldOrder_AV_FIELD_TB: AVFieldOrder = 4;
+pub const AVFieldOrder_AV_FIELD_BT: AVFieldOrder = 5;
 pub const AVColorRange_AVCOL_RANGE_JPEG: AVColorRange = 2;
 
 pub const AVColorSpace_AVCOL_SPC_RGB: AVColorSpace = 0;
@@ -1776,6 +1783,11 @@ impl CodecParameters<'_> {
     #[must_use]
     pub fn sample_aspect_ratio(&self) -> AVRational {
         AVRational { num: 0, den: 1 }
+    }
+
+    #[must_use]
+    pub fn field_order(&self) -> AVFieldOrder {
+        AVFieldOrder_AV_FIELD_UNKNOWN
     }
 
     #[must_use]

@@ -19,6 +19,7 @@ Before editing, converting, or playing back, you first need to know "what this m
 - Obtaining a material's total playback duration
 - Obtaining a video's resolution, frame rate, codec, and pixel format
 - Obtaining a video's sample (pixel) aspect ratio and the display size it implies, with an unrecorded ratio kept distinct from 1:1 (the container's value first, then the bitstream's)
+- Obtaining a video's field order (progressive, top field first, bottom field first), with an unrecorded order kept distinct from progressive
 - Obtaining an audio's sample rate, channel count, codec, and sample format
 - Listing the video/audio streams contained in a material and identifying the representative stream
 - Identifying the container (the format of the enclosing file)

@@ -3,8 +3,8 @@
 use std::ffi::CStr;
 use std::time::Duration;
 
-use ff_format::Rational;
 use ff_format::stream::VideoStreamInfo;
+use ff_format::{FieldOrder, Rational};
 
 use super::mapping::{
     map_color_primaries, map_color_range, map_color_space, map_pixel_format, map_video_codec,
@@ -28,6 +28,21 @@ fn pick_sample_aspect_ratio(stream: ff_sys::AVRational, codec: ff_sys::AVRationa
     let positive = |r: ff_sys::AVRational| r.num > 0 && r.den > 0;
     let chosen = if positive(stream) { stream } else { codec };
     Rational::new(chosen.num, chosen.den)
+}
+
+/// The display order `FFmpeg` records, where the second letter of `TB` and `BT` is the
+/// field shown first (the first is the one coded first). `UNKNOWN` is `None`.
+fn field_order_from_av(order: ff_sys::AVFieldOrder) -> Option<FieldOrder> {
+    match order {
+        ff_sys::AVFieldOrder_AV_FIELD_PROGRESSIVE => Some(FieldOrder::Progressive),
+        ff_sys::AVFieldOrder_AV_FIELD_TT | ff_sys::AVFieldOrder_AV_FIELD_BT => {
+            Some(FieldOrder::TopFieldFirst)
+        }
+        ff_sys::AVFieldOrder_AV_FIELD_BB | ff_sys::AVFieldOrder_AV_FIELD_TB => {
+            Some(FieldOrder::BottomFieldFirst)
+        }
+        _ => None,
+    }
 }
 
 /// Extracts information from a single video stream handle.
@@ -84,6 +99,9 @@ fn extract_single_video_stream(stream: ff_sys::StreamRef<'_>) -> VideoStreamInfo
         .color_range(color_range)
         .color_primaries(color_primaries)
         .sample_aspect_ratio(sample_aspect_ratio);
+    if let Some(order) = field_order_from_av(codecpar.field_order()) {
+        builder = builder.field_order(order);
+    }
 
     if let Some(d) = duration {
         builder = builder.duration(d);
@@ -213,5 +231,32 @@ mod tests {
             Rational::new(16, 15)
         );
         assert!(!pick_sample_aspect_ratio(r(0, 1), r(0, 1)).is_positive());
+    }
+
+    #[test]
+    fn field_order_from_av_should_read_the_displayed_field_first() {
+        assert_eq!(
+            field_order_from_av(ff_sys::AVFieldOrder_AV_FIELD_PROGRESSIVE),
+            Some(FieldOrder::Progressive)
+        );
+        for top in [
+            ff_sys::AVFieldOrder_AV_FIELD_TT,
+            ff_sys::AVFieldOrder_AV_FIELD_BT,
+        ] {
+            assert_eq!(field_order_from_av(top), Some(FieldOrder::TopFieldFirst));
+        }
+        for bottom in [
+            ff_sys::AVFieldOrder_AV_FIELD_BB,
+            ff_sys::AVFieldOrder_AV_FIELD_TB,
+        ] {
+            assert_eq!(
+                field_order_from_av(bottom),
+                Some(FieldOrder::BottomFieldFirst)
+            );
+        }
+        assert_eq!(
+            field_order_from_av(ff_sys::AVFieldOrder_AV_FIELD_UNKNOWN),
+            None
+        );
     }
 }

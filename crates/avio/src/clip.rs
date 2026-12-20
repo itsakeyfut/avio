@@ -12,10 +12,11 @@ use ff_filter::{
     AnimationTrack, BlendMode, CompositeOp, FilterGraph, FilterStep, RealtimeLayer,
     RealtimeLayerDescriptor, XfadeTransition,
 };
-use ff_format::{Color, PixelFormat, Rational, TextSpec, Timestamp, VideoFrame};
+use ff_format::{Color, FieldOrder, PixelFormat, Rational, TextSpec, Timestamp, VideoFrame};
 
 use crate::effect::{ClipEffect, EffectDomain, EffectKind, Param};
 use crate::error::TimelineError;
+use crate::interpretation::Interpretation;
 
 /// The slowest playback speed the model will carry.
 ///
@@ -351,6 +352,11 @@ pub struct Clip {
     /// Persisted by the `serde` feature (#1452). Compositor-internal steps
     /// (`Blend` / `Composite` / `AlphaMatte`) are not serialized.
     pub effects: Vec<ClipEffect>,
+    /// Overrides for what the source file records, such as its pixel aspect ratio
+    /// (#1978). The default reads the file as it is. A project saved before this field
+    /// existed loads with the default, so the format did not have to move.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub interpretation: Interpretation,
 }
 
 impl Clip {
@@ -426,6 +432,7 @@ impl Clip {
             speed: 1.0,
             proxy: None,
             effects: Vec::new(),
+            interpretation: Interpretation::default(),
         }
     }
 
@@ -521,6 +528,20 @@ impl Clip {
                 && effect.kind.domain() == domain
                 && let Some(step) = effect.kind.to_filter_step()
             {
+                if matches!(step, FilterStep::Yadif { .. })
+                    && let Some(order) = self.interpretation.field_order
+                {
+                    // `yadif` deinterlaces every frame whatever its tag says, so for a
+                    // source the caller says is progressive the effect is dropped
+                    // rather than retagged. Otherwise the retag goes immediately before
+                    // it, because `yadif` reads the field order from each frame.
+                    // Nothing else reads the order, so a clip without `yadif` gets no
+                    // step and stays eligible for the GPU route (#1978).
+                    if order == FieldOrder::Progressive {
+                        continue;
+                    }
+                    steps.push(FilterStep::SetField { order });
+                }
                 steps.push(step);
             }
         }
@@ -1269,6 +1290,40 @@ impl VideoEffectRenderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_field_order_should_retag_before_yadif_and_add_nothing_without_it() {
+        let yadif = FilterStep::Yadif {
+            mode: ff_filter::YadifMode::Frame,
+        };
+        let mut clip = Clip::new("i.mkv").with_video_effect(yadif.clone());
+        clip.interpretation.field_order = Some(FieldOrder::BottomFieldFirst);
+        assert!(matches!(
+            clip.video_effect_chain().as_slice(),
+            [
+                FilterStep::SetField {
+                    order: FieldOrder::BottomFieldFirst
+                },
+                FilterStep::Yadif { .. }
+            ]
+        ));
+
+        let mut plain = Clip::new("i.mkv").with_video_effect(FilterStep::Hue { degrees: 30.0 });
+        plain.interpretation.field_order = Some(FieldOrder::TopFieldFirst);
+        assert!(
+            matches!(
+                plain.video_effect_chain().as_slice(),
+                [FilterStep::Hue { .. }]
+            ),
+            "nothing reads the order without yadif, and a step would cost the GPU route"
+        );
+
+        clip.interpretation.field_order = Some(FieldOrder::Progressive);
+        assert!(
+            clip.video_effect_chain().is_empty(),
+            "progressive drops yadif"
+        );
+    }
 
     /// An in-point is a position in the **source**, so it is counted at the source's rate.
     ///
