@@ -9,6 +9,7 @@ use std::path::Path;
 use ff_format::{ColorRange, FieldOrder, Rational};
 
 use crate::clip::Clip;
+use crate::edit::EditError;
 use crate::error::TimelineError;
 
 /// Overrides for what a source's file records. `None` reads the file's own value.
@@ -34,6 +35,47 @@ pub struct Interpretation {
     /// source to the limited range it works in; this decides which one a source is,
     /// for a file whose tag is wrong or missing (#1979).
     pub color_range: Option<ColorRange>,
+    /// The rate the source's frames are read at, in place of the rate the file records
+    /// (#1980). The frames are kept and their timing is scaled, so the clip's length on
+    /// the timeline changes by `file / read_as` while its in- and out-points, which are
+    /// in file time, select the same frames. Exact for a constant-rate source.
+    pub frame_rate: Option<FrameRateOverride>,
+}
+
+/// A source read at another frame rate than its file records.
+///
+/// Both rates are kept: the clip's length on the timeline depends on their ratio, and
+/// the edit path computes lengths without reading files. The render checks `file`
+/// against the source and refuses a clip whose source no longer has that rate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct FrameRateOverride {
+    /// The rate the file records, captured when the override was made.
+    pub file: Rational,
+    /// The rate the clip reads the file's frames at.
+    pub read_as: Rational,
+}
+
+impl FrameRateOverride {
+    /// An override reading a file recorded at `file` as if it were `read_as`.
+    ///
+    /// # Errors
+    ///
+    /// [`EditError::InvalidFrameRate`] when either rate is not positive.
+    pub fn new(file: Rational, read_as: Rational) -> Result<Self, EditError> {
+        for rate in [file, read_as] {
+            if !rate.is_positive() {
+                return Err(EditError::InvalidFrameRate(rate));
+            }
+        }
+        Ok(Self { file, read_as })
+    }
+
+    /// How much faster than recorded the frames play: `read_as / file`.
+    #[must_use]
+    pub fn factor(&self) -> f64 {
+        self.read_as.as_f64() / self.file.as_f64()
+    }
 }
 
 /// One property of a source: what its file records, and what the clip uses.
@@ -67,6 +109,8 @@ pub struct SourceInterpretation {
     pub field_order: Interpreted<FieldOrder>,
     /// The colour range.
     pub color_range: Interpreted<ColorRange>,
+    /// The frame rate.
+    pub frame_rate: Interpreted<Rational>,
 }
 
 impl Clip {
@@ -92,7 +136,44 @@ impl Clip {
             ),
             field_order: Interpreted::new(tags.order, self.interpretation.field_order),
             color_range: Interpreted::new(tags.range, self.interpretation.color_range),
+            frame_rate: Interpreted::new(
+                tags.rate,
+                self.interpretation.frame_rate.map(|o| o.read_as),
+            ),
         })
+    }
+
+    /// An override reading this clip's source at `read_as`, with the rate its file
+    /// records filled in. Set it with [`Command::SetInterpretation`](crate::Command),
+    /// or on every clip of the file with
+    /// [`Timeline::interpret_source`](crate::Timeline::interpret_source).
+    ///
+    /// # Errors
+    ///
+    /// [`TimelineError::SourceUnusable`] when the source is not a file, cannot be
+    /// probed, holds no video stream or reports no usable rate, and
+    /// [`TimelineError::InvalidFrameRate`] when `read_as` is not positive.
+    pub fn reinterpret_frame_rate(
+        &self,
+        read_as: Rational,
+    ) -> Result<FrameRateOverride, TimelineError> {
+        let path = self
+            .source_path()
+            .ok_or_else(|| TimelineError::SourceUnusable {
+                path: String::new(),
+                reason: "a generated source has no frame rate to reinterpret".to_string(),
+            })?;
+        let file = file_tags(path)?
+            .rate
+            .ok_or_else(|| TimelineError::SourceUnusable {
+                path: path.display().to_string(),
+                reason: "its video stream reports no frame rate".to_string(),
+            })?;
+        if !read_as.is_positive() {
+            return Err(TimelineError::InvalidFrameRate { rate: read_as });
+        }
+        // `file` passed `is_positive` when it was read, so the pair is valid as built.
+        Ok(FrameRateOverride { file, read_as })
     }
 }
 
@@ -101,6 +182,7 @@ struct FileTags {
     ratio: Option<Rational>,
     order: Option<FieldOrder>,
     range: Option<ColorRange>,
+    rate: Option<Rational>,
 }
 
 fn file_tags(path: &Path) -> Result<FileTags, TimelineError> {
@@ -118,12 +200,63 @@ fn file_tags(path: &Path) -> Result<FileTags, TimelineError> {
         ratio: video.sample_aspect_ratio(),
         order: video.field_order(),
         range: (range != ColorRange::Unknown).then_some(range),
+        rate: Some(video.frame_rate()).filter(|r| r.is_positive()),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frame_rate_override_should_refuse_a_rate_that_is_not_positive() {
+        let thirty = Rational::new(30, 1);
+        for bad in [
+            Rational::new(0, 1),
+            Rational::new(-30, 1),
+            Rational::new(30, 0),
+        ] {
+            assert!(FrameRateOverride::new(bad, thirty).is_err(), "file {bad}");
+            assert!(
+                FrameRateOverride::new(thirty, bad).is_err(),
+                "read_as {bad}"
+            );
+        }
+        let o = FrameRateOverride::new(Rational::new(60, 1), thirty).unwrap();
+        assert!((o.factor() - 0.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn playback_rate_should_multiply_speed_by_the_reinterpretation() {
+        let mut clip = Clip::new("a.mp4").with_speed(3.0);
+        assert!((clip.playback_rate() - 3.0).abs() < 1e-12);
+        clip.interpretation.frame_rate = Some(
+            FrameRateOverride::new(Rational::new(24, 1), Rational::new(24_000, 1001)).unwrap(),
+        );
+        assert!((clip.playback_rate() - 3.0 * 1000.0 / 1001.0).abs() < 1e-12);
+        assert!(
+            (clip.speed - 3.0).abs() < 1e-12,
+            "speed stays what the user set"
+        );
+    }
+
+    #[test]
+    fn playback_rate_should_be_floored_where_speed_and_override_multiply_below_it() {
+        // The edit path floors `speed` alone; a reinterpretation multiplies after it, and
+        // the counts divide by a floored rate, so the product has to be floored too.
+        let mut clip = Clip::new("a.mp4").with_speed(crate::MIN_SPEED);
+        clip.interpretation.frame_rate =
+            Some(FrameRateOverride::new(Rational::new(60, 1), Rational::new(30, 1)).unwrap());
+        assert!((clip.playback_rate() - crate::MIN_SPEED).abs() < 1e-12);
+        clip.interpretation.frame_rate = Some(FrameRateOverride {
+            file: Rational::new(30, 1),
+            read_as: Rational::new(0, 1),
+        });
+        assert!(
+            (clip.playback_rate() - crate::MIN_SPEED).abs() < 1e-12,
+            "a zero rate"
+        );
+    }
 
     #[test]
     fn interpreted_should_use_the_override_before_the_file() {

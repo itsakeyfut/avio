@@ -103,6 +103,15 @@ pub enum TimelineIssue {
         /// The offending clip.
         clip: ClipId,
     },
+    /// A clip's frame-rate override names a rate that is not positive (#1980).
+    ///
+    /// [`FrameRateOverride::new`](crate::FrameRateOverride::new) and the edit path refuse
+    /// one, so this reports one that arrived in a loaded project or a struct literal:
+    /// the clip's length would be divided by it.
+    InvalidFrameRateOverride {
+        /// The offending clip.
+        clip: ClipId,
+    },
     /// A clip's [`fade_in`](crate::Clip::fade_in) or
     /// [`fade_out`](crate::Clip::fade_out) is longer than the clip itself.
     ///
@@ -202,6 +211,7 @@ fn check_track(track: &Track, kind: TrackKind, issues: &mut Vec<TimelineIssue>) 
     for clip in &track.clips {
         check_clip_trim(clip, issues);
         check_clip_speed(clip, issues);
+        check_clip_frame_rate_override(clip, issues);
         check_clip_fades(clip, issues);
         // A generated (text/solid) source is infinite; an out-point must bound it.
         if clip.source_path().is_none() && clip.out_point.is_none() {
@@ -249,6 +259,15 @@ fn check_clip_trim(clip: &Clip, issues: &mut Vec<TimelineIssue>) {
 fn check_clip_speed(clip: &Clip, issues: &mut Vec<TimelineIssue>) {
     if !is_positive_finite(clip.speed) {
         issues.push(TimelineIssue::DegenerateSpeed { clip: clip.id });
+    }
+}
+
+/// Flags a frame-rate override whose rates are not both positive.
+fn check_clip_frame_rate_override(clip: &Clip, issues: &mut Vec<TimelineIssue>) {
+    if let Some(o) = clip.interpretation.frame_rate
+        && !(o.file.is_positive() && o.read_as.is_positive())
+    {
+        issues.push(TimelineIssue::InvalidFrameRateOverride { clip: clip.id });
     }
 }
 
@@ -431,6 +450,28 @@ mod tests {
             t.validate()
                 .contains(&TimelineIssue::DegenerateSpeed { clip: id })
         );
+    }
+
+    #[test]
+    fn validate_should_report_a_frame_rate_override_that_is_not_positive() {
+        // A loaded project deserializes the struct without `FrameRateOverride::new`.
+        let (t, id) = second_clip_under_test(|mut c| {
+            c.interpretation.frame_rate = Some(crate::FrameRateOverride {
+                file: ff_format::Rational::new(30, 1),
+                read_as: ff_format::Rational::new(0, 1),
+            });
+            c
+        });
+        assert!(
+            t.validate()
+                .contains(&TimelineIssue::InvalidFrameRateOverride { clip: id })
+        );
+        let (fine, _) = second_clip_under_test(|mut c| {
+            c.interpretation.frame_rate =
+                Some(crate::FrameRateOverride::new(30.into(), 24.into()).unwrap());
+            c
+        });
+        assert!(fine.validate().is_empty(), "{:?}", fine.validate());
     }
 
     #[test]

@@ -67,7 +67,7 @@ pub fn silence_cut_regions(
     options: &SilenceCut,
 ) -> Result<Vec<Range<Duration>>, EditError> {
     let c = clip_of(timeline, clip).ok_or(EditError::ClipNotFound { id: clip })?;
-    let speed = c.speed.max(crate::MIN_SPEED);
+    let speed = c.playback_rate().max(crate::MIN_SPEED);
     let in_point = c.in_point.unwrap_or(Duration::ZERO);
     // The source the clip plays ends at its out-point; without one it runs to the end
     // of the file, which bounds nothing here.
@@ -180,6 +180,17 @@ mod tests {
         );
         let r = silence_cut_regions(&t, c, &[silence(14.0, 18.0)], &RAW).unwrap();
         assert_eq!(r, vec![secs(7.0)..secs(9.0)]);
+    }
+
+    #[test]
+    fn regions_should_map_source_time_through_a_frame_rate_reinterpretation() {
+        // Read at half rate, source s maps to (s - 10) * 2 on the timeline (#1980).
+        let mut clip = Clip::new("talk.mp4").trim(secs(10.0), secs(30.0));
+        clip.interpretation.frame_rate =
+            Some(crate::FrameRateOverride::new(60.into(), 30.into()).unwrap());
+        let (t, c) = one_clip(clip);
+        let r = silence_cut_regions(&t, c, &[silence(14.0, 18.0)], &RAW).unwrap();
+        assert_eq!(r, vec![secs(8.0)..secs(16.0)]);
     }
 
     #[test]

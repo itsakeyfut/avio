@@ -608,6 +608,9 @@ impl Timeline {
                             path: path.to_string_lossy().into_owned(),
                         });
                     }
+                    if let Some(o) = clip.interpretation.frame_rate {
+                        check_reinterpreted_rate(path, o)?;
+                    }
                     continue;
                 }
                 // Generated (Text/Solid) source: infinite, so an out_point is
@@ -762,7 +765,8 @@ impl Timeline {
                     // position along that stream, not along the source. Accumulating
                     // source seconds overstates every later clip's start by the speed
                     // factor (#1739 hides the consequence for now; see `composited_secs`).
-                    let end_secs = crate::transition::composited_secs(source_secs, clip.speed);
+                    let end_secs =
+                        crate::transition::composited_secs(source_secs, clip.playback_rate());
                     *stream_len_by_track.entry(track_idx).or_insert(0.0) += end_secs;
                 }
             }
@@ -990,6 +994,37 @@ pub(crate) fn clip_is_still(clip: &Clip) -> bool {
     }
 }
 
+/// Refuses a frame-rate override whose recorded file rate is no longer the source's.
+///
+/// The override times the clip by `read_as / file`, so a file replaced or relinked
+/// since the override was made would be placed and stretched by a ratio that no
+/// longer describes it, with nothing in the output to say so (#1980).
+fn check_reinterpreted_rate(
+    path: &Path,
+    o: crate::interpretation::FrameRateOverride,
+) -> Result<(), TimelineError> {
+    let unusable = |reason: String| TimelineError::SourceUnusable {
+        path: path.display().to_string(),
+        reason,
+    };
+    let info = ff_probe::open(path).map_err(|e| unusable(e.to_string()))?;
+    let actual = info
+        .video_streams()
+        .first()
+        .map(|v| v.frame_rate())
+        .ok_or_else(|| {
+            unusable("its frame rate is reinterpreted, but it has no video stream".to_string())
+        })?;
+    if actual != o.file {
+        return Err(unusable(format!(
+            "its frame rate is reinterpreted from {} fps, but the file now reports {} fps; \
+             make the override again",
+            o.file, actual
+        )));
+    }
+    Ok(())
+}
+
 /// The size a clip's picture is displayed at when its pixels are not square: the
 /// probed display width (coded width times the sample aspect ratio) and the coded
 /// height. `None` for a square-pixel or untagged source, a generated source, or one
@@ -1117,7 +1152,7 @@ fn composition_end(
                 clip.in_point
                     .map_or(total, |ip| (total - ip.as_secs_f64()).max(0.0))
             };
-            let span = crate::transition::composited_secs(source_secs, clip.speed);
+            let span = crate::transition::composited_secs(source_secs, clip.playback_rate());
             // The lead-in comes from `derive::offset_frames`, the same rule the emitted
             // `OffsetPts` is snapped with, so the canvas ends on the frame the layer
             // actually starts from. Deriving it separately here is what left the two a
@@ -1721,7 +1756,7 @@ fn video_placement(
         offset: clip.offset,
         in_point: clip.in_point.unwrap_or(Duration::ZERO),
         out_point: clip.out_point,
-        speed: clip.speed.max(0.01),
+        speed: clip.playback_rate().max(0.01),
         xfade_dur,
         xfade_kind,
         video_handle,
@@ -1763,7 +1798,7 @@ fn audio_placement(
         offset: clip.offset,
         in_point: clip.in_point.unwrap_or(Duration::ZERO),
         out_point: clip.out_point,
-        speed: clip.speed.max(0.01),
+        speed: clip.playback_rate().max(0.01),
         fade_in: clip.fade_in,
         fade_out: clip.fade_out,
         // The single derive: the volume 3-way merge (incl. the track-level

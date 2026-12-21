@@ -739,6 +739,15 @@ pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditErr
             {
                 return Err(EditError::InvalidPixelAspectRatio(ratio));
             }
+            // A struct literal bypasses `FrameRateOverride::new`, and a rate of zero
+            // would divide a clip's length by zero.
+            if let Some(o) = interpretation.frame_rate {
+                for rate in [o.file, o.read_as] {
+                    if !rate.is_positive() {
+                        return Err(EditError::InvalidFrameRate(rate));
+                    }
+                }
+            }
             find_clip_mut(&mut next, *clip)
                 .ok_or(EditError::ClipNotFound { id: *clip })?
                 .interpretation = *interpretation;
@@ -1394,7 +1403,7 @@ fn trim_deltas(
     in_point: Option<Duration>,
     out_point: Option<Duration>,
 ) -> (Option<f64>, Option<f64>) {
-    let speed = clip.speed;
+    let speed = clip.playback_rate();
     let old_in = clip.in_point.unwrap_or(Duration::ZERO);
     let new_in = in_point.unwrap_or(Duration::ZERO);
     (
@@ -1415,7 +1424,7 @@ fn trimmed_edges(
     d_in: Option<f64>,
     d_out: Option<f64>,
 ) -> (Option<Duration>, Option<Duration>) {
-    let speed = clip.speed.max(0.01);
+    let speed = clip.playback_rate().max(0.01);
     // An edge the trim did not move is left exactly as it was, unset included: a
     // member must not gain an explicit window from an edit that changed nothing,
     // because `Clip::duration` reads an unset edge as "unknown" and a footprint
@@ -1820,7 +1829,8 @@ fn split_clip(orig: &Clip, at: Duration) -> Option<(Clip, Clip)> {
         return None;
     }
     let in_pt = orig.in_point.unwrap_or(Duration::ZERO);
-    let source_advance = Duration::try_from_secs_f64(elapsed.as_secs_f64() * orig.speed).ok()?;
+    let source_advance =
+        Duration::try_from_secs_f64(elapsed.as_secs_f64() * orig.playback_rate()).ok()?;
     // `checked_add` keeps this panic-free even for an absurd `at`/speed.
     let source_split = in_pt.checked_add(source_advance)?;
     if source_split <= in_pt {
@@ -1864,7 +1874,7 @@ fn take_clip(timeline: &mut Timeline, id: ClipId) -> Option<Clip> {
 /// when the source runs to end-of-file (`out_point` unset).
 pub(crate) fn clip_footprint(clip: &Clip) -> Option<Duration> {
     let source = clip.duration()?;
-    Duration::try_from_secs_f64(source.as_secs_f64() / clip.speed.max(0.01)).ok()
+    Duration::try_from_secs_f64(source.as_secs_f64() / clip.playback_rate().max(0.01)).ok()
 }
 
 #[cfg(test)]
@@ -2813,6 +2823,29 @@ mod tests {
         assert_eq!(clips[1].offset, Duration::from_secs(4));
         assert_eq!(clips[1].in_point, Some(Duration::from_secs(4)));
         assert_eq!(clips[1].out_point, Some(Duration::from_secs(10)));
+    }
+
+    #[test]
+    fn apply_split_clip_should_cut_a_reinterpreted_clip_at_its_source_time() {
+        // A 60 fps file read at 30 fps plays at half rate, so one second into the clip
+        // on the timeline is half a second into its source (#1980). Mutation: reading
+        // `speed` in the split puts the cut at source 1 s.
+        let mut clip = Clip::new("a.mp4").trim(Duration::ZERO, Duration::from_secs(4));
+        clip.interpretation.frame_rate =
+            Some(crate::FrameRateOverride::new(60.into(), 30.into()).unwrap());
+        let (t, id) = split_setup(clip);
+        let out = apply(
+            &t,
+            &Command::SplitClip {
+                clip: id,
+                at: Duration::from_secs(1),
+            },
+        )
+        .unwrap();
+        let clips = &out.video_tracks()[0].clips;
+        assert_eq!(clips[0].out_point, Some(Duration::from_millis(500)));
+        assert_eq!(clips[1].in_point, Some(Duration::from_millis(500)));
+        assert_eq!(clips[1].offset, Duration::from_secs(1));
     }
 
     #[test]
@@ -5364,6 +5397,52 @@ mod tests {
         assert_eq!(audio[0].id, d, "the left piece keeps the id");
         assert_ne!(audio[1].id, d);
         assert_eq!(out.markers()[0].pts, secs(7.0), "a later marker moves");
+    }
+
+    #[test]
+    fn insert_should_open_a_gap_as_long_as_the_reinterpreted_clip() {
+        // One second of a 60 fps file read at 30 fps occupies two seconds, so that is the
+        // gap an insert opens (#1980). Mutation: reading `speed` in the footprint opens a
+        // one-second gap and this fails.
+        let (t, _, _, _) = two_tracks();
+        let v = track0(&t);
+        let mut clip = shot(1.0);
+        clip.interpretation.frame_rate =
+            Some(crate::FrameRateOverride::new(60.into(), 30.into()).unwrap());
+        let out = apply(
+            &t,
+            &Command::InsertClip {
+                track: v,
+                clip,
+                at: secs(4.0),
+            },
+        )
+        .unwrap();
+        let video = &out.video_tracks()[0].clips;
+        assert_eq!(video[2].offset, secs(6.0), "{:?}", spans(video));
+    }
+
+    #[test]
+    fn set_interpretation_should_refuse_a_frame_rate_that_is_not_positive() {
+        let (t, a, _, _) = two_tracks();
+        let interpretation = crate::Interpretation {
+            frame_rate: Some(crate::FrameRateOverride {
+                file: Rational::new(30, 1),
+                read_as: Rational::new(0, 1),
+            }),
+            ..crate::Interpretation::default()
+        };
+        assert_eq!(
+            apply(
+                &t,
+                &Command::SetInterpretation {
+                    clip: a,
+                    interpretation
+                }
+            )
+            .err(),
+            Some(EditError::InvalidFrameRate(Rational::new(0, 1)))
+        );
     }
 
     #[test]

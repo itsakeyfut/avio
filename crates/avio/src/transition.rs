@@ -103,10 +103,11 @@ fn video_handle(clip: &Clip) -> Option<Duration> {
         }
     };
     let handle = source_duration.saturating_sub(out_point);
-    Some(if (clip.speed - 1.0).abs() < 1e-9 {
+    let rate = clip.playback_rate();
+    Some(if (rate - 1.0).abs() < 1e-9 {
         handle
     } else {
-        handle.div_f64(clip.speed.max(0.01))
+        handle.div_f64(rate.max(0.01))
     })
 }
 

@@ -249,7 +249,7 @@ fn eligible_one_track(
     let mut blendable = vec![false; track.clips.len()];
     for (i, clip) in track.clips.iter().enumerate() {
         clip.source_path()?;
-        if (clip.speed - 1.0).abs() > 1e-9 {
+        if (clip.playback_rate() - 1.0).abs() > 1e-9 {
             return None;
         }
         // A rotated layer has no GPU placement (`layer_transform` declines it):
@@ -1970,6 +1970,26 @@ mod tests {
         // The drain conforms frame rate but does not resample time -> CPU.
         let t = square_timeline(vec![Clip::new("a.mp4").with_speed(2.0)]);
         assert!(eligible(&t).is_none());
+    }
+
+    #[test]
+    fn eligible_track_should_reject_a_clip_whose_frame_rate_is_reinterpreted() {
+        // A reinterpreted clip plays at a rate other than 1, which the drain does not
+        // resample (#1980). On a real source, so the same clip unread is eligible and the
+        // refusal comes from the rate. Mutation: reading `clip.speed` in the check makes
+        // the reinterpreted clip eligible.
+        let src = std::env::temp_dir().join("avio_eligible_reinterpret_probe.mp4");
+        if !probe_source_or_skip(&src, 64, 64, 30.0) {
+            return;
+        }
+        let plain = eligible(&square_timeline(vec![Clip::new(&src)]));
+        let mut clip = Clip::new(&src);
+        clip.interpretation.frame_rate =
+            Some(crate::FrameRateOverride::new(30.into(), 60.into()).unwrap());
+        let reinterpreted = eligible(&square_timeline(vec![clip]));
+        let _ = std::fs::remove_file(&src);
+        assert_eq!(plain, Some(vec![0]), "the source itself is eligible");
+        assert_eq!(reinterpreted, None, "read at another rate it is not");
     }
 
     #[test]
