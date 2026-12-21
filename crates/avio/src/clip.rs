@@ -1172,6 +1172,23 @@ impl Clip {
         Self { speed, ..self }
     }
 
+    /// How fast the clip plays its source: [`speed`](Self::speed) times the frame-rate
+    /// reinterpretation's factor, if any (#1980).
+    ///
+    /// Every place that turns source time into timeline time reads this rather than
+    /// `speed`, so a reinterpreted clip is placed, trimmed, rendered and previewed at
+    /// the rate its frames are read at. `speed` stays the value the user set.
+    ///
+    /// Floored at [`MIN_SPEED`] here, once: the counts (`clip_slots`, the canvas
+    /// length, the preview) floor the rate they divide by, so a product below the floor
+    /// that reached the filter graph raw would render a length they do not count. A NaN
+    /// from a degenerate override also lands on the floor.
+    #[must_use]
+    pub fn playback_rate(&self) -> f64 {
+        let factor = self.interpretation.frame_rate.map_or(1.0, |o| o.factor());
+        (self.speed * factor).max(MIN_SPEED)
+    }
+
     /// Returns `out_point - in_point` when both are `Some`, otherwise `None`.
     ///
     /// Does not open the source file.

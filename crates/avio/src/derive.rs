@@ -291,7 +291,8 @@ pub(crate) fn slots_for_span(offset_secs: f64, span_secs: f64, frame_rate: f64) 
 /// are in the chain (measured in #1974), so the count is a definition every route is
 /// made to honour rather than a prediction of what the filters emit.
 pub(crate) fn clip_slots(clip: &Clip, frame_rate: f64) -> Option<u64> {
-    let span = crate::transition::composited_secs(clip.duration()?.as_secs_f64(), clip.speed);
+    let span =
+        crate::transition::composited_secs(clip.duration()?.as_secs_f64(), clip.playback_rate());
     slots_for_span(clip.offset.as_secs_f64(), span, frame_rate)
 }
 
@@ -394,14 +395,15 @@ pub(crate) fn video_layer(
             // already clamped to what the source actually has, and is zero when the
             // next clip carries no transition. It is a timeline span, and this trim runs
             // before `Speed`, so it converts to source seconds first.
-            end: clip
-                .out_point
-                .map(|d| (d + crate::transition::to_source(handle, clip.speed)).as_secs_f64()),
+            end: clip.out_point.map(|d| {
+                (d + crate::transition::to_source(handle, clip.playback_rate())).as_secs_f64()
+            }),
         });
         layer_effects.push(FilterStep::ResetPts);
     }
-    if (clip.speed - 1.0).abs() > 1e-9 {
-        layer_effects.push(FilterStep::Speed { factor: clip.speed });
+    let rate = clip.playback_rate();
+    if (rate - 1.0).abs() > 1e-9 {
+        layer_effects.push(FilterStep::Speed { factor: rate });
     }
     // Make the layer exactly as long as the clip's slots, the length the canvas ends
     // on (#1972). Holding the last frame covers a source that runs out a slot
@@ -425,7 +427,7 @@ pub(crate) fn video_layer(
         // speed, and its last kept frame runs past the cut into the next slot, where the
         // composite still shows it (measured: a 25 fps source rendered one slot more
         // than the GPU route). A retimed clip is already on the grid: `Speed` conforms.
-        if (clip.speed - 1.0).abs() <= 1e-9 {
+        if (rate - 1.0).abs() <= 1e-9 {
             layer_effects.push(FilterStep::Fps { rate: frame_rate });
         }
         layer_effects.push(FilterStep::HoldLastFrame);
@@ -671,8 +673,9 @@ pub(crate) fn audio_track(
         });
         effects.push(FilterStep::AResetPts);
     }
-    if (clip.speed - 1.0).abs() > 1e-9 {
-        effects.push(FilterStep::Speed { factor: clip.speed });
+    let rate = clip.playback_rate();
+    if (rate - 1.0).abs() > 1e-9 {
+        effects.push(FilterStep::Speed { factor: rate });
     }
     // Placed after the retime for the reason `video_layer` gives: `adelay` prepends
     // silence, and an `atempo` chain ahead of it would compress that silence along
@@ -747,6 +750,7 @@ pub(crate) fn audio_track(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use ff_filter::{Easing, Keyframe, XfadeTransition};
+    use ff_format::Rational;
 
     use super::*;
 
@@ -2003,6 +2007,78 @@ mod tests {
             "{} cuts left the pieces apart: {apart:?}",
             apart.len()
         );
+    }
+
+    /// A 60 fps file read at 30 fps plays at half rate on every derived path (#1980).
+    fn reinterpreted(clip: Clip) -> Clip {
+        let mut clip = clip;
+        clip.interpretation.frame_rate = Some(
+            crate::FrameRateOverride::new(Rational::new(60, 1), Rational::new(30, 1)).unwrap(),
+        );
+        clip
+    }
+
+    #[test]
+    fn a_reinterpreted_clip_should_be_retimed_like_a_speed_change() {
+        // Mutation: reading `clip.speed` instead of `playback_rate()` in the video or the
+        // audio derivation emits no `Speed` step, and this fails.
+        let clip = reinterpreted(Clip::new("a.mp4").trim(Duration::ZERO, Duration::from_secs(1)));
+        let layer = video_layer(
+            &clip,
+            0,
+            &no_anim(),
+            1920,
+            1080,
+            30.0,
+            &Placement::default(),
+            None,
+            false,
+        );
+        assert!(
+            layer
+                .effects
+                .iter()
+                .any(|s| matches!(s, FilterStep::Speed { factor } if (factor - 0.5).abs() < 1e-9)),
+            "video: {:?}",
+            layer.effects
+        );
+        let track = audio_track(&clip, &no_anim(), None);
+        assert!(
+            track
+                .effects
+                .iter()
+                .any(|s| matches!(s, FilterStep::Speed { factor } if (factor - 0.5).abs() < 1e-9)),
+            "audio: {:?}",
+            track.effects
+        );
+        // A speed that undoes the reinterpretation leaves the clip at its recorded pace.
+        let undone = reinterpreted(Clip::new("a.mp4").with_speed(2.0));
+        let layer = video_layer(
+            &undone,
+            0,
+            &no_anim(),
+            1920,
+            1080,
+            30.0,
+            &Placement::default(),
+            None,
+            false,
+        );
+        assert!(
+            !layer
+                .effects
+                .iter()
+                .any(|s| matches!(s, FilterStep::Speed { .. }))
+        );
+    }
+
+    #[test]
+    fn a_reinterpreted_clip_should_occupy_its_reinterpreted_length() {
+        // One second of a 60 fps file read at 30 fps is two seconds: 60 slots at 30 fps,
+        // where the same clip unread would take 30.
+        let plain = Clip::new("a.mp4").trim(Duration::ZERO, Duration::from_secs(1));
+        assert_eq!(clip_slots(&plain, 30.0), Some(30));
+        assert_eq!(clip_slots(&reinterpreted(plain), 30.0), Some(60));
     }
 
     #[test]
