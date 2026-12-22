@@ -123,6 +123,8 @@ fn transitionless_layer(
     // its squaring step as surely as one without (#1976).
     let placement = derive::Placement {
         display_size: crate::timeline::clip_display_size(clip),
+        // Unread: this route drops the steps that use it.
+        source_rate: None,
         ..derive::Placement::default()
     };
     if clip.transition.is_none() {
@@ -567,6 +569,9 @@ struct ClipSource {
     /// Lookahead: decoded, but belongs to a later output than the current one.
     pending: Option<(VideoFrame, Duration)>,
     eof: bool,
+    /// One-to-one only: slots the first frame still has to cover before the next
+    /// one, for a picture that starts whole frames after the clip's origin.
+    lead_slots: u64,
 }
 
 impl ClipSource {
@@ -597,8 +602,11 @@ impl ClipSource {
                 frame_rate
             }
         };
-        if let Some(in_point) = clip.in_point {
-            decoder.seek(in_point, SeekMode::Exact)?;
+        // The decoder's timestamps are on the source's own clock, which a file can
+        // start seconds into (#1997).
+        let base = clip.in_point.unwrap_or_default() + crate::timeline::source_start(clip);
+        if !base.is_zero() {
+            decoder.seek(base, SeekMode::Exact)?;
         }
         Ok(Self {
             decoder,
@@ -606,11 +614,12 @@ impl ClipSource {
             produced: 0,
             frame_rate,
             one_to_one: (src_fps - frame_rate).abs() <= 1e-3,
-            base: clip.in_point.unwrap_or(Duration::ZERO),
+            base,
             held: None,
             held_at: Duration::ZERO,
             pending: None,
             eof: false,
+            lead_slots: 0,
         })
     }
 
@@ -653,6 +662,27 @@ impl ClipSource {
                 self.eof = true;
                 return Ok(None);
             };
+            // A picture that starts whole frames after the clip's origin (its sound
+            // starting first) keeps that lead: the first frame covers it, as on the
+            // CPU route. A lead under one frame is absorbed, so frames still go one to
+            // a slot (#1997).
+            if self.produced == 0 {
+                let lead = frame.timestamp().as_duration().saturating_sub(self.base);
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                {
+                    self.lead_slots = ((lead.as_secs_f64() + crate::derive::SLOT_TOLERANCE_SECS)
+                        * self.frame_rate)
+                        .floor()
+                        .max(0.0) as u64;
+                }
+            }
+            if self.lead_slots > 0 {
+                self.lead_slots -= 1;
+                self.held = Some(frame.clone());
+                self.pending = Some((frame, Duration::ZERO));
+                self.produced += 1;
+                return Ok(self.held.as_ref().map(Pulled::Held));
+            }
             // Decode one ahead only when more outputs are owed, so a frame can be kept
             // for holding without copying every frame: the one before end-of-file is
             // the one that stays.

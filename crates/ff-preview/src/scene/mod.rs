@@ -225,6 +225,7 @@ impl ScenePlayer {
             out_point: Option<Duration>,
             /// The source's own end, in source PTS; `None` for a generated source.
             src_end: Option<Duration>,
+            source_start: Duration,
             xfade_dur: Duration,
             xfade_kind: Option<XfadeTransition>,
             video_handle: Duration,
@@ -260,7 +261,7 @@ impl ScenePlayer {
 
             // A file clip is probed; a generated (solid/text) clip is sized from the
             // canvas, bounded by its `out_point`, and carries no audio.
-            let (video_w, video_h, unscaled_dur, has_audio, src_end) =
+            let (video_w, video_h, unscaled_dur, has_audio, src_end, start) =
                 if let Some(path) = p.source.as_file() {
                     let info = ff_probe::open(path)?;
                     let dur = p.out_point.map_or_else(
@@ -278,8 +279,11 @@ impl ScenePlayer {
                     // `None` rather than falling back to the container: a false
                     // positive here turns the guard in `pacing_test` into a permanent
                     // skip, which is worse than not reporting.
-                    let src_end = video.and_then(ff_format::VideoStreamInfo::duration);
-                    (w, h, dur, info.has_audio(), src_end)
+                    let start = info.start_time();
+                    let src_end = video
+                        .and_then(ff_format::VideoStreamInfo::duration)
+                        .map(|end| end + start);
+                    (w, h, dur, info.has_audio(), src_end, start)
                 } else {
                     (
                         canvas.0,
@@ -287,6 +291,7 @@ impl ScenePlayer {
                         generated_span(p.out_point, in_pt),
                         false,
                         None,
+                        Duration::ZERO,
                     )
                 };
             let clip_dur = if (speed - 1.0).abs() < 1e-9 {
@@ -297,12 +302,17 @@ impl ScenePlayer {
 
             has_any_audio |= has_audio;
 
+            // Lengths above are on the scene's clock, measured from the file's first
+            // frame; the points the decoder seeks to and compares frame timestamps
+            // with are on the source's own, which a file can start seconds into, as
+            // the export reads them (#1997).
             probes.push(ProbeResult {
                 source: p.source.clone(),
-                in_pt,
+                in_pt: in_pt + start,
                 clip_dur,
                 offset: p.offset,
-                out_point: p.out_point,
+                out_point: p.out_point.map(|out| out + start),
+                source_start: start,
                 src_end,
                 xfade_dur: p.xfade_dur,
                 xfade_kind: p.xfade_kind,
@@ -375,6 +385,7 @@ impl ScenePlayer {
                 timeline_end,
                 in_point: p.in_pt,
                 out_point: p.out_point,
+                source_start: p.source_start,
                 src_end: p.src_end,
                 last_src_pts: None,
                 xfade_dur: p.xfade_dur,
@@ -406,7 +417,7 @@ impl ScenePlayer {
                 let in_pt = p.in_point;
                 // File clip: probe. Generated (solid/text) clip: canvas-sized, bounded
                 // by `out_point`, no audio.
-                let (clip_dur, has_audio, src_end) = match p.source.as_file() {
+                let (clip_dur, has_audio, src_end, start) = match p.source.as_file() {
                     Some(path) => {
                         let info = ff_probe::open(path)?;
                         let dur = p.out_point.map_or_else(
@@ -419,11 +430,21 @@ impl ScenePlayer {
                             // The video stream's duration, not the container's; see
                             // the primary-track probe above.
                             info.primary_video()
-                                .and_then(ff_format::VideoStreamInfo::duration),
+                                .and_then(ff_format::VideoStreamInfo::duration)
+                                .map(|end| end + info.start_time()),
+                            info.start_time(),
                         )
                     }
-                    None => (generated_span(p.out_point, in_pt), false, None),
+                    None => (
+                        generated_span(p.out_point, in_pt),
+                        false,
+                        None,
+                        Duration::ZERO,
+                    ),
                 };
+                // On the source's own clock from here, as on the base track.
+                let in_pt = in_pt + start;
+                let out_point = p.out_point.map(|out| out + start);
                 let timeline_start = p.offset;
                 let timeline_end = timeline_start + clip_dur;
                 let decode_buf = open_clip_video_source(
@@ -459,6 +480,7 @@ impl ScenePlayer {
                         timeline_start,
                         timeline_end,
                         in_point: in_pt,
+                        source_start: start,
                         fade_in: p.fade_in,
                         fade_out: p.fade_out,
                         clip_dur,
@@ -476,7 +498,8 @@ impl ScenePlayer {
                     timeline_start,
                     timeline_end,
                     in_point: in_pt,
-                    out_point: p.out_point,
+                    out_point,
+                    source_start: start,
                     src_end,
                     last_src_pts: None,
                     xfade_dur: Duration::ZERO,
@@ -514,6 +537,9 @@ impl ScenePlayer {
                     || info.duration().saturating_sub(in_pt),
                     |op| op.saturating_sub(in_pt),
                 );
+                // On the source's own clock from here, as on the base track.
+                let source_start = info.start_time();
+                let in_pt = in_pt + source_start;
                 let timeline_start = p.offset;
                 let timeline_end = timeline_start + clip_dur;
                 // Lazily create the mixer if no V1 clip had audio.
@@ -543,6 +569,7 @@ impl ScenePlayer {
                     timeline_start,
                     timeline_end,
                     in_point: in_pt,
+                    source_start,
                     fade_in: p.fade_in,
                     fade_out: p.fade_out,
                     clip_dur,

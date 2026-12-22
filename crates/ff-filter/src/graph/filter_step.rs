@@ -92,6 +92,16 @@ pub enum FilterStep {
     /// frames keeps the picture in step with sound cut at the same point. The first
     /// frame starts at zero so the stream has a picture from its first instant.
     FromInPoint { seconds: f64 },
+    /// [`FromInPoint`](Self::FromInPoint) for a source at the output's own rate:
+    /// time is counted from `seconds` plus the part of the first frame's distance
+    /// from it that is less than one `interval`
+    /// (`setpts=if(eq(N,0),0,PTS-round(seconds/TB)-mod(STARTPTS-round(seconds/TB),round(interval/TB)))`).
+    ///
+    /// Frames then fall on the output's slot boundaries, one per slot, while a lead
+    /// of whole frames before the first one is kept (the first frame covers it). At
+    /// one rate, counting from the cut itself shows the first frame twice and drops
+    /// the last whenever the cut falls between two frames.
+    FromInPointOnGrid { seconds: f64, interval: f64 },
     /// Move every frame's timestamp earlier by `seconds`
     /// (`setpts=PTS-round({seconds}/TB)`).
     ///
@@ -1383,7 +1393,8 @@ impl FilterStep {
             Self::ResetPts
             | Self::OffsetPts { .. }
             | Self::EarlierPts { .. }
-            | Self::FromInPoint { .. } => "setpts",
+            | Self::FromInPoint { .. }
+            | Self::FromInPointOnGrid { .. } => "setpts",
             Self::Scale { .. } => "scale",
             Self::Crop { .. } => "crop",
             Self::Overlay { .. } => "overlay",
@@ -1594,6 +1605,9 @@ impl FilterStep {
             Self::OffsetPts { seconds } => format!("PTS+round({seconds}/TB)"),
             Self::EarlierPts { seconds } => format!("PTS-round({seconds}/TB)"),
             Self::FromInPoint { seconds } => format!("if(eq(N,0),0,PTS-round({seconds}/TB))"),
+            Self::FromInPointOnGrid { seconds, interval } => format!(
+                "if(eq(N,0),0,PTS-round({seconds}/TB)-mod(STARTPTS-round({seconds}/TB),round({interval}/TB)))"
+            ),
             Self::Scale {
                 width,
                 height,
@@ -2907,6 +2921,19 @@ mod tests {
         let step = FilterStep::EarlierPts { seconds: 0.001 };
         assert_eq!(step.filter_name(), "setpts");
         assert_eq!(step.args(), "PTS-round(0.001/TB)");
+    }
+
+    #[test]
+    fn from_in_point_on_grid_should_absorb_less_than_one_interval_of_the_first_frames_lead() {
+        let step = FilterStep::FromInPointOnGrid {
+            seconds: 0.5,
+            interval: 0.04,
+        };
+        assert_eq!(step.filter_name(), "setpts");
+        assert_eq!(
+            step.args(),
+            "if(eq(N,0),0,PTS-round(0.5/TB)-mod(STARTPTS-round(0.5/TB),round(0.04/TB)))"
+        );
     }
 
     #[test]

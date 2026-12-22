@@ -97,8 +97,11 @@ impl SceneRunner {
             };
             self.clips[i].timeline_start = p.offset;
             self.clips[i].timeline_end = p.offset + new_dur;
-            self.clips[i].in_point = p.in_point;
-            self.clips[i].out_point = p.out_point;
+            // The scene measures from the file's first frame; the runner compares
+            // with frame timestamps, on the file's own clock (#1997).
+            let start = self.clips[i].source_start;
+            self.clips[i].in_point = p.in_point + start;
+            self.clips[i].out_point = p.out_point.map(|out| out + start);
             self.clips[i].speed = new_speed;
             self.clips[i].xfade_dur = p.xfade_dur;
             self.clips[i].xfade_kind = p.xfade_kind;
@@ -106,7 +109,7 @@ impl SceneRunner {
             rebuild_held_on_resize(
                 &mut self.clips[i].decode_buf,
                 &p.source,
-                p.in_point,
+                p.in_point + start,
                 canvas,
                 fps,
             );
@@ -126,12 +129,13 @@ impl SceneRunner {
                             .map_or(old_dur, |op| op.saturating_sub(p.in_point));
                         layer.clips[j].timeline_start = p.offset;
                         layer.clips[j].timeline_end = p.offset + new_dur;
-                        layer.clips[j].in_point = p.in_point;
-                        layer.clips[j].out_point = p.out_point;
+                        let start = layer.clips[j].source_start;
+                        layer.clips[j].in_point = p.in_point + start;
+                        layer.clips[j].out_point = p.out_point.map(|out| out + start);
                         rebuild_held_on_resize(
                             &mut layer.clips[j].decode_buf,
                             &p.source,
-                            p.in_point,
+                            p.in_point + start,
                             canvas,
                             fps,
                         );
@@ -162,7 +166,8 @@ impl SceneRunner {
                 };
                 self.audio_only_tracks[i].timeline_start = *new_tl_start;
                 self.audio_only_tracks[i].timeline_end = *new_tl_start + new_dur;
-                self.audio_only_tracks[i].in_point = *new_in;
+                self.audio_only_tracks[i].in_point =
+                    *new_in + self.audio_only_tracks[i].source_start;
             }
         }
 

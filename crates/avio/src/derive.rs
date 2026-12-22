@@ -239,6 +239,9 @@ pub(crate) struct Placement {
     /// The clip's display size when its pixels are not square, from
     /// `timeline::clip_display_size`; `None` for square, untagged or unprobed sources.
     pub(crate) display_size: Option<(u32, u32)>,
+    /// The source's frame rate, from `timeline::clip_source_rate`; `None` for a
+    /// generated or unprobed source.
+    pub(crate) source_rate: Option<f64>,
 }
 
 /// How far a frame's timestamp may sit past a slot boundary and still count as starting
@@ -380,6 +383,7 @@ pub(crate) fn video_layer(
         transition: transition_dur,
         handle,
         display_size,
+        source_rate,
     } = *placement;
     // Timeline trim is emitted first so it precedes everything timing-sensitive, and
     // the clip's placement on the timeline is emitted last of the temporal steps: the
@@ -410,11 +414,26 @@ pub(crate) fn video_layer(
         // no in-point counts from its first frame, because an in-point is read on the
         // source's own clock and a source whose first frame is past zero would
         // otherwise hold that frame for the whole gap.
-        layer_effects.push(match clip.in_point {
-            Some(d) if !d.is_zero() => FilterStep::FromInPoint {
-                seconds: d.as_secs_f64(),
-            },
-            _ => FilterStep::ResetPts,
+        //
+        // At the output's own rate the frames go one to a slot, as the GPU route
+        // places them: counting from a cut between two frames would show the first
+        // twice and drop the last, so the part of the first frame's lead under one
+        // frame is absorbed. A lead of whole frames, a picture that starts after its
+        // sound, is kept (#1997).
+        let in_secs = clip.in_point.map_or(0.0, |d| d.as_secs_f64());
+        let one_to_one = (clip.playback_rate() - 1.0).abs() <= 1e-9
+            && frame_rate.is_finite()
+            && frame_rate > 0.0
+            && source_rate.is_some_and(|r| (r - frame_rate).abs() <= 1e-3);
+        layer_effects.push(if one_to_one {
+            FilterStep::FromInPointOnGrid {
+                seconds: in_secs,
+                interval: 1.0 / frame_rate,
+            }
+        } else if in_secs > 0.0 {
+            FilterStep::FromInPoint { seconds: in_secs }
+        } else {
+            FilterStep::ResetPts
         });
     }
     let rate = clip.playback_rate();
@@ -972,6 +991,7 @@ mod tests {
                 transition: Duration::from_millis(500),
                 handle: Duration::ZERO,
                 display_size: None,
+                source_rate: None,
             },
             None,
             false,
@@ -1221,6 +1241,7 @@ mod tests {
                 transition: Duration::ZERO,
                 handle: Duration::from_millis(500),
                 display_size: None,
+                source_rate: None,
             },
             None,
             false,
@@ -1258,6 +1279,7 @@ mod tests {
                 transition: Duration::ZERO,
                 handle: Duration::from_millis(500),
                 display_size: None,
+                source_rate: None,
             },
             None,
             false,
@@ -1296,6 +1318,7 @@ mod tests {
                 transition: Duration::from_millis(500),
                 handle: Duration::ZERO,
                 display_size: None,
+                source_rate: None,
             },
             None,
             false,
@@ -2142,6 +2165,7 @@ mod tests {
                 transition: Duration::ZERO,
                 handle,
                 display_size: None,
+                source_rate: None,
             },
             None,
             still,

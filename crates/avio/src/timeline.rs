@@ -787,9 +787,17 @@ impl Timeline {
                         },
                     );
 
+                    // The file decoded for the picture: the proxy when there is one,
+                    // which has its own clock and rate.
+                    let (start, source_rate) = proxy
+                        .as_ref()
+                        .map(|p| p.path.as_path())
+                        .or_else(|| clip.source_path())
+                        .map_or((Duration::ZERO, None), file_timing);
+
                     // Per-clip editorial interpretation → layer lives in `derive`.
                     composer = composer.add_layer(derive::video_layer(
-                        clip,
+                        &on_source_clock(clip, start),
                         track_idx,
                         &track.automation,
                         canvas_width,
@@ -800,6 +808,7 @@ impl Timeline {
                             transition: transition_dur,
                             handle,
                             display_size: clip_display_size(clip),
+                            source_rate,
                         },
                         proxy,
                         clip_is_still(clip),
@@ -889,7 +898,7 @@ impl Timeline {
                         continue;
                     }
                     mixer = mixer.add_track(derive::audio_track(
-                        clip,
+                        &on_source_clock(clip, source_start(clip)),
                         &track.automation,
                         audio_fade_out_eff_dur(clip),
                     ));
@@ -1059,6 +1068,47 @@ pub(crate) fn clip_is_still(clip: &Clip) -> bool {
             false
         }
     }
+}
+
+/// Where a file's own clock stands at its first frame (the container's start time),
+/// and its video stream's frame rate; zero and `None` for a file that cannot be
+/// probed or has no video.
+pub(crate) fn file_timing(path: &Path) -> (Duration, Option<f64>) {
+    ff_probe::open(path).map_or((Duration::ZERO, None), |info| {
+        (
+            info.start_time(),
+            info.video_streams()
+                .first()
+                .map(ff_format::VideoStreamInfo::fps),
+        )
+    })
+}
+
+/// [`file_timing`]'s start for a clip's source, zero for a generated one.
+pub(crate) fn source_start(clip: &Clip) -> Duration {
+    clip.source_path()
+        .map_or(Duration::ZERO, |src| file_timing(src).0)
+}
+
+/// `clip` with its in- and out-points read on its source's own clock, for the steps
+/// that cut frames by their timestamps.
+///
+/// The model measures a clip from its file's first frame, as a player shows it: a
+/// transport stream cut mid-broadcast keeps the clock it was recorded on, and its
+/// first frame can sit seconds in. Everything else (lengths, handles, the canvas)
+/// stays on the model's clock, so the shift is made only where a trim or a seek
+/// reads the source's timestamps (#1997).
+///
+/// `start` is the clock of the file actually decoded, which for a proxied picture is
+/// the proxy's rather than the original's.
+pub(crate) fn on_source_clock(clip: &Clip, start: Duration) -> std::borrow::Cow<'_, Clip> {
+    if start.is_zero() {
+        return std::borrow::Cow::Borrowed(clip);
+    }
+    let mut shifted = clip.clone();
+    shifted.in_point = Some(clip.in_point.unwrap_or_default() + start);
+    shifted.out_point = clip.out_point.map(|out| out + start);
+    std::borrow::Cow::Owned(shifted)
 }
 
 /// Sets a file clip's out-point to its file's end when it has none, reading the end
@@ -1363,7 +1413,7 @@ fn mix_tracks_with_effects(
                 continue;
             }
             sub = sub.add_track(derive::audio_track(
-                clip,
+                &on_source_clock(clip, source_start(clip)),
                 &track.automation,
                 audio_fade_out_eff_dur(clip),
             ));

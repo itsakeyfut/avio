@@ -146,10 +146,16 @@ pub(super) struct ClipState {
     pub(super) timeline_start: Duration,
     /// Global timeline position where this clip ends.
     pub(super) timeline_end: Duration,
-    /// Source-file PTS at which this clip starts (= `Clip::in_point`).
+    /// Source-file PTS at which this clip starts: the scene's in-point, which is
+    /// measured from the file's first frame, plus `source_start`.
     pub(super) in_point: Duration,
-    /// Source-file PTS at which this clip ends (`None` = play to EOF).
+    /// Source-file PTS at which this clip ends (`None` = play to EOF), on the same
+    /// clock as `in_point`.
     pub(super) out_point: Option<Duration>,
+    /// Where the file's own clock stands at its first frame, added to the scene's
+    /// points to compare them with frame timestamps; zero for a generated source.
+    /// Kept so a layout update can do the same (#1997).
+    pub(super) source_start: Duration,
     /// The source's own end, as probed at open, in source-file PTS. `None` for a
     /// generated (solid/text) source, which has no file and so cannot stop early.
     ///
@@ -342,7 +348,10 @@ pub(super) struct AudioOnlyTrack {
     pub(super) source: PathBuf,
     pub(super) timeline_start: Duration,
     pub(super) timeline_end: Duration,
+    /// On the source's own clock, as `ClipState::in_point`.
     pub(super) in_point: Duration,
+    /// As `ClipState::source_start`.
+    pub(super) source_start: Duration,
     /// Per-clip audio fade-in duration (`Duration::ZERO` = no fade).
     pub(super) fade_in: Duration,
     /// Per-clip audio fade-out duration (`Duration::ZERO` = no fade).
