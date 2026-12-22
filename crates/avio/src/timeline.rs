@@ -631,6 +631,20 @@ impl Timeline {
             }
         }
 
+        // Both routes read a clip's length to fill exactly its slots: the CPU route's
+        // frame-slot cap and the GPU route's budget. A clip with no out-point has none
+        // in the model, and its last frame then covers only the first of the slots it
+        // should (#1991), so its end is read from the file here, once, for both routes.
+        let video_tracks: Vec<Track> = video_tracks
+            .into_iter()
+            .map(|mut track| {
+                for clip in &mut track.clips {
+                    bound_to_file_end(clip);
+                }
+                track
+            })
+            .collect();
+
         // GPU export decision (Br4, #1627): an eligible single-track timeline with an
         // available adapter composites on the GPU; otherwise the CPU
         // MultiTrackComposer path below runs unchanged. Decided here so the CPU
@@ -992,6 +1006,28 @@ pub(crate) fn clip_is_still(clip: &Clip) -> bool {
             false
         }
     }
+}
+
+/// Sets a file clip's out-point to its file's end when it has none, reading the end
+/// the way `composition_end` does, so the canvas and the layer count the same slots.
+///
+/// A still is left alone, because it holds already, and so is a source that cannot be
+/// read: it keeps the open end it had.
+fn bound_to_file_end(clip: &mut Clip) {
+    if clip.out_point.is_some() || clip_is_still(clip) {
+        return;
+    }
+    let Some(end) = clip
+        .source_path()
+        .and_then(|src| VideoDecoder::open(src).build().ok())
+        .map(|d| d.duration())
+        .filter(|end| !end.is_zero())
+    else {
+        return;
+    };
+    // Both edges: a clip's length is known only when both are set.
+    clip.in_point = Some(clip.in_point.unwrap_or_default());
+    clip.out_point = Some(end);
 }
 
 /// Refuses a frame-rate override whose recorded file rate is no longer the source's.
