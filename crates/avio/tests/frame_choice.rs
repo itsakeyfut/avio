@@ -337,6 +337,42 @@ fn a_clip_with_no_in_point_should_count_from_the_first_frame_of_a_source_that_st
     assert_eq!(&shown[..15], (15..30).collect::<Vec<i64>>().as_slice());
 }
 
+#[test]
+fn a_cut_between_frames_at_the_timelines_rate_should_show_each_frame_once_on_both_routes() {
+    #[cfg(feature = "gpu")]
+    fixtures::route::install();
+    // At one rate the frames go one to a slot from the first kept one; counting from
+    // the cut itself showed that frame twice and dropped the last (#1997). Mutation:
+    // `FromInPoint` in place of `FromInPointOnGrid` at one rate starts 2, 2, 3.
+    #[cfg(feature = "gpu")]
+    let gpu = avio::GpuCompositor::new().is_some();
+    #[cfg(not(feature = "gpu"))]
+    let gpu = false;
+    let Some((src, _g)) = source("in_one_rate", "mp4", 30, 30) else {
+        return;
+    };
+    for cpu in [true, false] {
+        if !cpu && !gpu {
+            continue;
+        }
+        let tag = format!("in_one_rate_{cpu}");
+        let Some(shown) = render(&tag, cut_clip(&src, 50), 30, cpu) else {
+            return;
+        };
+        #[cfg(feature = "gpu")]
+        if !cpu {
+            let routes = fixtures::route::taken();
+            assert!(
+                routes
+                    .last()
+                    .is_some_and(|r| r.starts_with("export compositor path=gpu")),
+                "the cut clip has to take the GPU route: {routes:?}"
+            );
+        }
+        assert_eq!(shown, (2..17).collect::<Vec<i64>>(), "cpu: {cpu}");
+    }
+}
+
 #[cfg(feature = "gpu")]
 #[test]
 fn the_gpu_route_should_count_a_clip_from_its_in_point() {
