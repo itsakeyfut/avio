@@ -156,6 +156,11 @@ pub(super) struct ClipState {
     /// points to compare them with frame timestamps; zero for a generated source.
     /// Kept so a layout update can do the same (#1997).
     pub(super) source_start: Duration,
+    /// Set when the clip's frames are placed by index: how its sound is read (#1988).
+    pub(super) stretch: Option<SoundStretch>,
+    /// The rate its frames are placed at by index, as the scene gave it; a layout
+    /// update has to keep it, because the decoder was opened for it.
+    pub(super) frame_index_rate: Option<f64>,
     /// The source's own end, as probed at open, in source-file PTS. `None` for a
     /// generated (solid/text) source, which has no file and so cannot stop early.
     ///
@@ -313,6 +318,53 @@ impl LavfiOverlayState {
     }
 }
 
+/// A clip's sound read against a picture placed by frame index (#1988): a position
+/// `t` on the clip's clock is read at `first + t * k`, and the sound plays `k` times
+/// as fast, so it starts and ends with the re-timed picture.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct SoundStretch {
+    pub(super) first: Duration,
+    pub(super) k: f64,
+}
+
+impl SoundStretch {
+    /// The stretch for a file whose frames, at `times`, are placed at `n / rate`;
+    /// `None` when there are too few frames to measure a span.
+    #[allow(clippy::cast_precision_loss)]
+    pub(super) fn new(times: &[Duration], rate: f64) -> Option<Self> {
+        let (first, last) = (*times.first()?, *times.last()?);
+        if times.len() < 2 || rate <= 0.0 {
+            return None;
+        }
+        let real = last.saturating_sub(first).as_secs_f64() + 1.0 / rate;
+        Some(Self {
+            first,
+            k: real / (times.len() as f64 / rate),
+        })
+    }
+
+    /// `start` and `fades`, given on the clip's clock, moved onto the file's.
+    pub(super) fn apply(
+        self,
+        start: Duration,
+        fades: AudioFadeConfig,
+    ) -> (Duration, AudioFadeConfig) {
+        let own = |t: Duration| self.first + t.mul_f64(self.k);
+        (
+            own(start),
+            AudioFadeConfig {
+                fade_in: fades.fade_in.mul_f64(self.k),
+                fade_out: fades.fade_out.mul_f64(self.k),
+                clip_dur: fades.clip_dur.mul_f64(self.k),
+                in_point: own(fades.in_point),
+                speed: fades.speed * self.k,
+                pitch: fades.pitch,
+                stretch: None,
+            },
+        )
+    }
+}
+
 /// Fade-in / fade-out parameters forwarded to
 /// [`spawn_audio_track_thread`](super::audio_resampling::spawn_audio_track_thread).
 #[derive(Clone, Copy)]
@@ -329,9 +381,21 @@ pub(super) struct AudioFadeConfig {
     /// Per-clip pitch shift in semitones (`0.0` = none). Applied duration-preserving
     /// by the audio thread, before the speed resample.
     pub(super) pitch: f64,
+    /// Set for a clip placed by frame index: every time above is on the clip's
+    /// clock, and the thread moves them onto the file's.
+    pub(super) stretch: Option<SoundStretch>,
 }
 
 impl AudioFadeConfig {
+    /// `start` and these settings moved onto the file's clock when the sound is
+    /// stretched, as they are otherwise.
+    pub(super) fn on_file_clock(self, start: Duration) -> (Duration, Self) {
+        match self.stretch {
+            Some(stretch) => stretch.apply(start, self),
+            None => (start, self),
+        }
+    }
+
     pub(super) const NONE: Self = Self {
         fade_in: Duration::ZERO,
         fade_out: Duration::ZERO,
@@ -339,6 +403,7 @@ impl AudioFadeConfig {
         in_point: Duration::ZERO,
         speed: 1.0,
         pitch: 0.0,
+        stretch: None,
     };
 }
 
@@ -352,6 +417,10 @@ pub(super) struct AudioOnlyTrack {
     pub(super) in_point: Duration,
     /// As `ClipState::source_start`.
     pub(super) source_start: Duration,
+    /// As `ClipState::stretch`.
+    pub(super) stretch: Option<SoundStretch>,
+    /// As `ClipState::frame_index_rate`.
+    pub(super) frame_index_rate: Option<f64>,
     /// Per-clip audio fade-in duration (`Duration::ZERO` = no fade).
     pub(super) fade_in: Duration,
     /// Per-clip audio fade-out duration (`Duration::ZERO` = no fade).
@@ -390,6 +459,7 @@ impl AudioOnlyTrack {
                 in_point: self.in_point,
                 speed: self.speed,
                 pitch: self.pitch,
+                stretch: self.stretch,
             },
         );
         self.cancel = Some(cancel);
@@ -511,5 +581,42 @@ mod tests {
         st.pending = Some(stamped(4, 4, 10));
         assert_eq!(st.advance_to(Duration::from_secs(1)), Some((8, 8)));
         assert!(st.pending.is_some(), "the future frame is held for later");
+    }
+}
+
+#[cfg(test)]
+mod sound_stretch_tests {
+    use super::*;
+
+    #[test]
+    fn sound_stretch_should_move_the_clips_clock_onto_the_files_span() {
+        // Four frames placed at 10 fps span 400 ms; their own times run from 100 ms
+        // to 700 ms, plus a frame, 700 ms. Mutation: handing the times through
+        // unchanged plays the sound at the placed clock, ending early.
+        let times: Vec<Duration> = [100, 200, 400, 700]
+            .into_iter()
+            .map(Duration::from_millis)
+            .collect();
+        let stretch = SoundStretch::new(&times, 10.0).unwrap();
+        assert!((stretch.k - 1.75).abs() < 1e-9, "{}", stretch.k);
+        let (start, fades) = stretch.apply(
+            Duration::from_millis(200),
+            AudioFadeConfig {
+                in_point: Duration::from_millis(100),
+                clip_dur: Duration::from_millis(300),
+                ..AudioFadeConfig::NONE
+            },
+        );
+        assert_eq!(start, Duration::from_millis(450));
+        assert_eq!(fades.in_point, Duration::from_millis(275));
+        assert_eq!(fades.clip_dur, Duration::from_millis(525));
+        assert!((fades.speed - 1.75).abs() < 1e-9);
+        assert!(fades.stretch.is_none(), "applied once");
+    }
+
+    #[test]
+    fn sound_stretch_should_need_two_frames() {
+        assert!(SoundStretch::new(&[Duration::ZERO], 30.0).is_none());
+        assert!(SoundStretch::new(&[], 30.0).is_none());
     }
 }

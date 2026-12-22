@@ -29,7 +29,7 @@ mod runner_layout;
 mod state;
 mod types;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -54,7 +54,7 @@ use ff_filter::{AnimatedValue, SolidSource, TextSource, XfadeTransition};
 use ff_format::VideoFrame;
 use state::{
     AudioFadeConfig, AudioOnlyTrack, ClipState, ClipVideoSource, LavfiOverlayState, OverlayLayer,
-    db_to_linear,
+    SoundStretch, db_to_linear,
 };
 
 /// Resolves the canvas size for generated (solid/text) sources: the explicit scene
@@ -122,6 +122,33 @@ fn generated_span(out_point: Option<Duration>, in_pt: Duration) -> Duration {
     }
 }
 
+/// A file's frame times and the rate its frames are placed at by index, for a clip
+/// placed that way (#1988).
+type IndexTimes = (Vec<Duration>, f64);
+
+/// A scene point of a clip, on the clock its frames are compared on: the file's own
+/// for a clip read by timestamp, the placed frames' stamps for one placed by index.
+fn on_frame_clock(t: Duration, start: Duration, index: Option<&IndexTimes>) -> Duration {
+    match index {
+        Some((_, rate)) => crate::playback::decode_buffer::snap_to_placed_frame(t, *rate),
+        None => t + start,
+    }
+}
+
+/// Reads the frame times of `path` when its clip is placed by frame index.
+fn frame_index(path: &Path, rate: Option<f64>) -> Result<Option<IndexTimes>, PreviewError> {
+    match rate.filter(|r| *r > 0.0) {
+        Some(rate) => Ok(Some((ff_probe::frame_times(path)?, rate))),
+        None => Ok(None),
+    }
+}
+
+/// How long a file placed by frame index lasts on that clock.
+#[allow(clippy::cast_precision_loss)]
+fn index_length((times, rate): &IndexTimes) -> Duration {
+    Duration::from_secs_f64(times.len() as f64 / rate)
+}
+
 /// Opens the per-clip video source: a decoding [`DecodeBuffer`] seeked to `in_pt`
 /// for a file, or a constant [`Held`](ClipVideoSource::Held) frame (built at
 /// `cw`x`ch`) for a generated source.
@@ -132,10 +159,15 @@ fn open_clip_video_source(
     ch: u32,
     fps: f64,
     source_range: Option<ff_format::ColorRange>,
+    index: Option<IndexTimes>,
 ) -> Result<ClipVideoSource, PreviewError> {
     match source.as_file() {
         Some(path) => {
-            let mut buf = DecodeBuffer::open(path).color_range(source_range).build()?;
+            let mut builder = DecodeBuffer::open(path).color_range(source_range);
+            if let Some((times, rate)) = index {
+                builder = builder.frame_index(times, rate);
+            }
+            let mut buf = builder.build()?;
             if in_pt > Duration::ZERO {
                 buf.seek(in_pt)?;
             }
@@ -226,6 +258,7 @@ impl ScenePlayer {
             /// The source's own end, in source PTS; `None` for a generated source.
             src_end: Option<Duration>,
             source_start: Duration,
+            frame_index: Option<IndexTimes>,
             xfade_dur: Duration,
             xfade_kind: Option<XfadeTransition>,
             video_handle: Duration,
@@ -261,11 +294,15 @@ impl ScenePlayer {
 
             // A file clip is probed; a generated (solid/text) clip is sized from the
             // canvas, bounded by its `out_point`, and carries no audio.
-            let (video_w, video_h, unscaled_dur, has_audio, src_end, start) =
+            let (video_w, video_h, unscaled_dur, has_audio, src_end, start, index) =
                 if let Some(path) = p.source.as_file() {
                     let info = ff_probe::open(path)?;
+                    let index = frame_index(path, p.frame_index_rate)?;
+                    // A clip placed by frame index lasts as long as its frames do on
+                    // that clock, not as its file's timestamps run (#1988).
+                    let length = index.as_ref().map_or_else(|| info.duration(), index_length);
                     let dur = p.out_point.map_or_else(
-                        || info.duration().saturating_sub(in_pt),
+                        || length.saturating_sub(in_pt),
                         |op| op.saturating_sub(in_pt),
                     );
                     let video = info.primary_video();
@@ -279,11 +316,19 @@ impl ScenePlayer {
                     // `None` rather than falling back to the container: a false
                     // positive here turns the guard in `pacing_test` into a permanent
                     // skip, which is worse than not reporting.
-                    let start = info.start_time();
-                    let src_end = video
-                        .and_then(ff_format::VideoStreamInfo::duration)
-                        .map(|end| end + start);
-                    (w, h, dur, info.has_audio(), src_end, start)
+                    // The index clock starts at the file's first frame by construction.
+                    let start = if index.is_some() {
+                        Duration::ZERO
+                    } else {
+                        info.start_time()
+                    };
+                    let src_end = match &index {
+                        Some(index) => Some(index_length(index)),
+                        None => video
+                            .and_then(ff_format::VideoStreamInfo::duration)
+                            .map(|end| end + start),
+                    };
+                    (w, h, dur, info.has_audio(), src_end, start, index)
                 } else {
                     (
                         canvas.0,
@@ -292,6 +337,7 @@ impl ScenePlayer {
                         false,
                         None,
                         Duration::ZERO,
+                        None,
                     )
                 };
             let clip_dur = if (speed - 1.0).abs() < 1e-9 {
@@ -308,11 +354,14 @@ impl ScenePlayer {
             // the export reads them (#1997).
             probes.push(ProbeResult {
                 source: p.source.clone(),
-                in_pt: in_pt + start,
+                in_pt: on_frame_clock(in_pt, start, index.as_ref()),
                 clip_dur,
                 offset: p.offset,
-                out_point: p.out_point.map(|out| out + start),
+                out_point: p
+                    .out_point
+                    .map(|out| on_frame_clock(out, start, index.as_ref())),
                 source_start: start,
+                frame_index: index,
                 src_end,
                 xfade_dur: p.xfade_dur,
                 xfade_kind: p.xfade_kind,
@@ -358,6 +407,7 @@ impl ScenePlayer {
                 p.video_h,
                 fps,
                 p.source_range,
+                p.frame_index.clone(),
             )?;
 
             // Apply a static V1 audio gain once at open; an animated gain is driven
@@ -386,6 +436,11 @@ impl ScenePlayer {
                 in_point: p.in_pt,
                 out_point: p.out_point,
                 source_start: p.source_start,
+                stretch: p
+                    .frame_index
+                    .as_ref()
+                    .and_then(|(times, rate)| SoundStretch::new(times, *rate)),
+                frame_index_rate: clip_list[i].frame_index_rate,
                 src_end: p.src_end,
                 last_src_pts: None,
                 xfade_dur: p.xfade_dur,
@@ -417,34 +472,48 @@ impl ScenePlayer {
                 let in_pt = p.in_point;
                 // File clip: probe. Generated (solid/text) clip: canvas-sized, bounded
                 // by `out_point`, no audio.
-                let (clip_dur, has_audio, src_end, start) = match p.source.as_file() {
+                let (clip_dur, has_audio, src_end, start, index) = match p.source.as_file() {
                     Some(path) => {
                         let info = ff_probe::open(path)?;
+                        // Placed by frame index as on the base track (#1988).
+                        let index = frame_index(path, p.frame_index_rate)?;
+                        let length = index.as_ref().map_or_else(|| info.duration(), index_length);
                         let dur = p.out_point.map_or_else(
-                            || info.duration().saturating_sub(in_pt),
+                            || length.saturating_sub(in_pt),
                             |op| op.saturating_sub(in_pt),
                         );
-                        (
-                            dur,
-                            info.has_audio(),
+                        let start = if index.is_some() {
+                            Duration::ZERO
+                        } else {
+                            info.start_time()
+                        };
+                        let src_end = match &index {
+                            Some(index) => Some(index_length(index)),
                             // The video stream's duration, not the container's; see
                             // the primary-track probe above.
-                            info.primary_video()
+                            None => info
+                                .primary_video()
                                 .and_then(ff_format::VideoStreamInfo::duration)
-                                .map(|end| end + info.start_time()),
-                            info.start_time(),
-                        )
+                                .map(|end| end + start),
+                        };
+                        (dur, info.has_audio(), src_end, start, index)
                     }
                     None => (
                         generated_span(p.out_point, in_pt),
                         false,
                         None,
                         Duration::ZERO,
+                        None,
                     ),
                 };
-                // On the source's own clock from here, as on the base track.
-                let in_pt = in_pt + start;
-                let out_point = p.out_point.map(|out| out + start);
+                let stretch = index
+                    .as_ref()
+                    .and_then(|(times, rate)| SoundStretch::new(times, *rate));
+                // On the clock frames are compared on from here, as on the base track.
+                let in_pt = on_frame_clock(in_pt, start, index.as_ref());
+                let out_point = p
+                    .out_point
+                    .map(|out| on_frame_clock(out, start, index.as_ref()));
                 let timeline_start = p.offset;
                 let timeline_end = timeline_start + clip_dur;
                 let decode_buf = open_clip_video_source(
@@ -454,6 +523,7 @@ impl ScenePlayer {
                     canvas.1,
                     fps,
                     p.source_range,
+                    index,
                 )?;
                 if has_audio {
                     let mixer_ref = mixer_arc
@@ -481,6 +551,8 @@ impl ScenePlayer {
                         timeline_end,
                         in_point: in_pt,
                         source_start: start,
+                        stretch,
+                        frame_index_rate: p.frame_index_rate,
                         fade_in: p.fade_in,
                         fade_out: p.fade_out,
                         clip_dur,
@@ -500,6 +572,8 @@ impl ScenePlayer {
                     in_point: in_pt,
                     out_point,
                     source_start: start,
+                    stretch,
+                    frame_index_rate: p.frame_index_rate,
                     src_end,
                     last_src_pts: None,
                     xfade_dur: Duration::ZERO,
@@ -533,12 +607,23 @@ impl ScenePlayer {
                 if !info.has_audio() {
                     continue;
                 }
+                // A sound placed by frame index is stretched with its picture, and
+                // its points are on the index clock (#1988).
+                let index = frame_index(&p.source, p.frame_index_rate)?;
+                let length = index.as_ref().map_or_else(|| info.duration(), index_length);
                 let clip_dur = p.out_point.map_or_else(
-                    || info.duration().saturating_sub(in_pt),
+                    || length.saturating_sub(in_pt),
                     |op| op.saturating_sub(in_pt),
                 );
+                let stretch = index
+                    .as_ref()
+                    .and_then(|(times, rate)| SoundStretch::new(times, *rate));
                 // On the source's own clock from here, as on the base track.
-                let source_start = info.start_time();
+                let source_start = if index.is_some() {
+                    Duration::ZERO
+                } else {
+                    info.start_time()
+                };
                 let in_pt = in_pt + source_start;
                 let timeline_start = p.offset;
                 let timeline_end = timeline_start + clip_dur;
@@ -570,6 +655,8 @@ impl ScenePlayer {
                     timeline_end,
                     in_point: in_pt,
                     source_start,
+                    stretch,
+                    frame_index_rate: p.frame_index_rate,
                     fade_in: p.fade_in,
                     fade_out: p.fade_out,
                     clip_dur,
@@ -618,6 +705,7 @@ impl ScenePlayer {
                     AudioFadeConfig {
                         speed: clip0_speed,
                         pitch: clip0_pitch,
+                        stretch: clip_states[0].stretch,
                         ..AudioFadeConfig::NONE
                     },
                 );

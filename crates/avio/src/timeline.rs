@@ -796,6 +796,13 @@ impl Timeline {
                         .map_or((Duration::ZERO, None), file_timing);
 
                     // Per-clip editorial interpretation → layer lives in `derive`.
+                    // A clip placed by frame index is on the index clock, which starts
+                    // at the file's first frame by construction.
+                    let start = if index_override(clip).is_some() {
+                        Duration::ZERO
+                    } else {
+                        start
+                    };
                     composer = composer.add_layer(derive::video_layer(
                         &on_source_clock(clip, start),
                         track_idx,
@@ -898,7 +905,7 @@ impl Timeline {
                         continue;
                     }
                     mixer = mixer.add_track(derive::audio_track(
-                        &on_source_clock(clip, source_start(clip)),
+                        &sound_clock(clip),
                         &track.automation,
                         audio_fade_out_eff_dur(clip),
                     ));
@@ -1070,6 +1077,49 @@ pub(crate) fn clip_is_still(clip: &Clip) -> bool {
     }
 }
 
+/// The clip's frame-rate override when it places frames by index (#1988).
+pub(crate) fn index_override(clip: &Clip) -> Option<crate::FrameRateOverride> {
+    clip.interpretation.frame_rate.filter(|o| o.by_index())
+}
+
+/// How long `frames` frames last on the index clock: `frames / file`.
+fn index_clock_length(frames: usize, o: crate::FrameRateOverride) -> Duration {
+    #[allow(clippy::cast_precision_loss)]
+    Duration::from_secs_f64(frames as f64 / o.file.as_f64())
+}
+
+/// `clip` with its sound read against a picture placed by frame index (#1988).
+///
+/// The picture's frames are re-timed onto `n / file`, which a variable-rate file
+/// spans in a different length than its own timestamps do. The sound is continuous,
+/// so it is stretched linearly to that length: a position `t` on the clip's clock is
+/// read at `first + t * k`, `k` being the real span over the re-timed one, and the
+/// sound plays `k` times as fast. Start and end meet the picture; the uneven spacing
+/// in between is not followed. A clip not placed by index, or whose file cannot be
+/// read, is returned as it is.
+pub(crate) fn sound_on_index_clock(clip: &Clip) -> std::borrow::Cow<'_, Clip> {
+    let Some(o) = index_override(clip) else {
+        return std::borrow::Cow::Borrowed(clip);
+    };
+    let times = match clip.source_path().map(ff_probe::frame_times) {
+        Some(Ok(times)) if times.len() >= 2 => times,
+        Some(Err(e)) => {
+            log::warn!("sound left unstretched: cannot read frame times error={e}");
+            return std::borrow::Cow::Borrowed(clip);
+        }
+        _ => return std::borrow::Cow::Borrowed(clip),
+    };
+    let file = o.file.as_f64();
+    let first = times[0];
+    let real = times[times.len() - 1].saturating_sub(first).as_secs_f64() + 1.0 / file;
+    let k = real / index_clock_length(times.len(), o).as_secs_f64();
+    let mut stretched = clip.clone();
+    stretched.in_point = Some(first + clip.in_point.unwrap_or_default().mul_f64(k));
+    stretched.out_point = clip.out_point.map(|out| first + out.mul_f64(k));
+    stretched.speed = clip.speed * k;
+    std::borrow::Cow::Owned(stretched)
+}
+
 /// Where a file's own clock stands at its first frame (the container's start time),
 /// and its video stream's frame rate; zero and `None` for a file that cannot be
 /// probed or has no video.
@@ -1082,6 +1132,16 @@ pub(crate) fn file_timing(path: &Path) -> (Duration, Option<f64>) {
                 .map(ff_format::VideoStreamInfo::fps),
         )
     })
+}
+
+/// The clip as its sound is cut: stretched onto the index clock for a clip placed by
+/// frame index, otherwise moved onto its file's own clock.
+fn sound_clock(clip: &Clip) -> std::borrow::Cow<'_, Clip> {
+    if index_override(clip).is_some() {
+        sound_on_index_clock(clip)
+    } else {
+        on_source_clock(clip, source_start(clip))
+    }
 }
 
 /// [`file_timing`]'s start for a clip's source, zero for a generated one.
@@ -1120,12 +1180,9 @@ fn bound_to_file_end(clip: &mut Clip) {
     if clip.out_point.is_some() || clip_is_still(clip) {
         return;
     }
-    let Some(end) = clip
-        .source_path()
-        .and_then(|src| VideoDecoder::open(src).build().ok())
-        .map(|d| d.duration())
-        .filter(|end| !end.is_zero())
-    else {
+    // A clip placed by frame index ends where its last frame is placed on that
+    // clock, not where its file's timestamps end (#1988).
+    let Some(end) = source_length(clip).filter(|end| !end.is_zero()) else {
         return;
     };
     // Both edges: a clip's length is known only when both are set.
@@ -1360,16 +1417,26 @@ fn audio_fade_out_eff_dur(clip: &Clip) -> Option<Duration> {
         return None;
     }
     clip.duration().or_else(|| {
-        clip.source_path()
-            .and_then(|src| VideoDecoder::open(src).build().ok())
-            .map(|d| {
-                let total = d.duration();
-                match clip.in_point {
-                    Some(ip) => total.saturating_sub(ip),
-                    None => total,
-                }
-            })
+        // A clip placed by frame index runs to its index length, the clock its
+        // in-point is on (#1988).
+        source_length(clip).map(|total| match clip.in_point {
+            Some(ip) => total.saturating_sub(ip),
+            None => total,
+        })
     })
+}
+
+/// How long a file clip's source lasts on the clock its points are on: the index
+/// clock for a clip placed by frame index, the video stream's own length otherwise.
+/// `None` for a generated source or a file that cannot be read.
+pub(crate) fn source_length(clip: &Clip) -> Option<Duration> {
+    let src = clip.source_path()?;
+    match index_override(clip) {
+        Some(o) => ff_probe::frame_times(src)
+            .ok()
+            .map(|times| index_clock_length(times.len(), o)),
+        None => VideoDecoder::open(src).build().ok().map(|d| d.duration()),
+    }
 }
 
 /// Pulls a source-only audio graph to end-of-stream into a frame buffer, ticking
@@ -1413,7 +1480,7 @@ fn mix_tracks_with_effects(
                 continue;
             }
             sub = sub.add_track(derive::audio_track(
-                &on_source_clock(clip, source_start(clip)),
+                &sound_clock(clip),
                 &track.automation,
                 audio_fade_out_eff_dur(clip),
             ));
@@ -1885,6 +1952,7 @@ fn video_placement(
     };
     ff_preview::ScenePlacement {
         source_range: clip.interpretation.color_range,
+        frame_index_rate: index_override(clip).map(|o| o.file.as_f64()),
         // File clips decode; generated (Text/Solid) clips are rendered by the runner
         // via ff-filter's SolidSource/TextSource (the same filters export uses).
         source: match &clip.source {
@@ -1930,6 +1998,7 @@ fn audio_placement(
     automation: &crate::track::TrackAutomation,
 ) -> ff_preview::SceneAudioPlacement {
     ff_preview::SceneAudioPlacement {
+        frame_index_rate: index_override(clip).map(|o| o.file.as_f64()),
         source: clip
             .source_path()
             .map(Path::to_path_buf)

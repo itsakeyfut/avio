@@ -54,6 +54,30 @@ pub struct FrameRateOverride {
     pub file: Rational,
     /// The rate the clip reads the file's frames at.
     pub read_as: Rational,
+    /// How the frames are timed before the rates apply. A project saved before this
+    /// existed reads as [`FrameTiming::Timestamps`].
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub timing: FrameTiming,
+}
+
+/// How a [`FrameRateOverride`] times a source's frames.
+///
+/// Chosen by the caller, not inferred from the probe: a file reported as variable
+/// rate by mistake would otherwise have its picture silently re-timed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum FrameTiming {
+    /// Each frame keeps its timestamp, scaled by `read_as / file` (#1980). Exact
+    /// for a constant-rate source; a variable-rate source keeps its uneven spacing.
+    #[default]
+    Timestamps,
+    /// Frame `n` of the file is placed at `n / file`, where it would be had the file
+    /// kept its recorded rate, and then plays at `read_as / file`, so a
+    /// variable-rate source shows each frame once (#1988). In- and out-points are on
+    /// that clock, which selects the same frames as [`Timestamps`](Self::Timestamps)
+    /// for a constant-rate file. The sound is stretched so that it starts and ends
+    /// with the picture. The GPU export declines such a clip.
+    FrameIndex,
 }
 
 impl FrameRateOverride {
@@ -68,7 +92,26 @@ impl FrameRateOverride {
                 return Err(EditError::InvalidFrameRate(rate));
             }
         }
-        Ok(Self { file, read_as })
+        Ok(Self {
+            file,
+            read_as,
+            timing: FrameTiming::Timestamps,
+        })
+    }
+
+    /// This override with its frames placed by index rather than by timestamp.
+    #[must_use]
+    pub fn by_frame_index(self) -> Self {
+        Self {
+            timing: FrameTiming::FrameIndex,
+            ..self
+        }
+    }
+
+    /// Whether frames are placed by their index in the file.
+    #[must_use]
+    pub fn by_index(&self) -> bool {
+        self.timing == FrameTiming::FrameIndex
     }
 
     /// How much faster than recorded the frames play: `read_as / file`.
@@ -173,7 +216,11 @@ impl Clip {
             return Err(TimelineError::InvalidFrameRate { rate: read_as });
         }
         // `file` passed `is_positive` when it was read, so the pair is valid as built.
-        Ok(FrameRateOverride { file, read_as })
+        Ok(FrameRateOverride {
+            file,
+            read_as,
+            timing: FrameTiming::Timestamps,
+        })
     }
 }
 
@@ -206,6 +253,21 @@ fn file_tags(path: &Path) -> Result<FileTags, TimelineError> {
 
 #[cfg(test)]
 mod tests {
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_frame_rate_override_saved_without_timing_should_read_by_timestamp() {
+        // Projects saved before frame timing existed carry no `timing`. Mutation:
+        // dropping the field's `serde(default)` refuses to load them.
+        let o = FrameRateOverride::new(Rational::new(30, 1), Rational::new(24, 1))
+            .unwrap()
+            .by_frame_index();
+        let mut saved = serde_json::to_value(o).unwrap();
+        saved.as_object_mut().unwrap().remove("timing");
+        let loaded: FrameRateOverride = serde_json::from_value(saved).unwrap();
+        assert_eq!(loaded.timing, FrameTiming::Timestamps);
+        assert_eq!((loaded.file, loaded.read_as), (o.file, o.read_as));
+    }
     use super::*;
 
     #[test]
@@ -251,6 +313,7 @@ mod tests {
         clip.interpretation.frame_rate = Some(FrameRateOverride {
             file: Rational::new(30, 1),
             read_as: Rational::new(0, 1),
+            timing: FrameTiming::Timestamps,
         });
         assert!(
             (clip.playback_rate() - crate::MIN_SPEED).abs() < 1e-12,

@@ -63,6 +63,17 @@ impl SceneRunner {
             });
         }
         for (i, p) in v_tracks[0].placements.iter().enumerate() {
+            // A clip placed by frame index has a decoder opened for that rate, so a
+            // change of it is a structural change like a new source (#1988).
+            if p.frame_index_rate != self.clips[i].frame_index_rate {
+                return Err(PreviewError::Ffmpeg {
+                    code: -1,
+                    message: format!(
+                        "V1 clip[{i}] frame timing mismatch: runner={:?} timeline={:?}",
+                        self.clips[i].frame_index_rate, p.frame_index_rate,
+                    ),
+                });
+            }
             if p.source != self.clips[i].source {
                 return Err(PreviewError::Ffmpeg {
                     code: -1,
@@ -72,6 +83,43 @@ impl SceneRunner {
                     ),
                 });
             }
+        }
+
+        // Overlay and audio clips placed by frame index had their decoders and
+        // stretches set up for that rate; a change of it is refused here, before any
+        // state changes, like a change on V1.
+        if v_tracks.len().saturating_sub(1) == self.overlay_layers.len() {
+            for (layer, v_track) in self.overlay_layers.iter().zip(v_tracks.iter().skip(1)) {
+                if v_track.placements.len() == layer.clips.len()
+                    && let Some(j) = v_track
+                        .placements
+                        .iter()
+                        .zip(&layer.clips)
+                        .position(|(p, c)| p.frame_index_rate != c.frame_index_rate)
+                {
+                    return Err(PreviewError::Ffmpeg {
+                        code: -1,
+                        message: format!("overlay clip[{j}] frame timing mismatch"),
+                    });
+                }
+            }
+        }
+        let new_a_rates: Vec<Option<f64>> = scene
+            .audio_tracks
+            .iter()
+            .flat_map(|track| track.placements.iter())
+            .map(|p| p.frame_index_rate)
+            .collect();
+        if new_a_rates.len() == self.audio_only_tracks.len()
+            && let Some(i) = new_a_rates
+                .iter()
+                .zip(&self.audio_only_tracks)
+                .position(|(rate, track)| *rate != track.frame_index_rate)
+        {
+            return Err(PreviewError::Ffmpeg {
+                code: -1,
+                message: format!("audio clip[{i}] frame timing mismatch"),
+            });
         }
 
         // Canvas size for rebuilding generated held frames on a live resize.
@@ -100,8 +148,12 @@ impl SceneRunner {
             // The scene measures from the file's first frame; the runner compares
             // with frame timestamps, on the file's own clock (#1997).
             let start = self.clips[i].source_start;
-            self.clips[i].in_point = p.in_point + start;
-            self.clips[i].out_point = p.out_point.map(|out| out + start);
+            let on_frame_clock = |t: Duration| match p.frame_index_rate {
+                Some(rate) => crate::playback::decode_buffer::snap_to_placed_frame(t, rate),
+                None => t + start,
+            };
+            self.clips[i].in_point = on_frame_clock(p.in_point);
+            self.clips[i].out_point = p.out_point.map(on_frame_clock);
             self.clips[i].speed = new_speed;
             self.clips[i].xfade_dur = p.xfade_dur;
             self.clips[i].xfade_kind = p.xfade_kind;
@@ -109,7 +161,7 @@ impl SceneRunner {
             rebuild_held_on_resize(
                 &mut self.clips[i].decode_buf,
                 &p.source,
-                p.in_point + start,
+                on_frame_clock(p.in_point),
                 canvas,
                 fps,
             );
@@ -130,12 +182,18 @@ impl SceneRunner {
                         layer.clips[j].timeline_start = p.offset;
                         layer.clips[j].timeline_end = p.offset + new_dur;
                         let start = layer.clips[j].source_start;
-                        layer.clips[j].in_point = p.in_point + start;
-                        layer.clips[j].out_point = p.out_point.map(|out| out + start);
+                        let on_frame_clock = |t: Duration| match p.frame_index_rate {
+                            Some(rate) => {
+                                crate::playback::decode_buffer::snap_to_placed_frame(t, rate)
+                            }
+                            None => t + start,
+                        };
+                        layer.clips[j].in_point = on_frame_clock(p.in_point);
+                        layer.clips[j].out_point = p.out_point.map(on_frame_clock);
                         rebuild_held_on_resize(
                             &mut layer.clips[j].decode_buf,
                             &p.source,
-                            p.in_point + start,
+                            on_frame_clock(p.in_point),
                             canvas,
                             fps,
                         );
@@ -221,6 +279,7 @@ mod tests {
             pitch: 0.0,
             pan: AnimatedValue::Static(0.0),
             source_range: None,
+            frame_index_rate: None,
         };
         Scene {
             fps: 30.0,

@@ -195,6 +195,8 @@ pub(super) fn spawn_audio_track_thread(
     cancel: Arc<AtomicBool>,
     fades: AudioFadeConfig,
 ) -> JoinHandle<()> {
+    // A clip placed by frame index gives its times on its own clock (#1988).
+    let (start_pts, fades) = fades.on_file_clock(start_pts);
     thread::spawn(move || {
         let mut decoder = match AudioDecoder::open(&path)
             .output_format(SampleFormat::F32)

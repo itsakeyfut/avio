@@ -395,18 +395,49 @@ pub(crate) fn video_layer(
     // never meet today. #1773 removes that restriction, and the compositor's node
     // order has to adopt this one when it does.
     let mut layer_effects: Vec<FilterStep> = Vec::new();
-    if clip.in_point.is_some() || clip.out_point.is_some() {
-        layer_effects.push(FilterStep::Trim {
-            start: clip.in_point.map(|d| d.as_secs_f64()),
-            // The next clip's transition blends against this clip's frames *past* its
-            // out-point, so the trim has to let them through. `handle` is
-            // already clamped to what the source actually has, and is zero when the
-            // next clip carries no transition. It is a timeline span, and this trim runs
-            // before `Speed`, so it converts to source seconds first.
-            end: clip.out_point.map(|d| {
-                (d + crate::transition::to_source(handle, clip.playback_rate())).as_secs_f64()
-            }),
+    // A variable-rate source read by frame index is re-timed before anything reads
+    // its timestamps, the trim included: its in- and out-points are on the index
+    // clock (#1988).
+    if let Some(o) = clip.interpretation.frame_rate.filter(|o| o.by_index()) {
+        layer_effects.push(FilterStep::FrameIndexPts {
+            rate: o.file.as_f64(),
         });
+    }
+    // A clip placed by index is cut by frame number: the placed times are rounded to
+    // the stream's time base, and a time cut at a frame's own time missed it (an
+    // in-point at 10/60 s dropped frame 10). A frame is kept from the first whose
+    // placed time is at or after the point, as the preview seeks (#1988).
+    let index_rate = clip
+        .interpretation
+        .frame_rate
+        .filter(|o| o.by_index())
+        .map(|o| o.file.as_f64());
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let frame_at = |t: Duration, rate: f64| (t.as_secs_f64() * rate - 1e-6).ceil().max(0.0) as u64;
+    if clip.in_point.is_some() || clip.out_point.is_some() {
+        if let Some(rate) = index_rate {
+            layer_effects.push(FilterStep::TrimFrames {
+                start: clip.in_point.map_or(0, |d| frame_at(d, rate)),
+                end: clip.out_point.map(|d| {
+                    frame_at(
+                        d + crate::transition::to_source(handle, clip.playback_rate()),
+                        rate,
+                    )
+                }),
+            });
+        } else {
+            layer_effects.push(FilterStep::Trim {
+                start: clip.in_point.map(|d| d.as_secs_f64()),
+                // The next clip's transition blends against this clip's frames *past* its
+                // out-point, so the trim has to let them through. `handle` is
+                // already clamped to what the source actually has, and is zero when the
+                // next clip carries no transition. It is a timeline span, and this trim runs
+                // before `Speed`, so it converts to source seconds first.
+                end: clip.out_point.map(|d| {
+                    (d + crate::transition::to_source(handle, clip.playback_rate())).as_secs_f64()
+                }),
+            });
+        }
         // A clip cut at an in-point counts its time from the cut, not from the first
         // frame kept after it: a cut between two frames otherwise moves the whole
         // picture up to a frame early, ahead of the sound cut at the in-point and of
