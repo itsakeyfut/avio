@@ -270,3 +270,156 @@ fn a_whole_clip_followed_by_a_transition_should_hard_cut_on_both_routes() {
     let expected: Vec<i64> = (0..30).chain(0..30).collect();
     assert_eq!(shown, expected, "a hard cut at slot 30");
 }
+
+/// `(source fps, in-point in ms, timeline fps)`: in-points that fall between two
+/// source frames, where counting from the first kept frame and counting from the
+/// cut disagree by up to a frame.
+const IN_POINT_CASES: [(u32, u64, i32); 2] = [(30, 50, 60), (24, 50, 30)];
+
+/// The frame slot `s` shows for a clip cut at `in_ms`: the latest frame whose time
+/// has come, counted from the cut, and never one from before it.
+fn expected_from_in_point(src_fps: u32, in_ms: u64, timeline_fps: i32) -> Vec<i64> {
+    let (src, tl, in_ms) = (
+        i64::from(src_fps),
+        i64::from(timeline_fps),
+        i64::try_from(in_ms).unwrap(),
+    );
+    let first = (in_ms * src + 999) / 1000;
+    // Half a second of clip, so `tl / 2` slots.
+    (0..tl / 2)
+        .map(|s| ((in_ms * tl + 1000 * s) * src / (1000 * tl)).max(first))
+        .collect()
+}
+
+fn cut_clip(src: &PathBuf, in_ms: u64) -> Clip {
+    Clip::new(src).trim(
+        Duration::from_millis(in_ms),
+        Duration::from_millis(in_ms + 500),
+    )
+}
+
+#[test]
+fn the_cpu_route_should_count_a_clip_from_its_in_point() {
+    // Mutation: `ResetPts` in place of `FromInPoint` counts from the first kept frame
+    // and shows every frame up to a slot early (frame 3 at slot 2 of the 30 on 60 case).
+    for (src_fps, in_ms, tl_fps) in IN_POINT_CASES {
+        let Some((src, _g)) = source("in_cpu", "mp4", src_fps, 30) else {
+            return;
+        };
+        let tag = format!("in_cpu_{src_fps}_{tl_fps}");
+        let Some(shown) = render(&tag, cut_clip(&src, in_ms), tl_fps, true) else {
+            return;
+        };
+        assert_eq!(
+            shown,
+            expected_from_in_point(src_fps, in_ms, tl_fps),
+            "{src_fps} fps cut at {in_ms} ms on {tl_fps} fps"
+        );
+    }
+}
+
+#[test]
+fn a_clip_with_no_in_point_should_count_from_the_first_frame_of_a_source_that_starts_late() {
+    // A transport stream with its first third cut away starts at frame 15, 500 ms in.
+    // An in-point is read on the source's own clock, so counting a clip with none from
+    // zero holds frame 15 for 15 slots. Mutation: `FromInPoint { seconds: 0.0 }` for a
+    // clip with no in-point.
+    let Some((full, _gf)) = source("late_full", "ts", 30, 45) else {
+        return;
+    };
+    let bytes = std::fs::read(&full).unwrap();
+    let late = test_output_path("frame_choice_late.ts");
+    let _gl = FileGuard::new(late.clone());
+    std::fs::write(&late, &bytes[bytes.len() / 3 / 188 * 188..]).unwrap();
+    let Some(shown) = render("late", Clip::new(&late), 30, true) else {
+        return;
+    };
+    assert_eq!(&shown[..15], (15..30).collect::<Vec<i64>>().as_slice());
+}
+
+#[cfg(feature = "gpu")]
+#[test]
+fn the_gpu_route_should_count_a_clip_from_its_in_point() {
+    if avio::GpuCompositor::new().is_none() {
+        return;
+    }
+    fixtures::route::install();
+    for (src_fps, in_ms, tl_fps) in IN_POINT_CASES {
+        let Some((src, _g)) = source("in_gpu", "mp4", src_fps, 30) else {
+            return;
+        };
+        let tag = format!("in_gpu_{src_fps}_{tl_fps}");
+        let Some(shown) = render(&tag, cut_clip(&src, in_ms), tl_fps, false) else {
+            return;
+        };
+        let routes = fixtures::route::taken();
+        assert!(
+            routes
+                .last()
+                .is_some_and(|r| r.starts_with("export compositor path=gpu")),
+            "the cut clip has to take the GPU route: {routes:?}"
+        );
+        assert_eq!(
+            shown,
+            expected_from_in_point(src_fps, in_ms, tl_fps),
+            "{src_fps} fps cut at {in_ms} ms on {tl_fps} fps"
+        );
+    }
+}
+
+#[cfg(feature = "preview")]
+mod preview {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    use avio::{PlayerHandle, TimelinePlayer};
+    use ff_preview::FrameSink;
+
+    struct FirstFrame {
+        first: Arc<Mutex<Option<(i64, Duration)>>>,
+        handle: PlayerHandle,
+    }
+
+    impl FrameSink for FirstFrame {
+        fn push_frame(&mut self, rgba: &[u8], _w: u32, _h: u32, pts: Duration) {
+            let sum: u64 = rgba.chunks_exact(4).map(|p| u64::from(p[0])).sum();
+            #[allow(clippy::cast_precision_loss)]
+            let red = sum as f64 / (rgba.len() / 4) as f64;
+            // The sink gets full-range RGB from limited-range luma.
+            let luma = red / 1.164 + 16.0;
+            #[allow(clippy::cast_possible_truncation)]
+            let index = ((luma - 20.0) / 4.0).round() as i64;
+            self.first.lock().unwrap().get_or_insert((index, pts));
+            self.handle.stop();
+        }
+    }
+
+    #[test]
+    fn the_preview_should_start_on_the_frame_at_the_in_point() {
+        // 400 ms is frame 12 of a 30 fps source, where its encoder put a keyframe, so
+        // the seek lands on the frame owed. Mutation: dropping the frame a keyframe
+        // seek lands on, as `VideoDecoder::seek` did, starts on frame 13.
+        let Some((src, _g)) = source("in_preview", "mp4", 30, 30) else {
+            return;
+        };
+        let timeline = Timeline::builder()
+            .canvas(160, 120)
+            .frame_rate(30.into())
+            .video_track(vec![cut_clip(&src, 400)])
+            .build()
+            .unwrap();
+        let first = Arc::new(Mutex::new(None));
+        let (mut runner, handle) = TimelinePlayer::open(&timeline).expect("preview opens");
+        runner.set_pacing(avio::Pacing::Unpaced);
+        runner.set_sink(Box::new(FirstFrame {
+            first: Arc::clone(&first),
+            handle,
+        }));
+        runner.run().expect("preview runs");
+        let first = first
+            .lock()
+            .unwrap()
+            .expect("the preview rendered no frame");
+        assert_eq!(first, (12, Duration::ZERO));
+    }
+}

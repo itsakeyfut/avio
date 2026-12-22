@@ -403,7 +403,19 @@ pub(crate) fn video_layer(
                 (d + crate::transition::to_source(handle, clip.playback_rate())).as_secs_f64()
             }),
         });
-        layer_effects.push(FilterStep::ResetPts);
+        // A clip cut at an in-point counts its time from the cut, not from the first
+        // frame kept after it: a cut between two frames otherwise moves the whole
+        // picture up to a frame early, ahead of the sound cut at the in-point and of
+        // the GPU route and the preview, which both count from it (#1993). A clip with
+        // no in-point counts from its first frame, because an in-point is read on the
+        // source's own clock and a source whose first frame is past zero would
+        // otherwise hold that frame for the whole gap.
+        layer_effects.push(match clip.in_point {
+            Some(d) if !d.is_zero() => FilterStep::FromInPoint {
+                seconds: d.as_secs_f64(),
+            },
+            _ => FilterStep::ResetPts,
+        });
     }
     let rate = clip.playback_rate();
     let unity = (rate - 1.0).abs() <= 1e-9;
@@ -877,7 +889,7 @@ mod tests {
     }
 
     #[test]
-    fn video_layer_trim_should_lead_with_trim_and_resetpts() {
+    fn video_layer_trim_should_lead_with_trim_and_count_from_the_in_point() {
         let clip = Clip::new("a.mp4").trim(Duration::from_secs(1), Duration::from_secs(3));
         let layer = video_layer(
             &clip,
@@ -897,7 +909,10 @@ mod tests {
                 end: Some(e)
             } if (s - 1.0).abs() < 1e-9 && (e - 3.0).abs() < 1e-9
         ));
-        assert!(matches!(layer.effects[1], FilterStep::ResetPts));
+        assert!(matches!(
+            layer.effects[1],
+            FilterStep::FromInPoint { seconds } if (seconds - 1.0).abs() < 1e-9
+        ));
     }
 
     #[test]
@@ -1287,7 +1302,7 @@ mod tests {
         );
         let e = &layer.effects;
         assert!(matches!(e[0], FilterStep::Trim { .. }));
-        assert!(matches!(e[1], FilterStep::ResetPts));
+        assert!(matches!(e[1], FilterStep::FromInPoint { .. }));
         // The last frame is padded before the retime, which would otherwise leave it
         // zero-length at the file's end (#1989).
         assert!(matches!(e[2], FilterStep::PadLastFrame));

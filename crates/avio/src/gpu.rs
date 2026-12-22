@@ -505,6 +505,7 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
         | FilterStep::HoldLastFrame
         | FilterStep::PadLastFrame
         | FilterStep::EarlierPts { .. }
+        | FilterStep::FromInPoint { .. }
         | FilterStep::Fps { .. }
         | FilterStep::OffsetPts { .. }
         | FilterStep::Speed { .. } => StepClass::Skip,
