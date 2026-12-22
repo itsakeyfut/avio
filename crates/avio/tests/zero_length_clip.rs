@@ -2,8 +2,8 @@
 //! on both export routes (#1995).
 //!
 //! The renders need the composition graph, which CI's minimal Linux FFmpeg cannot
-//! build; the source helper skips where the encoder cannot run, and the bounded wait
-//! below holds either way.
+//! build; the source helper skips where the source cannot be written or decoded, and
+//! the bounded wait below holds either way.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod fixtures;
@@ -31,6 +31,9 @@ fn source(tag: &str) -> Option<(PathBuf, FileGuard)> {
             .ok()?;
     }
     encoder.finish().ok()?;
+    // A build that can write the file may still lack its decoder, and the timeline
+    // refuses a source it cannot decode when it is built.
+    ff_decode::VideoDecoder::open(&path).build().ok()?;
     Some((path, guard))
 }
 
