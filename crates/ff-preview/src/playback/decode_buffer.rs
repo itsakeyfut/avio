@@ -78,6 +78,7 @@ fn placed_stamp(placed: Duration) -> ff_format::Timestamp {
 /// at or after `t`: what the runner's in- and out-points of such a clip have to be
 /// for its comparisons with frame stamps to hold exactly. The stamp goes through
 /// floating point, so the exact placed time can differ from it by a nanosecond.
+#[cfg(feature = "timeline")]
 #[allow(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
@@ -750,6 +751,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "timeline")]
     #[test]
     fn snap_to_placed_frame_should_leave_a_point_alone_for_a_rate_that_is_not_positive() {
         // A rate from a project file. Mutation: dividing by it panics on the NaN.
