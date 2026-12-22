@@ -327,6 +327,9 @@ pub enum GpuEffect {
         /// Trail-length sub-frame count (the node clamps it to `2..=8`).
         sub_frames: u8,
     },
+    /// `ff_render::UnpremultiplyNode`: premultiplied colour divided back to the
+    /// straight colour the compositor blends (#1981).
+    Unpremultiply,
 }
 
 /// Blur radius (sigma) the GPU [`ff_render::SharpenNode`] uses. `FFmpeg` `unsharp`
@@ -752,6 +755,7 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
             ),
             None => StepClass::Unsupported,
         },
+        FilterStep::Unpremultiply => StepClass::Effect(GpuEffect::Unpremultiply),
         // LumaMask (self-luma mask): the shader reads the frame's own luma, so only
         // the `invert` toggle carries into the GPU effect.
         FilterStep::LumaMask { invert } => {
@@ -1081,6 +1085,7 @@ mod tests {
             GpuEffect::LumaMask { .. } => "luma_mask_gpu_should_match_cpu_within_tolerance",
             GpuEffect::ShapeMask { .. } => "shape_mask_gpu_should_match_cpu_within_tolerance",
             GpuEffect::MotionBlur { .. } => "motion_blur_gpu_should_match_cpu_within_tolerance",
+            GpuEffect::Unpremultiply => "unpremultiply_gpu_should_match_cpu_within_tolerance",
         }
     }
 

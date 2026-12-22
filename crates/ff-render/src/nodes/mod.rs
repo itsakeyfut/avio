@@ -11,6 +11,7 @@ pub mod lut;
 pub mod overlay;
 pub mod scale;
 pub mod transition;
+pub mod unpremultiply;
 pub mod upload;
 pub mod vignette;
 
@@ -32,6 +33,7 @@ pub use scale::{ScaleAlgorithm, ScaleNode};
 pub use transition::{
     DipToColorNode, DissolveTransitionNode, FadeTransitionNode, WipeTransitionNode,
 };
+pub use unpremultiply::UnpremultiplyNode;
 pub use upload::{YuvFormat, YuvUploadNode};
 pub use vignette::VignetteNode;
 

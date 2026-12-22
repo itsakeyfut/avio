@@ -533,6 +533,7 @@ impl fmt::Display for ColorTransfer {
 /// converting video frames.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum AlphaMode {
     /// Unassociated alpha.
     #[default]

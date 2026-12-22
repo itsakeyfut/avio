@@ -46,8 +46,8 @@ use ff_render::{
     ChromaKeyNode, ColorGradeNode, ColorWheelsNode, Compositor, CurvesNode, DipToColorNode,
     DissolveTransitionNode, FadeTransitionNode, FilmGrainNode, FrameLayer, GaussianBlurNode,
     GlowNode, HslNode, LayerTransform, LumaMaskNode, LutNode, MotionBlurNode, NodeParam,
-    RenderContext, RenderGraph, ScaleNode, ShapeMaskNode, SharpenNode, VignetteNode,
-    WipeTransitionNode,
+    RenderContext, RenderGraph, ScaleNode, ShapeMaskNode, SharpenNode, UnpremultiplyNode,
+    VignetteNode, WipeTransitionNode,
 };
 
 use crate::gpu::{GpuEffect, GpuLayerPlan, GpuLayerSource, GpuMapping, map_scene};
@@ -512,6 +512,7 @@ impl GpuCompositor {
                     shutter_angle,
                     sub_frames,
                 } => graph.push(MotionBlurNode::new(*shutter_angle, *sub_frames)),
+                GpuEffect::Unpremultiply => graph.push(UnpremultiplyNode::new()),
             };
         }
 

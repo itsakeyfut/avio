@@ -248,6 +248,19 @@ pub(crate) struct Placement {
 /// in that slot: a container's timestamp rounding, not a frame's timing.
 pub(crate) const SLOT_TOLERANCE_SECS: f64 = 0.001;
 
+/// The steps at the head of a layer's picture, before anything that sizes, places
+/// or colours it, the same on every route: straight colour first, for a source
+/// whose alpha is premultiplied (#1981), then square pixels (#1976).
+pub(crate) fn picture_head_steps(clip: &Clip, display_size: Option<(u32, u32)>) -> Vec<FilterStep> {
+    let unpremultiply = (clip.interpretation.alpha_mode
+        == Some(ff_format::AlphaMode::Premultiplied))
+    .then_some(FilterStep::Unpremultiply);
+    unpremultiply
+        .into_iter()
+        .chain(square_pixels_step(display_size))
+        .collect()
+}
+
 /// The step that turns a clip whose pixels are not square into square pixels at its
 /// display size, or `None` when there is nothing to change (#1976).
 ///
@@ -532,10 +545,9 @@ pub(crate) fn video_layer(
             seconds: snap_to_frame(clip.offset.as_secs_f64(), frame_rate),
         });
     }
-    // Square pixels before anything that sizes or places the picture (#1976).
-    if let Some(step) = square_pixels_step(display_size) {
-        layer_effects.push(step);
-    }
+    // Straight colour and square pixels before anything that sizes or places the
+    // picture.
+    layer_effects.extend(picture_head_steps(clip, display_size));
     // Per-frame scale/rotation: when the model animates them, splice self-animating
     // steps here — after the temporal placement (`Trim`/`ResetPts`/`Speed`/`OffsetPts`),
     // so the `t`-expression sees timeline time — and neutralize the static layer
@@ -636,8 +648,8 @@ pub(crate) fn realtime_descriptor(
     // the fit/colour chain, matching the export layer order.
     let (geometry, scale_x, scale_y, rotation) =
         animated_geometry(&transform, canvas_width, canvas_height);
-    // Square pixels first, as on the export layer (#1976).
-    let mut effects: Vec<FilterStep> = square_pixels_step(display_size).into_iter().collect();
+    // The same head of the picture as the export layer.
+    let mut effects: Vec<FilterStep> = picture_head_steps(clip, display_size);
     effects.extend(geometry);
     // Frame to the canvas (same step as the export path) before the colour chain,
     // so preview and export share one framing interpretation.
@@ -932,6 +944,38 @@ mod tests {
             LayerSource::Solid(color) => assert_eq!(color, Color::rgb(1, 2, 3)),
             other => panic!("expected Solid source, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn picture_head_steps_should_add_nothing_unless_alpha_is_premultiplied() {
+        // Mutation: unpremultiplying for any alpha mode that is set divides a clip
+        // marked straight.
+        for alpha in [
+            None,
+            Some(ff_format::AlphaMode::Straight),
+            Some(ff_format::AlphaMode::Unknown),
+        ] {
+            let mut clip = Clip::new("a.mov");
+            clip.interpretation.alpha_mode = alpha;
+            assert!(picture_head_steps(&clip, None).is_empty(), "{alpha:?}");
+        }
+    }
+
+    #[test]
+    fn picture_head_steps_should_unpremultiply_before_squaring_pixels() {
+        let mut clip = Clip::new("a.mov");
+        clip.interpretation.alpha_mode = Some(ff_format::AlphaMode::Premultiplied);
+        let steps = picture_head_steps(&clip, Some((1024, 576)));
+        assert!(
+            matches!(
+                steps.as_slice(),
+                [
+                    FilterStep::Unpremultiply,
+                    FilterStep::Scale { width: 1024, .. }
+                ]
+            ),
+            "{steps:?}"
+        );
     }
 
     #[test]

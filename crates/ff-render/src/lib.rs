@@ -81,7 +81,8 @@ pub use nodes::{
     CompositeOp, CrossfadeNode, CurvesNode, DipToColorNode, DissolveTransitionNode,
     FadeTransitionNode, FilmGrainNode, GaussianBlurNode, GlowNode, HslNode, LumaMaskNode, LutNode,
     MotionBlurNode, OverlayNode, RenderNodeCpu, ScaleAlgorithm, ScaleNode, ShapeMaskNode,
-    SharpenNode, TransformNode, VignetteNode, WipeTransitionNode, YuvFormat, YuvUploadNode,
+    SharpenNode, TransformNode, UnpremultiplyNode, VignetteNode, WipeTransitionNode, YuvFormat,
+    YuvUploadNode,
 };
 pub use sink::GpuFrameSink;
 
