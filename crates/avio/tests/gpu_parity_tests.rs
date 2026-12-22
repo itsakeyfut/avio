@@ -2637,3 +2637,72 @@ fn an_animated_rectangle_should_move_through_a_cached_graph() {
         "at t=1s the box must have moved to the right quarter; got l={left_at_end:?} r={right_at_end:?}"
     );
 }
+
+#[test]
+fn unpremultiply_gpu_should_match_cpu_within_tolerance() {
+    // Unpremultiply parity (#1981): GPU UnpremultiplyNode vs the CPU `unpremultiply`
+    // filter, on a frame of premultiplied colour over a ramp of alpha. Composited
+    // over the black canvas, straight colour gives back the premultiplied values;
+    // a route that skipped the step would multiply them by alpha a second time and
+    // come out darker (non-vacuous).
+    let (w, h) = (64, 48);
+    let mut input = Vec::with_capacity((w * h * 4) as usize);
+    for _y in 0..h {
+        for x in 0..w {
+            let a = 64 + x * 3;
+            let premultiplied = |c: u32| u8::try_from(c * a / 255).unwrap();
+            input.extend_from_slice(&[
+                premultiplied(200),
+                premultiplied(120),
+                premultiplied(40),
+                u8::try_from(a).unwrap(),
+            ]);
+        }
+    }
+    let frame = VideoFrame::from_rgba(w, h, input.clone()).unwrap();
+    let layer = base_layer(w, h, vec![FilterStep::Unpremultiply]);
+    let Some(mut gpu) = GpuCompositor::new() else {
+        return; // no adapter
+    };
+    let Some(cpu) = cpu_composite(&layer, &frame, (w, h)) else {
+        return; // filters unavailable
+    };
+    let Some(gpu_out) = gpu_composite(&mut gpu, &layer, &frame, (w, h)) else {
+        panic!("an unpremultiplied layer must composite on the GPU");
+    };
+    let plain = base_layer(w, h, Vec::new());
+    let Some(skipped) = gpu_composite(&mut gpu, &plain, &frame, (w, h)) else {
+        panic!("a plain layer must composite on the GPU");
+    };
+    // The two compositors keep the layer's alpha in their output under different
+    // conventions: the GPU canvas holds premultiplied colour, the CPU's straight.
+    // Multiplying the CPU's by its alpha compares them as the composite over black
+    // would.
+    let cpu: Vec<u8> = cpu
+        .chunks_exact(4)
+        .flat_map(|p| {
+            let a = u32::from(p[3]);
+            let times_alpha = |c: u8| u8::try_from((u32::from(c) * a + 127) / 255).unwrap();
+            [
+                times_alpha(p[0]),
+                times_alpha(p[1]),
+                times_alpha(p[2]),
+                p[3],
+            ]
+        })
+        .collect();
+    let mean = mean_abs_diff_rgb(&gpu_out, &cpu);
+    let effect = mean_abs_diff_rgb(&gpu_out, &skipped);
+    println!(
+        "unpremultiply GPU vs CPU: mean={mean:.3} max={} (vs skipped: {effect:.3})",
+        max_abs_diff_rgb(&gpu_out, &cpu)
+    );
+    assert!(
+        effect > 10.0,
+        "unpremultiplying must visibly brighten the partly transparent frame; got {effect}"
+    );
+    assert!(
+        mean <= 2.0,
+        "GPU and CPU unpremultiply diverged beyond tolerance: mean={mean}"
+    );
+}
