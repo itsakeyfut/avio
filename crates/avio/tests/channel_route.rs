@@ -269,7 +269,12 @@ mod preview {
 
     /// What each side of the preview's mixed sound plays, from a second of it
     /// pulled while the player runs.
+    ///
+    /// `None` also where this build cannot render the routed sound in an export:
+    /// a build without the filter graph cannot render the solid clip under it in
+    /// the preview either, and its player ends at once without sound.
     fn previewed_tones(clip: Clip) -> Option<[(u16, f64); 2]> {
+        exported_tones(clip.clone(), "preview_capability")?;
         let second = Duration::from_secs(1);
         let t = Timeline::builder()
             .canvas(64, 64)
