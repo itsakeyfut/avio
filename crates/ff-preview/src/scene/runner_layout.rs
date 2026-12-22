@@ -31,6 +31,10 @@ fn rebuild_held_on_resize(
     }
 }
 
+/// What a clip's decoding and sound were set up for at open: its frame-index rate
+/// and its channel route. A layout update cannot change either.
+type LiveTiming = (Option<f64>, Option<(u16, u16)>);
+
 impl SceneRunner {
     /// Update clip positions in place from a new [`Scene`] without stopping the
     /// runner or replacing audio infrastructure.
@@ -65,12 +69,18 @@ impl SceneRunner {
         for (i, p) in v_tracks[0].placements.iter().enumerate() {
             // A clip placed by frame index has a decoder opened for that rate, so a
             // change of it is a structural change like a new source (#1988).
-            if p.frame_index_rate != self.clips[i].frame_index_rate {
+            if p.frame_index_rate != self.clips[i].frame_index_rate
+                || p.channel_route != self.clips[i].channel_route
+            {
                 return Err(PreviewError::Ffmpeg {
                     code: -1,
                     message: format!(
-                        "V1 clip[{i}] frame timing mismatch: runner={:?} timeline={:?}",
-                        self.clips[i].frame_index_rate, p.frame_index_rate,
+                        "V1 clip[{i}] frame timing or channel route mismatch: runner={:?} {:?} \
+                         timeline={:?} {:?}",
+                        self.clips[i].frame_index_rate,
+                        self.clips[i].channel_route,
+                        p.frame_index_rate,
+                        p.channel_route,
                     ),
                 });
             }
@@ -91,34 +101,41 @@ impl SceneRunner {
         if v_tracks.len().saturating_sub(1) == self.overlay_layers.len() {
             for (layer, v_track) in self.overlay_layers.iter().zip(v_tracks.iter().skip(1)) {
                 if v_track.placements.len() == layer.clips.len()
-                    && let Some(j) = v_track
-                        .placements
-                        .iter()
-                        .zip(&layer.clips)
-                        .position(|(p, c)| p.frame_index_rate != c.frame_index_rate)
+                    && let Some(j) =
+                        v_track
+                            .placements
+                            .iter()
+                            .zip(&layer.clips)
+                            .position(|(p, c)| {
+                                p.frame_index_rate != c.frame_index_rate
+                                    || p.channel_route != c.channel_route
+                            })
                 {
                     return Err(PreviewError::Ffmpeg {
                         code: -1,
-                        message: format!("overlay clip[{j}] frame timing mismatch"),
+                        message: format!(
+                            "overlay clip[{j}] frame timing or channel route mismatch"
+                        ),
                     });
                 }
             }
         }
-        let new_a_rates: Vec<Option<f64>> = scene
+        let new_a_rates: Vec<LiveTiming> = scene
             .audio_tracks
             .iter()
             .flat_map(|track| track.placements.iter())
-            .map(|p| p.frame_index_rate)
+            .map(|p| (p.frame_index_rate, p.channel_route))
             .collect();
         if new_a_rates.len() == self.audio_only_tracks.len()
-            && let Some(i) = new_a_rates
-                .iter()
-                .zip(&self.audio_only_tracks)
-                .position(|(rate, track)| *rate != track.frame_index_rate)
+            && let Some(i) = new_a_rates.iter().zip(&self.audio_only_tracks).position(
+                |((rate, route), track)| {
+                    *rate != track.frame_index_rate || *route != track.channel_route
+                },
+            )
         {
             return Err(PreviewError::Ffmpeg {
                 code: -1,
-                message: format!("audio clip[{i}] frame timing mismatch"),
+                message: format!("audio clip[{i}] frame timing or channel route mismatch"),
             });
         }
 
@@ -280,6 +297,7 @@ mod tests {
             pan: AnimatedValue::Static(0.0),
             source_range: None,
             frame_index_rate: None,
+            channel_route: None,
         };
         Scene {
             fps: 30.0,

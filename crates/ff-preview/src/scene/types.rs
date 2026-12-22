@@ -134,6 +134,11 @@ pub struct ScenePlacement {
     /// its own timestamps; `in_point` and `out_point` are then on that clock and the
     /// sound is stretched to start and end with the picture (#1988).
     pub frame_index_rate: Option<f64>,
+    /// The source channels, counted from zero, fed to the clip sound's left and
+    /// right, each at full level; `None` plays the file's channels mixed to stereo.
+    /// The track is then stereo, and its pan a balance, as the export mixes it
+    /// (#2004).
+    pub channel_route: Option<(u16, u16)>,
 }
 
 /// One dedicated audio-only track (A1, A2, …).
@@ -178,4 +183,9 @@ pub struct SceneAudioPlacement {
     /// As [`ScenePlacement::frame_index_rate`]: the file's sound is stretched as the
     /// picture of a clip placed by frame index would be.
     pub frame_index_rate: Option<f64>,
+    /// The source channels, counted from zero, fed to the clip sound's left and
+    /// right, each at full level; `None` plays the file's channels mixed to stereo.
+    /// The track is then stereo, and its pan a balance, as the export mixes it
+    /// (#2004).
+    pub channel_route: Option<(u16, u16)>,
 }

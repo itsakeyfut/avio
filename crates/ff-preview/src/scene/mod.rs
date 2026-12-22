@@ -259,6 +259,7 @@ impl ScenePlayer {
             src_end: Option<Duration>,
             source_start: Duration,
             frame_index: Option<IndexTimes>,
+            channel_route: Option<(u16, u16)>,
             xfade_dur: Duration,
             xfade_kind: Option<XfadeTransition>,
             video_handle: Duration,
@@ -362,6 +363,7 @@ impl ScenePlayer {
                     .map(|out| on_frame_clock(out, start, index.as_ref())),
                 source_start: start,
                 frame_index: index,
+                channel_route: p.channel_route,
                 src_end,
                 xfade_dur: p.xfade_dur,
                 xfade_kind: p.xfade_kind,
@@ -384,7 +386,12 @@ impl ScenePlayer {
                 .iter()
                 .map(|p| {
                     if p.has_audio {
-                        Some(mixer.add_track())
+                        // A routed sound keeps its left and right apart (#2004).
+                        Some(if p.channel_route.is_some() {
+                            mixer.add_stereo_track()
+                        } else {
+                            mixer.add_track()
+                        })
                     } else {
                         None
                     }
@@ -441,6 +448,7 @@ impl ScenePlayer {
                     .as_ref()
                     .and_then(|(times, rate)| SoundStretch::new(times, *rate)),
                 frame_index_rate: clip_list[i].frame_index_rate,
+                channel_route: clip_list[i].channel_route,
                 src_end: p.src_end,
                 last_src_pts: None,
                 xfade_dur: p.xfade_dur,
@@ -531,7 +539,7 @@ impl ScenePlayer {
                     let handle = mixer_ref
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .add_track();
+                        .add_routed_track(p.channel_route.is_some());
                     if let AnimatedValue::Static(db) = &p.volume
                         && *db != 0.0
                     {
@@ -553,6 +561,7 @@ impl ScenePlayer {
                         source_start: start,
                         stretch,
                         frame_index_rate: p.frame_index_rate,
+                        channel_route: p.channel_route,
                         fade_in: p.fade_in,
                         fade_out: p.fade_out,
                         clip_dur,
@@ -574,6 +583,7 @@ impl ScenePlayer {
                     source_start: start,
                     stretch,
                     frame_index_rate: p.frame_index_rate,
+                    channel_route: p.channel_route,
                     src_end,
                     last_src_pts: None,
                     xfade_dur: Duration::ZERO,
@@ -633,7 +643,7 @@ impl ScenePlayer {
                 let handle = mixer_ref
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .add_track();
+                    .add_routed_track(p.channel_route.is_some());
                 // Apply a static gain once at open; an animated gain (a track) is driven
                 // per-tick by the runner.
                 if let AnimatedValue::Static(db) = &p.volume
@@ -657,6 +667,7 @@ impl ScenePlayer {
                     source_start,
                     stretch,
                     frame_index_rate: p.frame_index_rate,
+                    channel_route: p.channel_route,
                     fade_in: p.fade_in,
                     fade_out: p.fade_out,
                     clip_dur,
@@ -706,6 +717,7 @@ impl ScenePlayer {
                         speed: clip0_speed,
                         pitch: clip0_pitch,
                         stretch: clip_states[0].stretch,
+                        route: clip_states[0].channel_route,
                         ..AudioFadeConfig::NONE
                     },
                 );

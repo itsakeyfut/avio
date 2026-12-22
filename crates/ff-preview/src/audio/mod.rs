@@ -13,6 +13,7 @@ struct AudioTrack {
     buf: Arc<Mutex<VecDeque<f32>>>,
     volume: Arc<AtomicU32>,
     pan: Arc<AtomicU32>,
+    stereo: bool,
 }
 
 /// Cloneable handle for filling a track and adjusting its gain from any thread.
@@ -43,10 +44,11 @@ impl AudioTrackHandle {
             .store(p.clamp(-1.0, 1.0).to_bits(), Ordering::Relaxed);
     }
 
-    /// Push decoded mono PCM samples into the track buffer.
+    /// Push decoded PCM samples into the track buffer.
     ///
-    /// Called by the background audio-decode thread. The samples should be
-    /// `f32` mono at 48 kHz (i.e., one value per time step).
+    /// Called by the background audio-decode thread. The samples are `f32` at
+    /// 48 kHz: one value per time step on a mono track, left and right
+    /// interleaved on a [stereo](AudioMixer::add_stereo_track) one.
     pub fn push_samples(&self, samples: &[f32]) {
         self.buf
             .lock()
@@ -130,6 +132,27 @@ impl AudioMixer {
     ///
     /// The track starts with `volume = 1.0` and `pan = 0.0` (center).
     pub fn add_track(&mut self) -> AudioTrackHandle {
+        self.push_track(false)
+    }
+
+    /// Add a stereo track, which takes left and right interleaved, and return a
+    /// cloneable handle.
+    ///
+    /// Each side plays at the track's volume. Its pan is a balance, as the export
+    /// mixer applies it: off centre, the opposite side is attenuated linearly and
+    /// the near side is left at full level. A source whose channels are routed to
+    /// left and right plays through one (#2004).
+    pub fn add_stereo_track(&mut self) -> AudioTrackHandle {
+        self.push_track(true)
+    }
+
+    /// A stereo track when `stereo`, a mono one otherwise.
+    #[cfg(feature = "timeline")]
+    pub(crate) fn add_routed_track(&mut self, stereo: bool) -> AudioTrackHandle {
+        self.push_track(stereo)
+    }
+
+    fn push_track(&mut self, stereo: bool) -> AudioTrackHandle {
         let buf = Arc::new(Mutex::new(VecDeque::new()));
         let volume = Arc::new(AtomicU32::new(1.0_f32.to_bits()));
         let pan = Arc::new(AtomicU32::new(0.0_f32.to_bits()));
@@ -138,7 +161,12 @@ impl AudioMixer {
             volume: Arc::clone(&volume),
             pan: Arc::clone(&pan),
         };
-        self.tracks.push(AudioTrack { buf, volume, pan });
+        self.tracks.push(AudioTrack {
+            buf,
+            volume,
+            pan,
+            stereo,
+        });
         handle
     }
 
@@ -155,20 +183,28 @@ impl AudioMixer {
         for track in &self.tracks {
             let volume = f32::from_bits(track.volume.load(Ordering::Relaxed));
             let pan = f32::from_bits(track.pan.load(Ordering::Relaxed));
-
-            // Constant-power pan law.
-            let p_norm = (pan + 1.0) * consts::FRAC_PI_4;
-            let l_gain = volume * p_norm.cos();
-            let r_gain = volume * p_norm.sin();
-
             let mut guard = track
                 .buf
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            for i in 0..n_frames {
-                let s = guard.pop_front().unwrap_or(0.0);
-                out[i * 2] += s * l_gain;
-                out[i * 2 + 1] += s * r_gain;
+            if track.stereo {
+                // Balance, as the export mixer pans a stereo track.
+                let l_gain = volume * (1.0 - pan).min(1.0);
+                let r_gain = volume * (1.0 + pan).min(1.0);
+                for i in 0..n_frames {
+                    out[i * 2] += guard.pop_front().unwrap_or(0.0) * l_gain;
+                    out[i * 2 + 1] += guard.pop_front().unwrap_or(0.0) * r_gain;
+                }
+            } else {
+                // Constant-power pan law.
+                let p_norm = (pan + 1.0) * consts::FRAC_PI_4;
+                let l_gain = volume * p_norm.cos();
+                let r_gain = volume * p_norm.sin();
+                for i in 0..n_frames {
+                    let s = guard.pop_front().unwrap_or(0.0);
+                    out[i * 2] += s * l_gain;
+                    out[i * 2 + 1] += s * r_gain;
+                }
             }
         }
 
@@ -197,6 +233,22 @@ impl AudioMixer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stereo_track_pan_should_attenuate_only_the_far_side() {
+        // The export's balance law. Mutation: the mono track's constant-power law
+        // attenuates the near side too, and at centre both.
+        let mut mixer = AudioMixer::new(48_000);
+        let track = mixer.add_stereo_track();
+        track.push_samples(&[0.8, 0.6, 0.8, 0.6]);
+        assert_eq!(
+            mixer.mix(2),
+            vec![0.8, 0.6],
+            "centred: each side at full level"
+        );
+        track.set_pan(0.5);
+        assert_eq!(mixer.mix(2), vec![0.4, 0.6], "panned right: left halved");
+    }
 
     #[test]
     fn audio_mixer_mix_two_tracks_should_sum_and_clip_left_channel() {

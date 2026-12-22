@@ -188,6 +188,69 @@ impl PitchShifter {
     }
 }
 
+/// The source channels a decoded frame's samples feed, each as its own run: the
+/// decoder's mono, or the two channels routed to left and right (#2004). A routed
+/// channel the frame does not have plays silence; the render refuses such a route.
+fn routed_inputs(raw: &[f32], channels: u32, route: Option<(u16, u16)>) -> Vec<Vec<f32>> {
+    match route {
+        Some((left, right)) => {
+            let stride = usize::try_from(channels).unwrap_or(1).max(1);
+            [left, right]
+                .into_iter()
+                .map(|c| {
+                    raw.chunks_exact(stride)
+                        .map(|f| f.get(usize::from(c)).copied().unwrap_or(0.0))
+                        .collect()
+                })
+                .collect()
+        }
+        None => vec![raw.to_vec()],
+    }
+}
+
+/// A clip's fade-in and fade-out, every field in timeline seconds.
+struct FadeEnvelope {
+    /// Output time already elapsed at the thread's start, from a seek past the
+    /// in-point.
+    seek_offset: f64,
+    fade_in: f64,
+    fade_out: f64,
+    total: f64,
+}
+
+impl FadeEnvelope {
+    /// Applies the envelope to the first `frames` samples of every channel, the
+    /// first of which is output sample `pushed`.
+    fn apply(&self, channels: &mut [Vec<f32>], frames: usize, pushed: u64) {
+        for i in 0..frames {
+            // u64→f64 loses precision for very large sample counts
+            // (>2^52 samples ≈ 1.9M years at 48 kHz); acceptable here.
+            #[allow(clippy::cast_precision_loss)]
+            let pos_secs = self.seek_offset + (pushed + i as u64) as f64 / AUDIO_SAMPLE_RATE;
+            // f64→f32: gain values are in [0.0, 1.0]; truncation is inaudible.
+            #[allow(clippy::cast_possible_truncation)]
+            let gain_in = if self.fade_in > 0.0 && pos_secs < self.fade_in {
+                (pos_secs / self.fade_in) as f32
+            } else {
+                1.0_f32
+            };
+            #[allow(clippy::cast_possible_truncation)]
+            let gain_out = if self.fade_out > 0.0
+                && self.total > 0.0
+                && pos_secs >= self.total - self.fade_out
+            {
+                let elapsed = pos_secs - (self.total - self.fade_out);
+                (1.0 - elapsed / self.fade_out).clamp(0.0, 1.0) as f32
+            } else {
+                1.0_f32
+            };
+            for channel in channels.iter_mut() {
+                channel[i] *= gain_in * gain_out;
+            }
+        }
+    }
+}
+
 pub(super) fn spawn_audio_track_thread(
     path: PathBuf,
     start_pts: Duration,
@@ -198,12 +261,17 @@ pub(super) fn spawn_audio_track_thread(
     // A clip placed by frame index gives its times on its own clock (#1988).
     let (start_pts, fades) = fades.on_file_clock(start_pts);
     thread::spawn(move || {
-        let mut decoder = match AudioDecoder::open(&path)
+        let builder = AudioDecoder::open(&path)
             .output_format(SampleFormat::F32)
-            .output_sample_rate(48_000)
-            .output_channels(1) // mono — the mixer applies panning
-            .build()
-        {
+            .output_sample_rate(48_000);
+        // Mono, which the mixer pans, unless two channels are routed: those are
+        // picked from every channel the file has (#2004).
+        let builder = if fades.route.is_some() {
+            builder
+        } else {
+            builder.output_channels(1)
+        };
+        let mut decoder = match builder.build() {
             Ok(d) => d,
             Err(e) => {
                 log::warn!("timeline audio thread open failed error={e}");
@@ -219,12 +287,16 @@ pub(super) fn spawn_audio_track_thread(
 
         let speed = fades.speed.max(0.01);
         let apply_speed = (speed - 1.0).abs() > 1e-6;
-        // Fractional position within the current source chunk carried across iterations.
-        let mut speed_phase: f64 = 0.0;
-        // Per-clip pitch shift (semitones), applied duration-preserving before the
-        // speed resample so the fade envelope (computed from output samples) is
-        // unaffected. `None` = no pitch.
-        let mut pitch_shifter = (fades.pitch.abs() > 1e-9).then(|| PitchShifter::new(fades.pitch));
+        // One processing chain per output channel: one for a mono track, left and
+        // right for a routed one. Each carries its own pitch-shifter state and its
+        // fractional position within the current source chunk across iterations.
+        // The pitch shift is applied duration-preserving before the speed resample
+        // so the fade envelope (computed from output samples) is unaffected.
+        let outputs = if fades.route.is_some() { 2 } else { 1 };
+        let mut speed_phases: Vec<f64> = vec![0.0; outputs];
+        let mut pitch_shifters: Vec<Option<PitchShifter>> = (0..outputs)
+            .map(|_| (fades.pitch.abs() > 1e-9).then(|| PitchShifter::new(fades.pitch)))
+            .collect();
 
         // All fade/total timings are expressed in TIMELINE time (= source time / speed)
         // so that `samples_pushed / AUDIO_SAMPLE_RATE` (output time) lines up correctly.
@@ -235,6 +307,12 @@ pub(super) fn spawn_audio_track_thread(
         // Elapsed output time at thread start due to seeking past in_point.
         let seek_offset_secs = start_pts.saturating_sub(fades.in_point).as_secs_f64() * inv_speed;
         let apply_fades = fade_in_secs > 0.0 || fade_out_secs > 0.0;
+        let envelope = FadeEnvelope {
+            seek_offset: seek_offset_secs,
+            fade_in: fade_in_secs,
+            fade_out: fade_out_secs,
+            total: total_secs,
+        };
         let mut samples_pushed: u64 = 0;
 
         loop {
@@ -250,69 +328,41 @@ pub(super) fn spawn_audio_track_thread(
 
             match decoder.decode_one() {
                 Ok(Some(frame)) => {
-                    if let Some(raw) = frame.as_f32()
-                        && !raw.is_empty()
-                    {
-                        // Pitch shift (duration-preserving), then speed resampling.
-                        let pitched: Vec<f32>;
-                        let pre_speed: &[f32] = if let Some(ps) = pitch_shifter.as_mut() {
-                            pitched = ps.process(raw);
-                            &pitched
-                        } else {
-                            raw
-                        };
-
-                        // For speed > 1.0: fewer output samples (fast motion, pitch up).
-                        // For speed < 1.0: more output samples (slow motion, pitch down).
-                        // This is a simple preview-quality resample; no pitch correction.
-
-                        let resampled: Vec<f32>;
-                        let samples: &[f32] = if apply_speed {
-                            resampled = resample_linear(pre_speed, speed, &mut speed_phase);
-                            &resampled
-                        } else {
-                            pre_speed
-                        };
-
-                        if apply_fades {
-                            let mut buf: Vec<f32> = samples.to_vec();
-                            for (i, s) in buf.iter_mut().enumerate() {
-                                // u64→f64 loses precision for very large sample counts
-                                // (>2^52 samples ≈ 1.9M years at 48 kHz); acceptable here.
-                                #[allow(clippy::cast_precision_loss)]
-                                let pos_secs = seek_offset_secs
-                                    + (samples_pushed + i as u64) as f64 / AUDIO_SAMPLE_RATE;
-
-                                // f64→f32: gain values are in [0.0, 1.0]; truncation is inaudible.
-                                #[allow(clippy::cast_possible_truncation)]
-                                let gain_in = if fade_in_secs > 0.0 && pos_secs < fade_in_secs {
-                                    (pos_secs / fade_in_secs) as f32
-                                } else {
-                                    1.0_f32
-                                };
-
-                                #[allow(clippy::cast_possible_truncation)]
-                                let gain_out = if fade_out_secs > 0.0
-                                    && total_secs > 0.0
-                                    && pos_secs >= total_secs - fade_out_secs
-                                {
-                                    let elapsed = pos_secs - (total_secs - fade_out_secs);
-                                    (1.0 - elapsed / fade_out_secs).clamp(0.0, 1.0) as f32
-                                } else {
-                                    1.0_f32
-                                };
-
-                                *s *= gain_in * gain_out;
+                    let Some(raw) = frame.as_f32().filter(|raw| !raw.is_empty()) else {
+                        continue;
+                    };
+                    let inputs = routed_inputs(raw, frame.channels(), fades.route);
+                    // Pitch shift (duration-preserving), then speed resampling.
+                    // For speed > 1.0: fewer output samples (fast motion, pitch up).
+                    // For speed < 1.0: more output samples (slow motion, pitch down).
+                    // This is a simple preview-quality resample; no pitch correction.
+                    let mut channels: Vec<Vec<f32>> = inputs
+                        .into_iter()
+                        .zip(pitch_shifters.iter_mut().zip(speed_phases.iter_mut()))
+                        .map(|(input, (shifter, phase))| {
+                            let pitched = match shifter.as_mut() {
+                                Some(ps) => ps.process(&input),
+                                None => input,
+                            };
+                            if apply_speed {
+                                resample_linear(&pitched, speed, phase)
+                            } else {
+                                pitched
                             }
-                            samples_pushed += buf.len() as u64;
-                            track.push_samples(&buf);
-                        } else {
-                            #[allow(clippy::cast_possible_truncation)]
-                            {
-                                samples_pushed += samples.len() as u64;
-                            }
-                            track.push_samples(samples);
-                        }
+                        })
+                        .collect();
+                    let frames = channels.iter().map(Vec::len).min().unwrap_or(0);
+                    if apply_fades {
+                        envelope.apply(&mut channels, frames, samples_pushed);
+                    }
+                    samples_pushed += frames as u64;
+                    if let [mono] = channels.as_slice() {
+                        track.push_samples(mono);
+                    } else {
+                        let interleaved: Vec<f32> = (0..frames)
+                            .flat_map(|i| channels.iter().map(move |c| c[i]))
+                            .collect();
+                        track.push_samples(&interleaved);
                     }
                 }
                 Ok(None) => break,
@@ -329,6 +379,35 @@ pub(super) fn spawn_audio_track_thread(
 #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn routed_inputs_should_pick_the_two_named_channels() {
+        // Two frames of four channels: frame f, channel c holds 10f + c.
+        let raw = [0.0, 1.0, 2.0, 3.0, 10.0, 11.0, 12.0, 13.0];
+        assert_eq!(
+            routed_inputs(&raw, 4, Some((2, 0))),
+            vec![vec![2.0, 12.0], vec![0.0, 10.0]]
+        );
+        // A channel the frame lacks plays silence.
+        assert_eq!(routed_inputs(&raw, 4, Some((7, 1)))[0], vec![0.0, 0.0]);
+        assert_eq!(routed_inputs(&raw, 4, None), vec![raw.to_vec()]);
+    }
+
+    #[test]
+    fn fade_envelope_should_scale_every_channel_alike() {
+        // A one-second fade-in from the start, read at the first two samples of
+        // second 0.5. Mutation: fading only the first channel leaves the right loud.
+        let envelope = FadeEnvelope {
+            seek_offset: 0.5,
+            fade_in: 1.0,
+            fade_out: 0.0,
+            total: 10.0,
+        };
+        let mut channels = vec![vec![1.0_f32, 1.0], vec![1.0_f32, 1.0]];
+        envelope.apply(&mut channels, 2, 0);
+        assert!((channels[0][0] - 0.5).abs() < 1e-6, "{channels:?}");
+        assert_eq!(channels[0], channels[1]);
+    }
 
     fn sine(freq: f64, rate: f64, n: usize) -> Vec<f32> {
         (0..n)

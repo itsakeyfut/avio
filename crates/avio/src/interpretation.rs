@@ -46,6 +46,35 @@ pub struct Interpretation {
     /// divided back at the head of its layer (#1981). `Straight` and `Unknown` change
     /// nothing.
     pub alpha_mode: Option<AlphaMode>,
+    /// Which of the source's audio channels feed the clip's left and right. `None`
+    /// plays the channels as the file orders them, mixed to stereo (#2004).
+    pub channels: Option<ChannelRoute>,
+}
+
+/// Two of a source's audio channels routed to stereo, each counted from zero.
+///
+/// A field recorder's lavalier on its third channel is `ChannelRoute { left: 2,
+/// right: 2 }`: that channel alone, on both sides. Each side takes its channel at
+/// full level, before the clip's volume, pan and fades. The render refuses a
+/// channel the file does not have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ChannelRoute {
+    /// The source channel the left output plays.
+    pub left: u16,
+    /// The source channel the right output plays.
+    pub right: u16,
+}
+
+impl ChannelRoute {
+    /// One source channel on both sides.
+    #[must_use]
+    pub fn mono(channel: u16) -> Self {
+        Self {
+            left: channel,
+            right: channel,
+        }
+    }
 }
 
 /// A source read at another frame rate than its file records.
@@ -259,6 +288,21 @@ fn file_tags(path: &Path) -> Result<FileTags, TimelineError> {
 
 #[cfg(test)]
 mod tests {
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_channel_route_should_survive_save_and_reload() {
+        // Mutation: dropping `ChannelRoute`'s serde derive fails to compile; leaving
+        // the field out of the struct loses the route on reload.
+        let interpretation = Interpretation {
+            channels: Some(ChannelRoute { left: 2, right: 3 }),
+            ..Interpretation::default()
+        };
+        let saved = serde_json::to_string(&interpretation).unwrap();
+        let loaded: Interpretation = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.channels, Some(ChannelRoute { left: 2, right: 3 }));
+        assert_eq!(ChannelRoute::mono(2), ChannelRoute { left: 2, right: 2 });
+    }
 
     #[cfg(feature = "serde")]
     #[test]

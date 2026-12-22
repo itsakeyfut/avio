@@ -161,6 +161,8 @@ pub(super) struct ClipState {
     /// The rate its frames are placed at by index, as the scene gave it; a layout
     /// update has to keep it, because the decoder was opened for it.
     pub(super) frame_index_rate: Option<f64>,
+    /// The source channels its sound feeds to left and right (#2004).
+    pub(super) channel_route: Option<(u16, u16)>,
     /// The source's own end, as probed at open, in source-file PTS. `None` for a
     /// generated (solid/text) source, which has no file and so cannot stop early.
     ///
@@ -363,6 +365,7 @@ impl SoundStretch {
                 speed: fades.speed * self.k,
                 pitch: fades.pitch,
                 stretch: None,
+                route: fades.route,
             },
         )
     }
@@ -387,6 +390,9 @@ pub(super) struct AudioFadeConfig {
     /// Set for a clip placed by frame index: every time above is on the clip's
     /// clock, and the thread moves them onto the file's.
     pub(super) stretch: Option<SoundStretch>,
+    /// The source channels fed to left and right, counted from zero, for a clip
+    /// whose channels are routed; its track is then stereo (#2004).
+    pub(super) route: Option<(u16, u16)>,
 }
 
 impl AudioFadeConfig {
@@ -407,6 +413,7 @@ impl AudioFadeConfig {
         speed: 1.0,
         pitch: 0.0,
         stretch: None,
+        route: None,
     };
 }
 
@@ -424,6 +431,8 @@ pub(super) struct AudioOnlyTrack {
     pub(super) stretch: Option<SoundStretch>,
     /// As `ClipState::frame_index_rate`.
     pub(super) frame_index_rate: Option<f64>,
+    /// As `ClipState::channel_route`.
+    pub(super) channel_route: Option<(u16, u16)>,
     /// Per-clip audio fade-in duration (`Duration::ZERO` = no fade).
     pub(super) fade_in: Duration,
     /// Per-clip audio fade-out duration (`Duration::ZERO` = no fade).
@@ -463,6 +472,7 @@ impl AudioOnlyTrack {
                 speed: self.speed,
                 pitch: self.pitch,
                 stretch: self.stretch,
+                route: self.channel_route,
             },
         );
         self.cancel = Some(cancel);
