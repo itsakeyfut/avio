@@ -1447,6 +1447,11 @@ impl InputFormatContext {
     }
 
     #[must_use]
+    pub fn start_time(&self) -> i64 {
+        0
+    }
+
+    #[must_use]
     pub fn iformat_flags(&self) -> c_int {
         0
     }

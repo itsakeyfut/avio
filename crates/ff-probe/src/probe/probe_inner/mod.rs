@@ -45,6 +45,9 @@ pub(crate) fn probe_file(path: &Path, file_size: u64) -> Result<MediaInfo, Probe
         })?;
 
     let (format, format_long_name, duration) = core::extract_format_info(&ctx);
+    // Unknown and negative both read as zero: a negative start is a few frames of
+    // decoder delay that a player shows from zero too.
+    let start_time = core::extract_duration(ctx.start_time());
 
     let bitrate = core::calculate_container_bitrate(&ctx, file_size, duration);
 
@@ -73,6 +76,7 @@ pub(crate) fn probe_file(path: &Path, file_size: u64) -> Result<MediaInfo, Probe
         .path(path)
         .format(format)
         .duration(duration)
+        .start_time(start_time)
         .file_size(file_size)
         .video_streams(video_streams)
         .audio_streams(audio_streams)

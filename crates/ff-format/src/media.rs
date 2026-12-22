@@ -88,6 +88,8 @@ pub struct MediaInfo {
     format_long_name: Option<String>,
     /// Total duration
     duration: Duration,
+    /// Timestamp of the earliest frame
+    start_time: Duration,
     /// File size in bytes
     file_size: u64,
     /// Overall bitrate in bits per second
@@ -151,6 +153,18 @@ impl MediaInfo {
     #[inline]
     pub const fn duration(&self) -> Duration {
         self.duration
+    }
+
+    /// Returns the timestamp of the file's earliest frame.
+    ///
+    /// Zero for most files. A transport stream recorded or cut mid-broadcast keeps
+    /// the clock it was captured on, so its first frame can sit seconds in; a
+    /// player shows that frame at zero, and [`duration`](Self::duration) counts from
+    /// it. Zero when the container does not report it.
+    #[must_use]
+    #[inline]
+    pub const fn start_time(&self) -> Duration {
+        self.start_time
     }
 
     /// Returns the file size in bytes.
@@ -456,6 +470,7 @@ impl Default for MediaInfo {
             format: String::new(),
             format_long_name: None,
             duration: Duration::ZERO,
+            start_time: Duration::ZERO,
             file_size: 0,
             bitrate: None,
             video_streams: Vec::new(),
@@ -491,6 +506,7 @@ pub struct MediaInfoBuilder {
     format: String,
     format_long_name: Option<String>,
     duration: Duration,
+    start_time: Duration,
     file_size: u64,
     bitrate: Option<u64>,
     video_streams: Vec<VideoStreamInfo>,
@@ -526,6 +542,13 @@ impl MediaInfoBuilder {
     #[must_use]
     pub fn duration(mut self, duration: Duration) -> Self {
         self.duration = duration;
+        self
+    }
+
+    /// Sets the timestamp of the earliest frame.
+    #[must_use]
+    pub fn start_time(mut self, start_time: Duration) -> Self {
+        self.start_time = start_time;
         self
     }
 
@@ -621,6 +644,7 @@ impl MediaInfoBuilder {
             format: self.format,
             format_long_name: self.format_long_name,
             duration: self.duration,
+            start_time: self.start_time,
             file_size: self.file_size,
             bitrate: self.bitrate,
             video_streams: self.video_streams,

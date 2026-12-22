@@ -78,9 +78,12 @@ pub struct ScenePlacement {
     pub source: SceneSource,
     /// Global timeline position where this placement starts.
     pub offset: Duration,
-    /// Source-file PTS at which playback starts (`Clip::in_point`, defaulted to zero).
+    /// Where playback starts in the source (`Clip::in_point`, defaulted to zero),
+    /// measured from the file's first frame: the runner adds the file's start time
+    /// before comparing it with frame timestamps.
     pub in_point: Duration,
-    /// Source-file PTS at which playback ends (`None` = play to EOF).
+    /// Where playback ends in the source (`None` = play to EOF), measured as
+    /// `in_point` is.
     pub out_point: Option<Duration>,
     /// Playback speed multiplier (`1.0` = normal), clamped to at least `0.01`.
     pub speed: f64,
@@ -143,9 +146,11 @@ pub struct SceneAudioPlacement {
     pub source: PathBuf,
     /// Global timeline position where this placement starts.
     pub offset: Duration,
-    /// Source-file PTS at which playback starts (defaulted to zero).
+    /// Where playback starts in the source (defaulted to zero), measured from the
+    /// file's first frame.
     pub in_point: Duration,
-    /// Source-file PTS at which playback ends (`None` = play to EOF).
+    /// Where playback ends in the source (`None` = play to EOF), measured as
+    /// `in_point` is.
     pub out_point: Option<Duration>,
     /// Playback speed multiplier (`1.0` = normal), clamped to at least `0.01`,
     /// applied by resampling.
