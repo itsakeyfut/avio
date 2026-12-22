@@ -648,6 +648,9 @@ impl Timeline {
                     if let Some(o) = clip.interpretation.frame_rate {
                         check_reinterpreted_rate(path, o)?;
                     }
+                    if let Some(route) = clip.interpretation.channels {
+                        check_channel_route(path, route)?;
+                    }
                     continue;
                 }
                 // Generated (Text/Solid) source: infinite, so an out_point is
@@ -1202,6 +1205,29 @@ fn bound_to_file_end(clip: &mut Clip) {
     // Both edges: a clip's length is known only when both are set.
     clip.in_point = Some(clip.in_point.unwrap_or_default());
     clip.out_point = Some(end);
+}
+
+/// Refuses a channel route naming a channel the source's sound does not have (#2004):
+/// the `pan` filter would play silence for it and report success.
+fn check_channel_route(path: &Path, route: crate::ChannelRoute) -> Result<(), TimelineError> {
+    let unusable = |reason: String| TimelineError::SourceUnusable {
+        path: path.display().to_string(),
+        reason,
+    };
+    let info = ff_probe::open(path).map_err(|e| unusable(e.to_string()))?;
+    let channels = info
+        .audio_streams()
+        .first()
+        .map(ff_format::AudioStreamInfo::channels)
+        .ok_or_else(|| unusable("its channels are routed, but it has no sound".to_string()))?;
+    let highest = route.left.max(route.right);
+    if u32::from(highest) >= channels {
+        return Err(unusable(format!(
+            "its sound routes channel {highest}, but it has {channels} channels \
+             (counted from 0)"
+        )));
+    }
+    Ok(())
 }
 
 /// Refuses a frame-rate override whose recorded file rate is no longer the source's.
@@ -1967,6 +1993,7 @@ fn video_placement(
     ff_preview::ScenePlacement {
         source_range: clip.interpretation.color_range,
         frame_index_rate: index_override(clip).map(|o| o.file.as_f64()),
+        channel_route: clip.interpretation.channels.map(|r| (r.left, r.right)),
         // File clips decode; generated (Text/Solid) clips are rendered by the runner
         // via ff-filter's SolidSource/TextSource (the same filters export uses).
         source: match &clip.source {
@@ -2013,6 +2040,7 @@ fn audio_placement(
 ) -> ff_preview::SceneAudioPlacement {
     ff_preview::SceneAudioPlacement {
         frame_index_rate: index_override(clip).map(|o| o.file.as_f64()),
+        channel_route: clip.interpretation.channels.map(|r| (r.left, r.right)),
         source: clip
             .source_path()
             .map(Path::to_path_buf)

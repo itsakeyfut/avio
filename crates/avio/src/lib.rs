@@ -159,7 +159,7 @@ pub use gpu_preview::GpuPreviewCompositor;
 pub use gpu_transition::{GpuTransition, map_transition};
 pub use ids::{ClipId, EffectId, GroupId, MarkerId, TrackId, TrackKind};
 pub use interpretation::{
-    FrameRateOverride, FrameTiming, Interpretation, Interpreted, SourceInterpretation,
+    ChannelRoute, FrameRateOverride, FrameTiming, Interpretation, Interpreted, SourceInterpretation,
 };
 pub use marker::Marker;
 #[cfg(feature = "serde")]

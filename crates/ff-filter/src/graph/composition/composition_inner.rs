@@ -1887,6 +1887,30 @@ unsafe fn build_audio_mix_unsafe(
         // (Timeline offset is applied via an `AudioDelay` effect in the loop below.)
 
         // Volume (always inserted so the node can be targeted by send_command)
+        // A route picks the clip's channels before the volume and the balance pan
+        // act on them: after the pan, which keeps only its source's first two
+        // channels, a route to any other channel read silence (#2004).
+        let route = track
+            .effects
+            .iter()
+            .position(|e| matches!(e, crate::FilterStep::RouteChannels { .. }));
+        if let Some(eff_idx) = route {
+            match crate::filter_inner::add_and_link_step(
+                graph,
+                chain_end,
+                &track.effects[eff_idx],
+                idx * 1000 + eff_idx,
+                "aeff",
+                &mut animations,
+            ) {
+                Ok(ctx) => chain_end = ctx,
+                Err(e) => bail!(
+                    graph,
+                    format!("failed to add channel route track={idx} error={e}")
+                ),
+            }
+        }
+
         {
             // Warn if animated pan was requested — not yet implemented.
             if matches!(track.pan, AnimatedValue::Track(_)) {
@@ -1986,6 +2010,10 @@ unsafe fn build_audio_mix_unsafe(
         }
 
         for (eff_idx, step) in track.effects.iter().enumerate() {
+            // Already linked ahead of the volume and pan.
+            if Some(eff_idx) == route {
+                continue;
+            }
             let combined_idx = idx * 1000 + eff_idx;
             // FilterStep::Speed uses `setpts` for video but needs audio-specific
             // handling here, and `atempo` (pitch-preserving WSOLA) is not used on this

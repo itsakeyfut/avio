@@ -159,6 +159,7 @@ fn placement(
         pan: AnimatedValue::Static(0.0),
         source_range: None,
         frame_index_rate: None,
+        channel_route: None,
     }
 }
 

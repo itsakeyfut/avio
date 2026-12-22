@@ -755,6 +755,14 @@ pub(crate) fn audio_track(
     // Timeline trim + placement first, then speed/fade/effect steps, matching
     // the mixer node order (atrim → asetpts=PTS-STARTPTS → adelay).
     let mut effects: Vec<FilterStep> = Vec::new();
+    // Routed first, so every later step and the mix see the two chosen channels
+    // (#2004). The render has already refused a channel the file does not have.
+    if let Some(route) = clip.interpretation.channels {
+        effects.push(FilterStep::RouteChannels {
+            left: route.left,
+            right: route.right,
+        });
+    }
     if clip.in_point.is_some() || clip.out_point.is_some() {
         effects.push(FilterStep::ATrim {
             start: clip.in_point.map(|d| d.as_secs_f64()),
