@@ -431,6 +431,8 @@ impl Timeline {
     /// # Errors
     ///
     /// - [`TimelineError::ClipNotFound`] — a clip's source file is missing
+    /// - [`TimelineError::TrimOutBeforeIn`]: a clip on an active track has its
+    ///   out-point before its in-point
     /// - [`TimelineError::Encode`] — encoder failure
     /// - [`TimelineError::Filter`] — filter graph construction failure
     /// - [`TimelineError::TimelineRenderFailed`] — other structural failure
@@ -495,6 +497,8 @@ impl Timeline {
     ///   clip on an active track has no `out_point` to bound its duration
     /// - [`TimelineError::TextRendererUnavailable`] — a text clip on an active track
     ///   and an `FFmpeg` build with no `drawtext` filter
+    /// - [`TimelineError::TrimOutBeforeIn`]: a clip on an active track has its
+    ///   out-point before its in-point
     /// - [`TimelineError::Cancelled`] — `on_progress` returned `false`
     /// - [`TimelineError::Encode`] — encoder failure
     /// - [`TimelineError::Filter`] — filter graph construction failure
@@ -563,8 +567,8 @@ impl Timeline {
             canvas_explicit: _,
             frame_rate,
             tempo: _,
-            video_tracks,
-            audio_tracks,
+            mut video_tracks,
+            mut audio_tracks,
             next_clip_id: _,
             next_track_id: _,
             next_marker_id: _,
@@ -589,6 +593,39 @@ impl Timeline {
         // reused by the pre-check and both derivation loops.
         let any_video_solo = video_tracks.iter().any(|t| t.solo);
         let any_audio_solo = audio_tracks.iter().any(|t| t.solo);
+
+        // A trim that runs backwards is refused. No edit makes one, so it is a
+        // hand-built clip, and the two routes read it differently (#1995).
+        let mut tracks = [
+            (
+                &mut video_tracks,
+                any_video_solo,
+                crate::ids::TrackKind::Video,
+            ),
+            (
+                &mut audio_tracks,
+                any_audio_solo,
+                crate::ids::TrackKind::Audio,
+            ),
+        ];
+        for (list, any_solo, kind) in &mut tracks {
+            for track in list.iter_mut() {
+                if !track.is_active(*any_solo) {
+                    continue;
+                }
+                if let Some(clip_index) = track
+                    .clips
+                    .iter()
+                    .position(|c| matches!((c.in_point, c.out_point), (Some(i), Some(o)) if o < i))
+                {
+                    return Err(TimelineError::TrimOutBeforeIn {
+                        track: track.name.clone(),
+                        kind: *kind,
+                        clip_index,
+                    });
+                }
+            }
+        }
 
         // Pre-check: sources of active tracks must exist on disk. Inactive
         //    tracks contribute nothing to the render, so an offline source on a
@@ -635,7 +672,7 @@ impl Timeline {
         // frame-slot cap and the GPU route's budget. A clip with no out-point has none
         // in the model, and its last frame then covers only the first of the slots it
         // should (#1991), so its end is read from the file here, once, for both routes.
-        let video_tracks: Vec<Track> = video_tracks
+        let mut video_tracks: Vec<Track> = video_tracks
             .into_iter()
             .map(|mut track| {
                 for clip in &mut track.clips {
@@ -644,6 +681,18 @@ impl Timeline {
                 track
             })
             .collect();
+
+        // A zero-length clip plays nothing and is left out. `apply` makes one itself
+        // when a linked member's trim is clamped to its source, so refusing it would
+        // leave such a timeline unable to render; left in, a lone one never ended the
+        // CPU export's graph and wrote an empty file on the GPU route (#1995). After
+        // `bound_to_file_end`, which can make a clip zero-length, and with an unset
+        // in-point read as zero, as the trim reads it.
+        for track in video_tracks.iter_mut().chain(audio_tracks.iter_mut()) {
+            track
+                .clips
+                .retain(|c| c.out_point != Some(c.in_point.unwrap_or_default()));
+        }
 
         // GPU export decision (Br4, #1627): an eligible single-track timeline with an
         // available adapter composites on the GPU; otherwise the CPU
@@ -817,7 +866,11 @@ impl Timeline {
         //      is sub-mixed and run through its own push/pull graph before the
         //      master mix, so a two-pass step (loudness normalization) there
         //      actually fires. Built in the audio drain from `audio_tracks`.
-        let has_audio = audio_tracks.iter().any(|t| t.is_active(any_audio_solo));
+        // A track whose clips were all left out above has nothing to mix: counted, it
+        // handed the mixer no input and failed the export.
+        let has_audio = audio_tracks
+            .iter()
+            .any(|t| t.is_active(any_audio_solo) && !t.clips.is_empty());
         let has_track_effects = audio_tracks
             .iter()
             .any(|t| t.is_active(any_audio_solo) && !t.audio_effects.is_empty());
