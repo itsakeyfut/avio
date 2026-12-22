@@ -609,6 +609,11 @@ pub enum FilterStep {
     /// Both channels are mixed with equal weight:
     /// `mono|c0=0.5*c0+0.5*c1`.  The output has a single channel.
     StereoToMono,
+    /// Route two of the source's channels to stereo: channel `left` (counted from
+    /// zero) to the left output and `right` to the right, each at full level
+    /// (`FFmpeg`'s `pan`, `stereo|c0=c{left}|c1=c{right}`). The same channel on both
+    /// sides plays it as mono.
+    RouteChannels { left: u16, right: u16 },
     /// Turn premultiplied colour into straight colour: each channel divided by the
     /// pixel's alpha (`FFmpeg`'s `unpremultiply=inplace=1`).
     ///
@@ -1478,7 +1483,7 @@ impl FilterStep {
             Self::NormalizePeak { .. } => "astats",
             Self::ANoiseGate { .. } => "agate",
             Self::ACompressor { .. } => "acompressor",
-            Self::StereoToMono => "pan",
+            Self::StereoToMono | Self::RouteChannels { .. } => "pan",
             Self::Unpremultiply => "unpremultiply",
             Self::ChannelMap { .. } => "channelmap",
             // AudioDelay dispatches to adelay (positive) or atrim (negative) at
@@ -2099,6 +2104,7 @@ impl FilterStep {
                 )
             }
             Self::StereoToMono => "mono|c0=0.5*c0+0.5*c1".to_string(),
+            Self::RouteChannels { left, right } => format!("stereo|c0=c{left}|c1=c{right}"),
             Self::Unpremultiply => "inplace=1".to_string(),
             Self::ChannelMap { mapping } => format!("map={mapping}"),
             // Not the path any graph builder takes. Both the single-source builder
@@ -2953,6 +2959,13 @@ mod tests {
         let step = FilterStep::EarlierPts { seconds: 0.001 };
         assert_eq!(step.filter_name(), "setpts");
         assert_eq!(step.args(), "PTS-round(0.001/TB)");
+    }
+
+    #[test]
+    fn route_channels_should_feed_each_side_one_source_channel() {
+        let step = FilterStep::RouteChannels { left: 2, right: 3 };
+        assert_eq!(step.filter_name(), "pan");
+        assert_eq!(step.args(), "stereo|c0=c2|c1=c3");
     }
 
     #[test]
