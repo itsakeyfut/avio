@@ -675,7 +675,10 @@ impl ClipSource {
         // faster one skips frames while the clip keeps its on-screen duration.
         // Timestamps rather than a nominal rate, because the reported rate is not
         // trustworthy (see `clip_output_time`).
-        let want = clip_output_time(self.produced, self.frame_rate);
+        // A frame its container rounded just past this output's start still starts in
+        // it, the tolerance the CPU route's conform applies too (#1991).
+        let want = clip_output_time(self.produced, self.frame_rate)
+            + Duration::from_secs_f64(crate::derive::SLOT_TOLERANCE_SECS);
         // Advance while the next source frame still starts at or before `want`; the last
         // such frame is the one this output shows.
         loop {
