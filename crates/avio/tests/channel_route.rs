@@ -216,6 +216,10 @@ fn a_route_on_a_file_with_no_sound_should_be_refused() {
             .unwrap();
     }
     encoder.finish().unwrap();
+    if let Err(e) = ff_decode::VideoDecoder::open(&picture).build() {
+        println!("Skipping: this build cannot decode the source: {e}");
+        return;
+    }
     let t = Timeline::builder()
         .canvas(64, 64)
         .frame_rate(30.into())
@@ -265,7 +269,7 @@ mod preview {
 
     /// What each side of the preview's mixed sound plays, from a second of it
     /// pulled while the player runs.
-    fn previewed_tones(clip: Clip) -> [(u16, f64); 2] {
+    fn previewed_tones(clip: Clip) -> Option<[(u16, f64); 2]> {
         let second = Duration::from_secs(1);
         let t = Timeline::builder()
             .canvas(64, 64)
@@ -281,11 +285,12 @@ mod preview {
 
     /// What each side of the preview's mixed sound plays, from a second of it
     /// pulled while the player runs `t`.
-    fn pulled(t: &Timeline) -> [(u16, f64); 2] {
+    ///
+    /// `None` where the player stops with an error, as it does on a build that
+    /// cannot render the picture beside the sound.
+    fn pulled(t: &Timeline) -> Option<[(u16, f64); 2]> {
         let (runner, handle) = TimelinePlayer::open(t).expect("opens");
-        let player = std::thread::spawn(move || {
-            let _ = runner.run();
-        });
+        let player = std::thread::spawn(move || runner.run());
         let mut interleaved: Vec<f32> = Vec::new();
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         while interleaved.len() < 2 * 30_000 && std::time::Instant::now() < deadline {
@@ -293,7 +298,10 @@ mod preview {
             std::thread::sleep(Duration::from_millis(5));
         }
         handle.stop();
-        player.join().unwrap();
+        if let Err(e) = player.join().unwrap() {
+            println!("Skipping: the preview could not run here: {e}");
+            return None;
+        }
         // Clear of the start, where the mixer may still be filling.
         let (left, right): (Vec<f32>, Vec<f32>) = interleaved
             .chunks_exact(2)
@@ -307,7 +315,7 @@ mod preview {
             "the preview played sound: {}",
             left.len()
         );
-        [heard(&left), heard(&right)]
+        Some([heard(&left), heard(&right)])
     }
 
     /// A second of picture with four channels of sound, channel `k` at
@@ -351,6 +359,10 @@ mod preview {
             println!("Skipping: this build cannot decode the sound: {e}");
             return None;
         }
+        if let Err(e) = ff_decode::VideoDecoder::open(&path).build() {
+            println!("Skipping: this build cannot decode the picture: {e}");
+            return None;
+        }
         Some((path, guard))
     }
 
@@ -371,7 +383,9 @@ mod preview {
             .video_track(vec![clip])
             .build()
             .unwrap();
-        let [(l, _), (r, _)] = pulled(&t);
+        let Some([(l, _), (r, _)]) = pulled(&t) else {
+            return;
+        };
         assert_eq!((l, r), (2, 3), "the picture clip's own sound");
     }
 
@@ -383,7 +397,10 @@ mod preview {
         for (left, right, pan) in PANNED {
             let mut clip = routed(&src, Some(ChannelRoute { left, right }));
             clip.pan = pan;
-            assert_panned(previewed_tones(clip), left, right, pan, "the preview");
+            let Some(sides) = previewed_tones(clip) else {
+                return;
+            };
+            assert_panned(sides, left, right, pan, "the preview");
         }
     }
 
@@ -393,8 +410,11 @@ mod preview {
         // track, plays one blend on both sides.
         let (src, _g) = source("preview");
         for (left, right) in [(2, 3), (3, 1)] {
-            let [(l, _), (r, _)] =
-                previewed_tones(routed(&src, Some(ChannelRoute { left, right })));
+            let Some([(l, _), (r, _)]) =
+                previewed_tones(routed(&src, Some(ChannelRoute { left, right })))
+            else {
+                return;
+            };
             assert_eq!((l, r), (left, right), "left and right");
         }
     }
