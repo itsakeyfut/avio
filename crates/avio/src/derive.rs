@@ -398,7 +398,7 @@ pub(crate) fn video_layer(
     // A variable-rate source read by frame index is re-timed before anything reads
     // its timestamps, the trim included: its in- and out-points are on the index
     // clock (#1988).
-    if let Some(o) = clip.interpretation.frame_rate.filter(|o| o.by_index()) {
+    if let Some(o) = crate::timeline::index_override(clip) {
         layer_effects.push(FilterStep::FrameIndexPts {
             rate: o.file.as_f64(),
         });
@@ -407,11 +407,7 @@ pub(crate) fn video_layer(
     // the stream's time base, and a time cut at a frame's own time missed it (an
     // in-point at 10/60 s dropped frame 10). A frame is kept from the first whose
     // placed time is at or after the point, as the preview seeks (#1988).
-    let index_rate = clip
-        .interpretation
-        .frame_rate
-        .filter(|o| o.by_index())
-        .map(|o| o.file.as_f64());
+    let index_rate = crate::timeline::index_override(clip).map(|o| o.file.as_f64());
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let frame_at = |t: Duration, rate: f64| (t.as_secs_f64() * rate - 1e-6).ceil().max(0.0) as u64;
     if clip.in_point.is_some() || clip.out_point.is_some() {

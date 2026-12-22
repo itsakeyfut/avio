@@ -84,8 +84,13 @@ fn placed_stamp(placed: Duration) -> ff_format::Timestamp {
     clippy::cast_sign_loss
 )]
 pub(crate) fn snap_to_placed_frame(t: Duration, rate: f64) -> Duration {
+    // The scene's rate comes from a project file; one that is not positive places
+    // nothing, and the point stays where it was.
+    if !(rate.is_finite() && rate > 0.0) {
+        return t;
+    }
     let n = (t.as_secs_f64() * rate - 1e-6).ceil().max(0.0);
-    placed_stamp(Duration::from_secs_f64(n / rate)).as_duration()
+    Duration::try_from_secs_f64(n / rate).map_or(t, |placed| placed_stamp(placed).as_duration())
 }
 
 /// A file's frames placed by index: frame `n` at `n / rate`, whatever its own
@@ -120,7 +125,7 @@ impl FrameIndex {
     /// The re-timed position of frame `n`.
     #[allow(clippy::cast_precision_loss)]
     fn placed(&self, n: usize) -> Duration {
-        Duration::from_secs_f64(n as f64 / self.rate)
+        Duration::try_from_secs_f64(n as f64 / self.rate).unwrap_or(Duration::MAX)
     }
 
     /// The own time of the first frame placed at or after `placed`.
@@ -207,7 +212,7 @@ impl DecodeBufferBuilder {
     #[must_use]
     pub fn frame_index(self, times: Vec<Duration>, rate: f64) -> Self {
         Self {
-            frame_index: (!times.is_empty() && rate > 0.0)
+            frame_index: (!times.is_empty() && rate.is_finite() && rate > 0.0)
                 .then(|| Arc::new(FrameIndex { times, rate })),
             ..self
         }
@@ -743,6 +748,15 @@ mod tests {
             index.own_time(Duration::from_secs(9)),
             Duration::from_millis(300)
         );
+    }
+
+    #[test]
+    fn snap_to_placed_frame_should_leave_a_point_alone_for_a_rate_that_is_not_positive() {
+        // A rate from a project file. Mutation: dividing by it panics on the NaN.
+        let t = Duration::from_millis(250);
+        assert_eq!(snap_to_placed_frame(t, 0.0), t);
+        assert_eq!(snap_to_placed_frame(t, -30.0), t);
+        assert_eq!(snap_to_placed_frame(t, f64::NAN), t);
     }
 
     #[test]

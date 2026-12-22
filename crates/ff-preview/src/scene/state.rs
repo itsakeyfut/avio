@@ -333,14 +333,14 @@ impl SoundStretch {
     #[allow(clippy::cast_precision_loss)]
     pub(super) fn new(times: &[Duration], rate: f64) -> Option<Self> {
         let (first, last) = (*times.first()?, *times.last()?);
-        if times.len() < 2 || rate <= 0.0 {
+        if times.len() < 2 || !(rate.is_finite() && rate > 0.0) {
             return None;
         }
         let real = last.saturating_sub(first).as_secs_f64() + 1.0 / rate;
-        Some(Self {
-            first,
-            k: real / (times.len() as f64 / rate),
-        })
+        let k = real / (times.len() as f64 / rate);
+        // The rate comes from a project file; a ratio that is not a finite positive
+        // number stretches nothing.
+        (k.is_finite() && k > 0.0).then_some(Self { first, k })
     }
 
     /// `start` and `fades`, given on the clip's clock, moved onto the file's.
@@ -349,13 +349,16 @@ impl SoundStretch {
         start: Duration,
         fades: AudioFadeConfig,
     ) -> (Duration, AudioFadeConfig) {
-        let own = |t: Duration| self.first + t.mul_f64(self.k);
+        let scale = |t: Duration| {
+            Duration::try_from_secs_f64(t.as_secs_f64() * self.k).unwrap_or(Duration::MAX)
+        };
+        let own = |t: Duration| self.first.saturating_add(scale(t));
         (
             own(start),
             AudioFadeConfig {
-                fade_in: fades.fade_in.mul_f64(self.k),
-                fade_out: fades.fade_out.mul_f64(self.k),
-                clip_dur: fades.clip_dur.mul_f64(self.k),
+                fade_in: scale(fades.fade_in),
+                fade_out: scale(fades.fade_out),
+                clip_dur: scale(fades.clip_dur),
                 in_point: own(fades.in_point),
                 speed: fades.speed * self.k,
                 pitch: fades.pitch,
@@ -618,5 +621,8 @@ mod sound_stretch_tests {
     fn sound_stretch_should_need_two_frames() {
         assert!(SoundStretch::new(&[Duration::ZERO], 30.0).is_none());
         assert!(SoundStretch::new(&[], 30.0).is_none());
+        let two = [Duration::ZERO, Duration::from_millis(40)];
+        assert!(SoundStretch::new(&two, 0.0).is_none());
+        assert!(SoundStretch::new(&two, f64::NAN).is_none());
     }
 }

@@ -1078,14 +1078,20 @@ pub(crate) fn clip_is_still(clip: &Clip) -> bool {
 }
 
 /// The clip's frame-rate override when it places frames by index (#1988).
+///
+/// An override with a rate that is not positive, which a loaded project can carry
+/// without passing `FrameRateOverride::new`, does not count: every length on the
+/// index clock divides by `file`.
 pub(crate) fn index_override(clip: &Clip) -> Option<crate::FrameRateOverride> {
-    clip.interpretation.frame_rate.filter(|o| o.by_index())
+    clip.interpretation
+        .frame_rate
+        .filter(|o| o.by_index() && o.file.is_positive() && o.read_as.is_positive())
 }
 
 /// How long `frames` frames last on the index clock: `frames / file`.
 fn index_clock_length(frames: usize, o: crate::FrameRateOverride) -> Duration {
     #[allow(clippy::cast_precision_loss)]
-    Duration::from_secs_f64(frames as f64 / o.file.as_f64())
+    Duration::try_from_secs_f64(frames as f64 / o.file.as_f64()).unwrap_or(Duration::MAX)
 }
 
 /// `clip` with its sound read against a picture placed by frame index (#1988).
@@ -1113,9 +1119,17 @@ pub(crate) fn sound_on_index_clock(clip: &Clip) -> std::borrow::Cow<'_, Clip> {
     let first = times[0];
     let real = times[times.len() - 1].saturating_sub(first).as_secs_f64() + 1.0 / file;
     let k = real / index_clock_length(times.len(), o).as_secs_f64();
+    if !(k.is_finite() && k > 0.0) {
+        return std::borrow::Cow::Borrowed(clip);
+    }
     let mut stretched = clip.clone();
-    stretched.in_point = Some(first + clip.in_point.unwrap_or_default().mul_f64(k));
-    stretched.out_point = clip.out_point.map(|out| first + out.mul_f64(k));
+    let own = |t: Duration| {
+        first.saturating_add(
+            Duration::try_from_secs_f64(t.as_secs_f64() * k).unwrap_or(Duration::MAX),
+        )
+    };
+    stretched.in_point = Some(own(clip.in_point.unwrap_or_default()));
+    stretched.out_point = clip.out_point.map(own);
     stretched.speed = clip.speed * k;
     std::borrow::Cow::Owned(stretched)
 }

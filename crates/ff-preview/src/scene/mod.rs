@@ -137,7 +137,7 @@ fn on_frame_clock(t: Duration, start: Duration, index: Option<&IndexTimes>) -> D
 
 /// Reads the frame times of `path` when its clip is placed by frame index.
 fn frame_index(path: &Path, rate: Option<f64>) -> Result<Option<IndexTimes>, PreviewError> {
-    match rate.filter(|r| *r > 0.0) {
+    match rate.filter(|r| r.is_finite() && *r > 0.0) {
         Some(rate) => Ok(Some((ff_probe::frame_times(path)?, rate))),
         None => Ok(None),
     }
@@ -146,7 +146,7 @@ fn frame_index(path: &Path, rate: Option<f64>) -> Result<Option<IndexTimes>, Pre
 /// How long a file placed by frame index lasts on that clock.
 #[allow(clippy::cast_precision_loss)]
 fn index_length((times, rate): &IndexTimes) -> Duration {
-    Duration::from_secs_f64(times.len() as f64 / rate)
+    Duration::try_from_secs_f64(times.len() as f64 / rate).unwrap_or(Duration::MAX)
 }
 
 /// Opens the per-clip video source: a decoding [`DecodeBuffer`] seeked to `in_pt`
