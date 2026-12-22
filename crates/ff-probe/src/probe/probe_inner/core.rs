@@ -20,7 +20,7 @@ pub(super) fn extract_format_info(
 
 /// Converts a container duration in `AV_TIME_BASE` units (microseconds) to a
 /// [`Duration`], returning `Duration::ZERO` when it is unavailable or invalid.
-fn extract_duration(duration_us: i64) -> Duration {
+pub(super) fn extract_duration(duration_us: i64) -> Duration {
     // duration_us == 0: Container does not provide duration info (e.g., live streams)
     // duration_us < 0: AV_NOPTS_VALUE (typically i64::MIN), indicating unknown duration
     if duration_us <= 0 {

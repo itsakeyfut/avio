@@ -232,6 +232,15 @@ impl InputFormatContext {
         unsafe { (*self.ptr.as_ptr()).duration }
     }
 
+    /// Returns the timestamp of the container's earliest frame in `AV_TIME_BASE`
+    /// units (microseconds), or `AV_NOPTS_VALUE` when it is unknown.
+    #[must_use]
+    pub fn start_time(&self) -> i64 {
+        // SAFETY: `self.ptr` is a valid owned demux context; `start_time` is a plain
+        // field.
+        unsafe { (*self.ptr.as_ptr()).start_time }
+    }
+
     /// Returns the `AVInputFormat` flags, or `0` when the format is unset.
     ///
     /// Used to detect live/streaming sources (`AVFMT_TS_DISCONT`).
