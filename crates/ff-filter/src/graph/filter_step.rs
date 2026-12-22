@@ -75,6 +75,14 @@ pub enum FilterStep {
     /// Together they make a stream exactly as long as the trim says, whether
     /// the source runs out first or not.
     HoldLastFrame,
+    /// Append one copy of the stream's last frame (`tpad=stop=1:stop_mode=clone`).
+    ///
+    /// When a stream ends at its file's end, its end-of-file timestamp is the start of
+    /// the last frame, so that frame has no length. `fps` drops it and a retiming
+    /// `setpts` leaves it zero-length, which a composite shows as background. One
+    /// clone after it gives it a successor and so a length. Unlike
+    /// [`HoldLastFrame`](Self::HoldLastFrame) the stream still ends, one frame later.
+    PadLastFrame,
     /// Conform the stream to `rate` frames per second
     /// (`fps=fps={rate}:round=down`).
     ///
@@ -1350,7 +1358,7 @@ impl FilterStep {
             Self::Format { .. } => "format",
             Self::SetParams { .. } => "setparams",
             Self::Trim { .. } => "trim",
-            Self::HoldLastFrame => "tpad",
+            Self::HoldLastFrame | Self::PadLastFrame => "tpad",
             Self::Fps { .. } => "fps",
             // "setpts" is checked at build-time (see Speed's note below).
             Self::ResetPts | Self::OffsetPts { .. } => "setpts",
@@ -1556,6 +1564,7 @@ impl FilterStep {
             // The same holding arguments a still uses, read off this build's
             // `tpad` options (`stop=-1` is the infinite setting).
             Self::HoldLastFrame => "stop=-1:stop_mode=clone".to_string(),
+            Self::PadLastFrame => "stop=1:stop_mode=clone".to_string(),
             Self::Fps { rate } => format!("fps={rate}:round=down"),
             // Rounded to whole time-base units rather than truncated: after an `fps`
             // step the time base is one frame, and `2.0353666/TB` evaluating to
@@ -2867,6 +2876,13 @@ mod tests {
         };
         assert_eq!(step.filter_name(), "fps");
         assert_eq!(step.args(), format!("fps={}:round=down", 30_000.0 / 1001.0));
+    }
+
+    #[test]
+    fn pad_last_frame_should_clone_exactly_one_frame() {
+        let step = FilterStep::PadLastFrame;
+        assert_eq!(step.filter_name(), "tpad");
+        assert_eq!(step.args(), "stop=1:stop_mode=clone");
     }
 
     #[test]

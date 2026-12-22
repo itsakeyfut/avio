@@ -4,10 +4,9 @@
 //! 440 Hz tone under it. Its first 60 frames, read as 30 fps on a 30 fps timeline, have
 //! to become two seconds holding all 60 frames in order, and the tone has to last the
 //! two seconds. The sound is retimed the way `speed` retimes it, so its pitch moves
-//! with the rate: read at half speed, 440 Hz plays as 220 Hz. The clip stops short of
-//! the file's end, because a clip whose out-point is the file's end loses its last
-//! frame on the CPU route whatever its rate, which is tracked separately. Frames are counted off the decoded output,
-//! never off the container's duration, and the order is read off their brightness.
+//! with the rate: read at half speed, 440 Hz plays as 220 Hz. Frames are counted off
+//! the decoded output, never off the container's duration, and the order is read off
+//! their brightness.
 //!
 //! The renders need the composition graph, which CI's minimal Linux FFmpeg cannot
 //! build; they skip on that reason alone. They are forced onto the CPU route, the only
@@ -28,7 +27,7 @@ use fixtures::{
 };
 
 const FRAMES: usize = 60;
-/// Longer than the 60 frames used, so the clip's out-point is not the file's end.
+/// More frames than the clip uses, so the clip is cut inside the file.
 const FILE_FRAMES: usize = 90;
 const SOURCE_FPS: f64 = 60.0;
 const TONE_HZ: f64 = 440.0;

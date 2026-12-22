@@ -402,24 +402,33 @@ pub(crate) fn video_layer(
         layer_effects.push(FilterStep::ResetPts);
     }
     let rate = clip.playback_rate();
-    if (rate - 1.0).abs() > 1e-9 {
+    let unity = (rate - 1.0).abs() <= 1e-9;
+    let file = !still && matches!(clip.source, ClipSource::File(_));
+    // Make the layer exactly as long as the clip's slots, the length the canvas ends
+    // on (#1972). Only a file clip with a known length: a still holds already, and a
+    // generated source has no source to run out of.
+    let slots = if file && frame_rate.is_finite() && frame_rate > 0.0 {
+        clip_slots(clip, frame_rate)
+    } else {
+        None
+    };
+    // A stream that reaches its file's end ends at the start of its last frame, so
+    // that frame has no length: `Fps` drops it and `Speed` leaves it zero-length, and
+    // the slot shows the frame before it or the background (#1989). One clone after it
+    // gives it a length; the slot trim below, or the canvas, cuts the clone.
+    if file && (!unity || slots.is_some()) {
+        layer_effects.push(FilterStep::PadLastFrame);
+    }
+    if !unity {
         layer_effects.push(FilterStep::Speed { factor: rate });
     }
-    // Make the layer exactly as long as the clip's slots, the length the canvas ends
-    // on (#1972). Holding the last frame covers a source that runs out a slot
-    // early, which rendered as background; the trim cuts one that runs a slot long,
-    // whose extra frame the canvas cut off the export. Cut on time, not on a frame
-    // count: a source at another rate is not converted to the timeline's at unity
-    // speed, so its frames are not the output's slots. The transition handle passes
-    // through as the trim above lets it, in timeline seconds. Only a file clip with a
-    // known length: a still holds already, and a generated source has no source to run
-    // out of.
-    if !still
-        && matches!(clip.source, ClipSource::File(_))
-        && let Some(slots) = clip_slots(clip, frame_rate)
-        && frame_rate.is_finite()
-        && frame_rate > 0.0
-    {
+    // Holding the last frame covers a source that runs out a slot early, which
+    // rendered as background; the trim cuts one that runs a slot long, whose extra
+    // frame the canvas cut off the export. Cut on time, not on a frame count: a source
+    // at another rate is not converted to the timeline's at unity speed, so its frames
+    // are not the output's slots. The transition handle passes through as the trim
+    // above lets it, in timeline seconds.
+    if let Some(slots) = slots {
         #[allow(clippy::cast_precision_loss)]
         let body = slots as f64 / frame_rate;
         // Put the frames on the output's grid first, so the time cut below keeps exactly
@@ -427,7 +436,7 @@ pub(crate) fn video_layer(
         // speed, and its last kept frame runs past the cut into the next slot, where the
         // composite still shows it (measured: a 25 fps source rendered one slot more
         // than the GPU route). A retimed clip is already on the grid: `Speed` conforms.
-        if (rate - 1.0).abs() <= 1e-9 {
+        if unity {
             layer_effects.push(FilterStep::Fps { rate: frame_rate });
         }
         layer_effects.push(FilterStep::HoldLastFrame);
@@ -1269,20 +1278,23 @@ mod tests {
         let e = &layer.effects;
         assert!(matches!(e[0], FilterStep::Trim { .. }));
         assert!(matches!(e[1], FilterStep::ResetPts));
-        assert!(matches!(e[2], FilterStep::Speed { .. }));
+        // The last frame is padded before the retime, which would otherwise leave it
+        // zero-length at the file's end (#1989).
+        assert!(matches!(e[2], FilterStep::PadLastFrame));
+        assert!(matches!(e[3], FilterStep::Speed { .. }));
         // The slot cap (#1972) sits between the retime and the placement: after the
         // retime so it counts composited time, before the offset so it counts from 0.
-        assert!(matches!(e[3], FilterStep::HoldLastFrame));
+        assert!(matches!(e[4], FilterStep::HoldLastFrame));
         assert!(matches!(
-            e[4],
+            e[5],
             FilterStep::Trim {
                 start: None,
                 end: Some(_)
             }
         ));
-        assert!(matches!(e[5], FilterStep::OffsetPts { .. }));
-        assert!(matches!(e[6], FilterStep::Eq { .. }));
-        assert!(matches!(e[7], FilterStep::XFade { .. }));
+        assert!(matches!(e[6], FilterStep::OffsetPts { .. }));
+        assert!(matches!(e[7], FilterStep::Eq { .. }));
+        assert!(matches!(e[8], FilterStep::XFade { .. }));
     }
 
     #[test]
@@ -1392,9 +1404,10 @@ mod tests {
             false,
         );
         let e = &layer.effects;
-        assert!(matches!(e[0], FilterStep::Speed { .. }));
-        assert!(matches!(e[1], FilterStep::FillToAspect { .. }));
-        assert!(matches!(e[2], FilterStep::Eq { .. }));
+        assert!(matches!(e[0], FilterStep::PadLastFrame));
+        assert!(matches!(e[1], FilterStep::Speed { .. }));
+        assert!(matches!(e[2], FilterStep::FillToAspect { .. }));
+        assert!(matches!(e[3], FilterStep::Eq { .. }));
     }
 
     #[test]
