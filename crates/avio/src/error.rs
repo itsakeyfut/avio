@@ -103,6 +103,25 @@ pub enum TimelineError {
         clip_index: usize,
     },
 
+    /// A clip on an active track has an out-point before its in-point.
+    ///
+    /// No edit produces such a trim (`apply` clamps a trim that would run backwards),
+    /// so it comes from a clip built by hand, and the render refuses it rather than
+    /// guess which edge is wrong.
+    /// [`TimelineIssue::TrimOutBeforeIn`](crate::TimelineIssue::TrimOutBeforeIn)
+    /// reports it before a render.
+    #[error(
+        "clip {clip_index} on {kind:?} track \"{track}\" has its out-point before its in-point"
+    )]
+    TrimOutBeforeIn {
+        /// Name of the track the clip is on.
+        track: String,
+        /// Kind of that track.
+        kind: crate::ids::TrackKind,
+        /// Position of the offending clip within the track's clip list.
+        clip_index: usize,
+    },
+
     /// A generated (`Text`/`Solid`) clip was placed on an active track without an
     /// out-point.
     ///
