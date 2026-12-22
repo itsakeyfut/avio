@@ -510,6 +510,9 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
         | FilterStep::Fps { .. }
         | FilterStep::OffsetPts { .. }
         | FilterStep::Speed { .. } => StepClass::Skip,
+        // Placing frames by index has no counterpart in the GPU route's decoding, so a
+        // clip that needs it stays on the CPU route (#1988).
+        FilterStep::FrameIndexPts { .. } | FilterStep::TrimFrames { .. } => StepClass::Unsupported,
         FilterStep::Eq {
             brightness,
             contrast,
