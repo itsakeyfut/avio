@@ -185,6 +185,31 @@ fn flush_should_discard_the_frame_a_seek_held_back() {
 }
 
 #[test]
+fn seek_keyframe_and_backward_should_return_the_frame_they_land_on() {
+    // A seek to the first frame lands on a keyframe at the target, so the frame owed
+    // to the caller is that one. Both modes used to decode it to learn they had
+    // arrived and then drop it, which started the preview one frame past a clip's
+    // in-point (#1993).
+    let grid = frame_grid(2);
+    for mode in [SeekMode::Keyframe, SeekMode::Backward] {
+        let mut decoder = create_decoder().expect("Failed to create decoder");
+        for _ in 0..10 {
+            decoder.decode_one().expect("Failed to decode");
+        }
+        decoder.seek(grid[0], mode).expect("Seek should succeed");
+        let frame = decoder
+            .decode_one()
+            .expect("Failed to decode after seek")
+            .expect("Frame should exist after seek");
+        assert_eq!(
+            frame.timestamp().as_duration(),
+            grid[0],
+            "{mode:?} seek must leave the frame it landed on for the caller"
+        );
+    }
+}
+
+#[test]
 fn test_seek_backward_mode() {
     let mut decoder = create_decoder().expect("Failed to create decoder");
 

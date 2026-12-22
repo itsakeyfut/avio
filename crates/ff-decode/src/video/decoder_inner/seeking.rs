@@ -77,7 +77,7 @@ impl VideoDecoderInner {
     /// the first frame at or after `position`: reaching that frame requires decoding it,
     /// so it is held back rather than consumed.
     /// [`Keyframe`](crate::SeekMode::Keyframe) and [`Backward`](crate::SeekMode::Backward)
-    /// are approximate by design and leave the decoder within
+    /// are approximate by design: the next `decode_one` returns the first frame within
     /// `KEYFRAME_SEEK_TOLERANCE_SECS` *before* the target, for a caller that wants to
     /// decode up to it itself.
     ///
@@ -170,6 +170,10 @@ impl VideoDecoderInner {
             while let Some(frame) = self.decode_one()? {
                 let frame_time = frame.timestamp().as_duration();
                 if frame_time >= min_position {
+                    // Held back for the next `decode_one`, as `Exact` holds its frame:
+                    // dropping it lost the frame a seek landed on, so a seek onto a
+                    // keyframe started one frame late (#1993).
+                    self.pending = Some(frame);
                     break;
                 }
             }
