@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use ff_format::{ColorRange, FieldOrder, Rational};
+use ff_format::{AlphaMode, ColorRange, FieldOrder, Rational};
 
 use crate::clip::Clip;
 use crate::edit::EditError;
@@ -40,6 +40,12 @@ pub struct Interpretation {
     /// the timeline changes by `file / read_as` while its in- and out-points, which are
     /// in file time, select the same frames. Exact for a constant-rate source.
     pub frame_rate: Option<FrameRateOverride>,
+    /// How the source's colour relates to its alpha. Every route composites straight
+    /// colour, which is also what a file says nothing about; a source whose colour
+    /// is already multiplied by its alpha is set to [`AlphaMode::Premultiplied`] and
+    /// divided back at the head of its layer (#1981). `Straight` and `Unknown` change
+    /// nothing.
+    pub alpha_mode: Option<AlphaMode>,
 }
 
 /// A source read at another frame rate than its file records.
@@ -253,6 +259,23 @@ fn file_tags(path: &Path) -> Result<FileTags, TimelineError> {
 
 #[cfg(test)]
 mod tests {
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn an_alpha_mode_override_should_survive_save_and_reload() {
+        // Mutation: dropping `AlphaMode`'s serde derive fails to compile; leaving the
+        // field out of the struct loses the override on reload.
+        let interpretation = Interpretation {
+            alpha_mode: Some(AlphaMode::Premultiplied),
+            ..Interpretation::default()
+        };
+        let saved = serde_json::to_string(&interpretation).unwrap();
+        let loaded: Interpretation = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.alpha_mode, Some(AlphaMode::Premultiplied));
+        // A project saved before the field existed loads with no override.
+        let older: Interpretation = serde_json::from_str("{}").unwrap();
+        assert_eq!(older.alpha_mode, None);
+    }
 
     #[cfg(feature = "serde")]
     #[test]

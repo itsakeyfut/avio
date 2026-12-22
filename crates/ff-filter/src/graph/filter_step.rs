@@ -609,6 +609,12 @@ pub enum FilterStep {
     /// Both channels are mixed with equal weight:
     /// `mono|c0=0.5*c0+0.5*c1`.  The output has a single channel.
     StereoToMono,
+    /// Turn premultiplied colour into straight colour: each channel divided by the
+    /// pixel's alpha (`FFmpeg`'s `unpremultiply=inplace=1`).
+    ///
+    /// For a source whose alpha is premultiplied, ahead of steps and a composite
+    /// that read colour as straight.
+    Unpremultiply,
     /// Remap audio channels using `FFmpeg`'s `channelmap` filter.
     ///
     /// `mapping` is a `|`-separated list of output channel names taken
@@ -1473,6 +1479,7 @@ impl FilterStep {
             Self::ANoiseGate { .. } => "agate",
             Self::ACompressor { .. } => "acompressor",
             Self::StereoToMono => "pan",
+            Self::Unpremultiply => "unpremultiply",
             Self::ChannelMap { .. } => "channelmap",
             // AudioDelay dispatches to adelay (positive) or atrim (negative) at
             // build time; "adelay" is returned here for validate_filter_steps only.
@@ -2092,6 +2099,7 @@ impl FilterStep {
                 )
             }
             Self::StereoToMono => "mono|c0=0.5*c0+0.5*c1".to_string(),
+            Self::Unpremultiply => "inplace=1".to_string(),
             Self::ChannelMap { mapping } => format!("map={mapping}"),
             // Not the path any graph builder takes. Both the single-source builder
             // and the mix builder dispatch `AudioDelay` to `add_audio_delay_step`,
@@ -2945,6 +2953,13 @@ mod tests {
         let step = FilterStep::EarlierPts { seconds: 0.001 };
         assert_eq!(step.filter_name(), "setpts");
         assert_eq!(step.args(), "PTS-round(0.001/TB)");
+    }
+
+    #[test]
+    fn unpremultiply_should_take_its_alpha_from_the_frame() {
+        let step = FilterStep::Unpremultiply;
+        assert_eq!(step.filter_name(), "unpremultiply");
+        assert_eq!(step.args(), "inplace=1");
     }
 
     #[test]

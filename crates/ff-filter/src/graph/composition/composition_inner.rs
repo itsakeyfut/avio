@@ -528,6 +528,31 @@ unsafe fn build_video_composition_unsafe(
             )
         });
 
+        // A premultiplied source is divided back to straight colour before the
+        // opacity pre-step scales its alpha. Divided after, by the alpha the opacity
+        // had already scaled, it cancelled the opacity (#1981). It is a per-pixel
+        // step, so taking it ahead of the layer's temporal steps changes nothing else.
+        let unpremultiply = layer
+            .effects
+            .iter()
+            .position(|e| matches!(e, crate::FilterStep::Unpremultiply));
+        if let Some(eff_idx) = unpremultiply {
+            match crate::filter_inner::add_and_link_step(
+                graph,
+                chain_end,
+                &crate::FilterStep::Unpremultiply,
+                idx * 1000 + eff_idx,
+                "veff",
+                &mut animations,
+            ) {
+                Ok(ctx) => chain_end = ctx,
+                Err(e) => bail!(
+                    graph,
+                    format!("failed to add unpremultiply layer={idx} error={e}")
+                ),
+            }
+        }
+
         if needs_alpha {
             // format=yuva420p: add alpha plane before colorchannelmixer
             let fmt_filter = ff_sys::avfilter_get_by_name(c"format".as_ptr());
@@ -609,6 +634,10 @@ unsafe fn build_video_composition_unsafe(
             // layer; it is wired by the post-loop transition block below, not by
             // add_and_link_step (whose second-input feed is caller-supplied).
             if matches!(step, crate::FilterStep::XFade { .. }) {
+                continue;
+            }
+            // Already linked ahead of the opacity pre-step.
+            if matches!(step, crate::FilterStep::Unpremultiply) {
                 continue;
             }
             let combined_idx = idx * 1000 + eff_idx;
