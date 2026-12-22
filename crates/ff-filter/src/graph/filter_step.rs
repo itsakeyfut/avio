@@ -83,6 +83,15 @@ pub enum FilterStep {
     /// clone after it gives it a successor and so a length. Unlike
     /// [`HoldLastFrame`](Self::HoldLastFrame) the stream still ends, one frame later.
     PadLastFrame,
+    /// Measure time from a source position `seconds` in, with the first frame at zero
+    /// (`setpts=if(eq(N,0),0,PTS-round({seconds}/TB))`).
+    ///
+    /// Follows a [`Trim`](Self::Trim) whose start is `seconds`. Unlike
+    /// [`ResetPts`](Self::ResetPts), which starts the clock at the first kept frame,
+    /// this keeps each later frame at its distance from the cut, so a cut between two
+    /// frames keeps the picture in step with sound cut at the same point. The first
+    /// frame starts at zero so the stream has a picture from its first instant.
+    FromInPoint { seconds: f64 },
     /// Move every frame's timestamp earlier by `seconds`
     /// (`setpts=PTS-round({seconds}/TB)`).
     ///
@@ -1371,7 +1380,10 @@ impl FilterStep {
             Self::HoldLastFrame | Self::PadLastFrame => "tpad",
             Self::Fps { .. } => "fps",
             // "setpts" is checked at build-time (see Speed's note below).
-            Self::ResetPts | Self::OffsetPts { .. } | Self::EarlierPts { .. } => "setpts",
+            Self::ResetPts
+            | Self::OffsetPts { .. }
+            | Self::EarlierPts { .. }
+            | Self::FromInPoint { .. } => "setpts",
             Self::Scale { .. } => "scale",
             Self::Crop { .. } => "crop",
             Self::Overlay { .. } => "overlay",
@@ -1581,6 +1593,7 @@ impl FilterStep {
             // 60.99999 would place the layer a frame early when stored (#1972).
             Self::OffsetPts { seconds } => format!("PTS+round({seconds}/TB)"),
             Self::EarlierPts { seconds } => format!("PTS-round({seconds}/TB)"),
+            Self::FromInPoint { seconds } => format!("if(eq(N,0),0,PTS-round({seconds}/TB))"),
             Self::Scale {
                 width,
                 height,
@@ -2894,6 +2907,13 @@ mod tests {
         let step = FilterStep::EarlierPts { seconds: 0.001 };
         assert_eq!(step.filter_name(), "setpts");
         assert_eq!(step.args(), "PTS-round(0.001/TB)");
+    }
+
+    #[test]
+    fn from_in_point_should_start_the_first_frame_at_zero_and_keep_the_rest_from_the_cut() {
+        let step = FilterStep::FromInPoint { seconds: 0.05 };
+        assert_eq!(step.filter_name(), "setpts");
+        assert_eq!(step.args(), "if(eq(N,0),0,PTS-round(0.05/TB))");
     }
 
     #[test]
