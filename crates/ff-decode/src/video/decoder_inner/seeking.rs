@@ -106,46 +106,37 @@ impl VideoDecoderInner {
     ) -> Result<(), DecodeError> {
         use crate::SeekMode;
 
-        let timestamp = self.duration_to_pts(position);
-
-        // All seek modes use BACKWARD flag to find the nearest keyframe at or before target.
-        // The difference between modes is in the post-seek processing below.
-        let flags = ff_sys::avformat::seek_flags::BACKWARD;
-
-        // Drop buffered data so nothing stale is read after the seek.
-        // SAFETY:
-        // - packet is valid: allocated in constructor, owned by VideoDecoderInner
-        // - frame is valid: allocated in constructor, owned by VideoDecoderInner
-        self.packet.unref();
-        self.frame.unref();
         // A frame a previous `Exact` seek held back belongs to where the decoder used
         // to be. Handing it out after this seek would be worse than the defect the
         // slot exists to fix, so it goes before the seek rather than after it.
         self.pending = None;
 
-        self.format_ctx
-            .seek_frame(self.stream_index as i32, timestamp, flags)
-            .map_err(|e| DecodeError::SeekFailed {
-                target: position,
-                reason: ff_sys::av_error_string(e.code()),
-            })?;
-
-        // SAFETY: the codec context was opened during construction.
-        unsafe { self.codec_ctx.flush_buffers() };
-
-        // This ensures no stale frames are returned after the seek
-        // SAFETY: frame is valid: allocated in constructor, owned by VideoDecoderInner
-        // Drain while frames are produced. NeedInput / Drained / any error all stop
-        // draining (preserves the pre-migration `Err(_) => break` behaviour).
-        while let Ok(ff_sys::ReceiveOutcome::Frame) = self.codec_ctx.receive_frame(&mut self.frame)
-        {
-            self.frame.unref();
+        // A seek has to start decoding on a keyframe at or before `position`. The
+        // reposition drops packets up to the first keyframe, which a demuxer that
+        // searches timestamps rather than an index (MPEG-TS) can put past the
+        // target, or past the last keyframe; then it starts again further back,
+        // doubling the distance, until the first frame is not late or the search is
+        // at the start (#1996).
+        let mut back = Duration::ZERO;
+        loop {
+            let at = position.saturating_sub(back);
+            self.reposition(at, position)?;
+            let first = self.decode_one()?;
+            // Late, or no keyframe left before the end of the file.
+            let late = first
+                .as_ref()
+                .is_none_or(|f| f.timestamp().as_duration() > position);
+            if !late || at.is_zero() {
+                // Read again by the loops below, which start from it.
+                self.pending = first;
+                break;
+            }
+            back = if back.is_zero() {
+                Duration::from_secs(1)
+            } else {
+                back * 2
+            };
         }
-
-        self.demuxer_eof = false;
-        self.drained = false;
-        // Note: We don't update self.position here because it will be updated
-        // when the next frame is decoded. This ensures position reflects actual decoded position.
 
         // Context: av_seek_frame with BACKWARD flag seeks to the nearest keyframe *at or before*
         // the target timestamp. For videos with sparse keyframes (large GOP size), this may
@@ -179,6 +170,38 @@ impl VideoDecoderInner {
             }
         }
 
+        Ok(())
+    }
+
+    /// Moves the demuxer to the last keyframe the container reports at or before
+    /// `at`, empties the decoder, and drops packets until a keyframe arrives.
+    /// `position` is the caller's target, for the error.
+    fn reposition(&mut self, at: Duration, position: Duration) -> Result<(), DecodeError> {
+        let timestamp = self.duration_to_pts(at);
+        // Drop buffered data so nothing stale is read after the seek.
+        self.packet.unref();
+        self.frame.unref();
+        self.format_ctx
+            .seek_frame(
+                self.stream_index as i32,
+                timestamp,
+                ff_sys::avformat::seek_flags::BACKWARD,
+            )
+            .map_err(|e| DecodeError::SeekFailed {
+                target: position,
+                reason: ff_sys::av_error_string(e.code()),
+            })?;
+        // SAFETY: the codec context was opened during construction.
+        unsafe { self.codec_ctx.flush_buffers() };
+        // Drain while frames are produced. NeedInput / Drained / any error all stop
+        // draining.
+        while let Ok(ff_sys::ReceiveOutcome::Frame) = self.codec_ctx.receive_frame(&mut self.frame)
+        {
+            self.frame.unref();
+        }
+        self.demuxer_eof = false;
+        self.drained = false;
+        self.await_key = true;
         Ok(())
     }
 

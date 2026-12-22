@@ -120,7 +120,13 @@ impl VideoDecoderInner {
                             }
                         }
 
-                        if self.packet.stream_index() == self.stream_index {
+                        if self.packet.stream_index() == self.stream_index
+                            && self.await_key
+                            && self.packet.flags() & ff_sys::AV_PKT_FLAG_KEY as i32 == 0
+                        {
+                            self.packet.unref();
+                        } else if self.packet.stream_index() == self.stream_index {
+                            self.await_key = false;
                             let send_result = self.codec_ctx.send_packet(&self.packet);
                             let pkt_pts = self.packet.pts();
                             self.packet.unref();

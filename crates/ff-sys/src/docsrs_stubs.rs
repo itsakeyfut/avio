@@ -222,6 +222,7 @@ pub const AVMediaType_AVMEDIA_TYPE_ATTACHMENT: AVMediaType = 4;
 pub const AV_DISPOSITION_FORCED: u32 = 0x0040;
 pub const AV_DISPOSITION_ATTACHED_PIC: u32 = 0x0400;
 pub const AV_INPUT_BUFFER_PADDING_SIZE: u32 = 64;
+pub const AV_PKT_FLAG_KEY: u32 = 1;
 
 pub const AVChannelOrder_AV_CHANNEL_ORDER_UNSPEC: AVChannelOrder = 0;
 pub const AVChannelOrder_AV_CHANNEL_ORDER_NATIVE: AVChannelOrder = 1;

@@ -66,6 +66,9 @@ mod seeking;
 ///
 /// This structure manages the lifecycle of FFmpeg objects and is responsible
 /// for proper cleanup when dropped.
+// The flags (live input, demuxer at end, decoder drained, waiting for a keyframe)
+// describe different things, so a bool each reads more clearly than one enum.
+#[allow(clippy::struct_excessive_bools)]
 pub(crate) struct VideoDecoderInner {
     /// Format context for reading the media file
     pub(super) format_ctx: InputFormatContext,
@@ -131,6 +134,12 @@ pub(crate) struct VideoDecoderInner {
     /// Cleared by `seek` and `flush`: a frame from before a seek must never be handed
     /// out after it, which is the one way this field can be worse than no field.
     pub(super) pending: Option<VideoFrame>,
+    /// Set by `seek`: packets of this stream are dropped until a keyframe arrives.
+    ///
+    /// A demuxer whose seek is a timestamp search rather than an index lookup
+    /// (MPEG-TS) can land on any packet; decoding from a predicted frame without
+    /// its references gives wrong pixels with correct timestamps (#1996).
+    pub(super) await_key: bool,
 }
 
 impl VideoDecoderInner {
@@ -209,8 +218,7 @@ impl VideoDecoderInner {
             ),
         })?;
 
-        // Detect live/streaming source via the AVFMT_TS_DISCONT flag on AVInputFormat.
-        let is_live = (ctx.iformat_flags() & ff_sys::AVFMT_TS_DISCONT) != 0;
+        let is_live = crate::shared::network::is_live_input(ctx.iformat_flags(), ctx.duration());
 
         let (stream_index, codec_id) =
             Self::find_video_stream(&ctx).ok_or_else(|| DecodeError::NoVideoStream {
@@ -341,6 +349,7 @@ impl VideoDecoderInner {
                 reconnect_count: 0,
                 consecutive_invalid: 0,
                 pending: None,
+                await_key: false,
             },
             stream_info,
             container_info,

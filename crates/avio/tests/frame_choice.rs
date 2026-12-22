@@ -367,6 +367,37 @@ fn the_gpu_route_should_count_a_clip_from_its_in_point() {
     }
 }
 
+#[cfg(feature = "gpu")]
+#[test]
+fn the_gpu_route_should_take_an_in_point_on_a_transport_stream_file() {
+    // The GPU route seeks each clip to its in-point. Mutation: reading every
+    // format that allows timestamp jumps as live refuses the seek, and the export
+    // fails with `SeekNotSupported`.
+    if avio::GpuCompositor::new().is_none() {
+        return;
+    }
+    fixtures::route::install();
+    for (src_fps, in_ms, tl_fps) in [(30, 400, 30), (30, 50, 60)] {
+        let Some((src, _g)) = source("ts_gpu", "ts", src_fps, 30) else {
+            return;
+        };
+        let tag = format!("ts_gpu_{in_ms}_{tl_fps}");
+        let Some(cpu) = render(&format!("{tag}_cpu"), cut_clip(&src, in_ms), tl_fps, true) else {
+            return;
+        };
+        let gpu = render(&tag, cut_clip(&src, in_ms), tl_fps, false).expect("GPU render runs");
+        let routes = fixtures::route::taken();
+        assert!(
+            routes
+                .last()
+                .is_some_and(|r| r.starts_with("export compositor path=gpu")),
+            "the transport stream clip has to take the GPU route: {routes:?}"
+        );
+        assert_eq!(gpu, cpu, "cut at {in_ms} ms on {tl_fps} fps");
+        assert_eq!(gpu, expected_from_in_point(src_fps, in_ms, tl_fps));
+    }
+}
+
 #[cfg(feature = "preview")]
 mod preview {
     use super::*;

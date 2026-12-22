@@ -150,10 +150,11 @@ impl VideoDecoder {
 
     /// Returns `true` if the source is a live or streaming input.
     ///
-    /// Live sources (HLS live playlists, RTMP, RTSP, MPEG-TS) have the
-    /// `AVFMT_TS_DISCONT` flag set on their `AVInputFormat`. Seeking is not
-    /// supported on live sources — [`VideoDecoder::seek`] will return
-    /// [`DecodeError::SeekNotSupported`].
+    /// A live source is one whose format allows timestamp discontinuities
+    /// (`AVFMT_TS_DISCONT`: MPEG-TS, HLS, FLV, Ogg among others) and whose length
+    /// is unknown, such as a UDP MPEG-TS stream or a live HLS playlist. A file in
+    /// one of those formats has a length and is not live. Seeking a live source
+    /// returns [`DecodeError::SeekNotSupported`] from [`VideoDecoder::seek`].
     #[must_use]
     pub fn is_live(&self) -> bool {
         self.inner.is_live()
