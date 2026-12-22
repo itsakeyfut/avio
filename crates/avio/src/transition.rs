@@ -91,8 +91,12 @@ fn video_handle(clip: &Clip) -> Option<Duration> {
         // this function reads as *unbounded*.
         return Some(Duration::ZERO);
     };
-    let source_duration = match ff_probe::open(path) {
-        Ok(info) => info.duration(),
+    // The video stream's own length, not the container's: a container lasts as long as
+    // its longest stream, so audio running past the picture would read as a handle that
+    // holds no video. It is also the end the render gives a clip with no out-point, so
+    // such a clip has no handle on either route (#1991).
+    let source_duration = match ff_decode::VideoDecoder::open(path).build() {
+        Ok(decoder) => decoder.duration(),
         Err(e) => {
             log::warn!(
                 "transition handle unknown, treating the boundary as a hard cut \

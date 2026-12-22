@@ -83,12 +83,22 @@ pub enum FilterStep {
     /// clone after it gives it a successor and so a length. Unlike
     /// [`HoldLastFrame`](Self::HoldLastFrame) the stream still ends, one frame later.
     PadLastFrame,
-    /// Conform the stream to `rate` frames per second
-    /// (`fps=fps={rate}:round=down`).
+    /// Move every frame's timestamp earlier by `seconds`
+    /// (`setpts=PTS-round({seconds}/TB)`).
     ///
-    /// `round=down` maps each input frame to the output slot at or before its
-    /// timestamp, so a slot shows the newest frame that has started by then: the
-    /// same choice a compositor makes when it holds the latest frame per output.
+    /// A container stores timestamps in its own units, often whole milliseconds, so a
+    /// frame due at 66.67 ms can be written as 67 ms. Placed in front of [`Fps`](Self::Fps)
+    /// it lets a frame rounded just past a slot boundary still count as starting in
+    /// that slot, rather than replacing the next slot's frame (#1991).
+    EarlierPts { seconds: f64 },
+    /// Conform the stream to `rate` frames per second (`fps={rate}:round=up`).
+    ///
+    /// `round=up` places each input frame in the first output slot at or after its
+    /// timestamp, and `fps` repeats it until the next frame's slot, so a slot shows
+    /// the newest frame that has started by then: the choice a compositor makes when
+    /// it holds the latest frame per output. `round=down` put the later of two frames
+    /// meeting in a slot into it, one slot before its time, so a 60 fps source at
+    /// 30 fps never showed its first frame (#1991).
     /// `rate` is formatted with `{}`, the full `f64` precision the composition's
     /// own rate string uses, so the two parse to the same rational.
     Fps {
@@ -1361,7 +1371,7 @@ impl FilterStep {
             Self::HoldLastFrame | Self::PadLastFrame => "tpad",
             Self::Fps { .. } => "fps",
             // "setpts" is checked at build-time (see Speed's note below).
-            Self::ResetPts | Self::OffsetPts { .. } => "setpts",
+            Self::ResetPts | Self::OffsetPts { .. } | Self::EarlierPts { .. } => "setpts",
             Self::Scale { .. } => "scale",
             Self::Crop { .. } => "crop",
             Self::Overlay { .. } => "overlay",
@@ -1565,11 +1575,12 @@ impl FilterStep {
             // `tpad` options (`stop=-1` is the infinite setting).
             Self::HoldLastFrame => "stop=-1:stop_mode=clone".to_string(),
             Self::PadLastFrame => "stop=1:stop_mode=clone".to_string(),
-            Self::Fps { rate } => format!("fps={rate}:round=down"),
+            Self::Fps { rate } => format!("fps={rate}:round=up"),
             // Rounded to whole time-base units rather than truncated: after an `fps`
             // step the time base is one frame, and `2.0353666/TB` evaluating to
             // 60.99999 would place the layer a frame early when stored (#1972).
             Self::OffsetPts { seconds } => format!("PTS+round({seconds}/TB)"),
+            Self::EarlierPts { seconds } => format!("PTS-round({seconds}/TB)"),
             Self::Scale {
                 width,
                 height,
@@ -2875,7 +2886,14 @@ mod tests {
             rate: 30_000.0 / 1001.0,
         };
         assert_eq!(step.filter_name(), "fps");
-        assert_eq!(step.args(), format!("fps={}:round=down", 30_000.0 / 1001.0));
+        assert_eq!(step.args(), format!("fps={}:round=up", 30_000.0 / 1001.0));
+    }
+
+    #[test]
+    fn earlier_pts_should_subtract_its_seconds_in_the_stream_time_base() {
+        let step = FilterStep::EarlierPts { seconds: 0.001 };
+        assert_eq!(step.filter_name(), "setpts");
+        assert_eq!(step.args(), "PTS-round(0.001/TB)");
     }
 
     #[test]

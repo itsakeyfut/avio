@@ -241,6 +241,10 @@ pub(crate) struct Placement {
     pub(crate) display_size: Option<(u32, u32)>,
 }
 
+/// How far a frame's timestamp may sit past a slot boundary and still count as starting
+/// in that slot: a container's timestamp rounding, not a frame's timing.
+pub(crate) const SLOT_TOLERANCE_SECS: f64 = 0.001;
+
 /// The step that turns a clip whose pixels are not square into square pixels at its
 /// display size, or `None` when there is nothing to change (#1976).
 ///
@@ -437,6 +441,12 @@ pub(crate) fn video_layer(
         // composite still shows it (measured: a 25 fps source rendered one slot more
         // than the GPU route). A retimed clip is already on the grid: `Speed` conforms.
         if unity {
+            // A frame its container rounded just past a slot boundary still starts in
+            // that slot. A millisecond covers the commonest rounding, whole-millisecond
+            // timestamps, and is far below any frame interval (#1991).
+            layer_effects.push(FilterStep::EarlierPts {
+                seconds: SLOT_TOLERANCE_SECS,
+            });
             layer_effects.push(FilterStep::Fps { rate: frame_rate });
         }
         layer_effects.push(FilterStep::HoldLastFrame);

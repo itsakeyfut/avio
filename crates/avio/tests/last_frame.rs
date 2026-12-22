@@ -138,62 +138,12 @@ fn a_retimed_clip_cut_at_its_files_end_should_keep_its_last_frame() {
     assert_ends_on_the_last_frame("retimed, trimmed to the end", &luma);
 }
 
-/// Records the route each render on this thread logs, so a test can show which one ran.
-/// A clip the GPU route declines falls back to the CPU, and a comparison of the two
-/// routes would then compare the CPU with itself.
-#[cfg(feature = "gpu")]
-mod route {
-    use std::collections::HashMap;
-    use std::sync::Mutex;
-    use std::thread::ThreadId;
-
-    static ROUTES: Mutex<Option<HashMap<ThreadId, Vec<String>>>> = Mutex::new(None);
-
-    struct Recorder;
-
-    impl log::Log for Recorder {
-        fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
-            metadata.level() <= log::Level::Info
-        }
-        fn log(&self, record: &log::Record<'_>) {
-            let message = record.args().to_string();
-            if message.starts_with("export compositor path=") {
-                let mut routes = ROUTES.lock().unwrap();
-                routes
-                    .get_or_insert_with(HashMap::new)
-                    .entry(std::thread::current().id())
-                    .or_default()
-                    .push(message);
-            }
-        }
-        fn flush(&self) {}
-    }
-
-    static RECORDER: Recorder = Recorder;
-
-    pub fn install() {
-        // Another test in this binary may have installed it already.
-        let _ = log::set_logger(&RECORDER);
-        log::set_max_level(log::LevelFilter::Info);
-    }
-
-    /// The routes renders on this thread have logged, oldest first.
-    pub fn taken() -> Vec<String> {
-        ROUTES
-            .lock()
-            .unwrap()
-            .as_ref()
-            .and_then(|r| r.get(&std::thread::current().id()).cloned())
-            .unwrap_or_default()
-    }
-}
-
 /// The GPU route takes a unity-speed clip from offset 0; it renders the last frame
 /// from its decoder, and the CPU route has to agree with it.
 #[cfg(feature = "gpu")]
 #[test]
 fn the_cpu_and_gpu_routes_should_agree_on_a_clips_last_frame() {
-    route::install();
+    fixtures::route::install();
     if avio::GpuCompositor::new().is_none() {
         return;
     }
@@ -209,7 +159,7 @@ fn the_cpu_and_gpu_routes_should_agree_on_a_clips_last_frame() {
     };
     // Mutation: dropping `PadLastFrame` from the GPU route's skipped steps makes it
     // decline the clip, and this fails on the route rather than passing on the CPU.
-    let routes = route::taken();
+    let routes = fixtures::route::taken();
     assert!(
         routes
             .last()
