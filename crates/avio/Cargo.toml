@@ -105,6 +105,8 @@ ff-probe  = { path = "../ff-probe" }
 ff-decode = { path = "../ff-decode" }
 ff-encode = { path = "../ff-encode" }
 ff-filter = { path = "../ff-filter" }
+# Writes the variable-frame-rate fixture by rewriting a file's timestamps (#1988).
+ff-remux  = { path = "../ff-remux" }
 # Reads and writes the committed reference PNGs in tests/fixtures/gpu_reference (#1671).
 image = { workspace = true, features = ["png"] }
 serde_json = "1.0.149"
