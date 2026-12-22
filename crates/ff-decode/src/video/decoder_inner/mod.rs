@@ -218,8 +218,7 @@ impl VideoDecoderInner {
             ),
         })?;
 
-        // Detect live/streaming source via the AVFMT_TS_DISCONT flag on AVInputFormat.
-        let is_live = (ctx.iformat_flags() & ff_sys::AVFMT_TS_DISCONT) != 0;
+        let is_live = crate::shared::network::is_live_input(ctx.iformat_flags(), ctx.duration());
 
         let (stream_index, codec_id) =
             Self::find_video_stream(&ctx).ok_or_else(|| DecodeError::NoVideoStream {

@@ -10,6 +10,16 @@ const URL_SCHEMES: &[&str] = &[
     "http://", "https://", "rtmp://", "rtsp://", "udp://", "srt://", "rtp://",
 ];
 
+/// Whether an opened input is live, and so cannot be seeked.
+///
+/// `AVFMT_TS_DISCONT` alone only says the format may carry timestamp jumps, which
+/// MPEG-TS, MPEG-PS, FLV and Ogg do in files too; taken as "live", it refused every
+/// seek on such a file (#1996). A live input also has no known length, which a file
+/// of those formats does.
+pub(crate) fn is_live_input(iformat_flags: i32, duration: i64) -> bool {
+    (iformat_flags & ff_sys::AVFMT_TS_DISCONT) != 0 && duration <= 0
+}
+
 /// Returns `true` when `path` starts with a recognised network URL scheme.
 ///
 /// Used by the builder to skip the file-existence check and by the inner
@@ -143,6 +153,18 @@ pub(crate) fn map_network_error(code: i32, endpoint: String) -> DecodeError {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn is_live_input_should_need_a_discontinuous_format_with_no_known_length() {
+        let disc = ff_sys::AVFMT_TS_DISCONT;
+        // A UDP MPEG-TS stream or a live HLS playlist.
+        assert!(is_live_input(disc, ff_sys::AV_NOPTS_VALUE));
+        // An MPEG-TS, MPEG-PS, FLV or Ogg file.
+        assert!(!is_live_input(disc, 1_000_000));
+        // Any other format, with or without a length.
+        assert!(!is_live_input(0, ff_sys::AV_NOPTS_VALUE));
+        assert!(!is_live_input(0, 1_000_000));
+    }
     use super::*;
 
     #[test]
