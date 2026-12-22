@@ -102,6 +102,24 @@ pub enum FilterStep {
     /// one rate, counting from the cut itself shows the first frame twice and drops
     /// the last whenever the cut falls between two frames.
     FromInPointOnGrid { seconds: f64, interval: f64 },
+    /// Place every frame by its index in the stream: frame `n` at `n / rate`
+    /// (`setpts=round(N/(rate*TB))`), whatever its own timestamp.
+    ///
+    /// Rounded rather than left to `setpts`, which truncates: a placed time just
+    /// below its exact value fell before an in-point rounded the other way.
+    ///
+    /// Reads a variable-frame-rate source as if it had kept one rate, so each frame
+    /// gets one slot. `N` counts from the first frame the step sees, so it goes at
+    /// the head of a chain whose source starts at the file's first frame.
+    FrameIndexPts { rate: f64 },
+    /// Keep frames `start` up to, not including, `end` by their number in the stream
+    /// (`trim=start_frame={start}:end_frame={end}`).
+    ///
+    /// For a stream whose frames were placed by index, where a time-based
+    /// [`Trim`](Self::Trim) can miss a frame: the placed timestamps are rounded to the
+    /// stream's time base, which can be coarser than the frames' spacing on the new
+    /// clock.
+    TrimFrames { start: u64, end: Option<u64> },
     /// Move every frame's timestamp earlier by `seconds`
     /// (`setpts=PTS-round({seconds}/TB)`).
     ///
@@ -1386,7 +1404,7 @@ impl FilterStep {
             Self::ParseDesc { .. } => "null",
             Self::Format { .. } => "format",
             Self::SetParams { .. } => "setparams",
-            Self::Trim { .. } => "trim",
+            Self::Trim { .. } | Self::TrimFrames { .. } => "trim",
             Self::HoldLastFrame | Self::PadLastFrame => "tpad",
             Self::Fps { .. } => "fps",
             // "setpts" is checked at build-time (see Speed's note below).
@@ -1394,7 +1412,8 @@ impl FilterStep {
             | Self::OffsetPts { .. }
             | Self::EarlierPts { .. }
             | Self::FromInPoint { .. }
-            | Self::FromInPointOnGrid { .. } => "setpts",
+            | Self::FromInPointOnGrid { .. }
+            | Self::FrameIndexPts { .. } => "setpts",
             Self::Scale { .. } => "scale",
             Self::Crop { .. } => "crop",
             Self::Overlay { .. } => "overlay",
@@ -1605,6 +1624,11 @@ impl FilterStep {
             Self::OffsetPts { seconds } => format!("PTS+round({seconds}/TB)"),
             Self::EarlierPts { seconds } => format!("PTS-round({seconds}/TB)"),
             Self::FromInPoint { seconds } => format!("if(eq(N,0),0,PTS-round({seconds}/TB))"),
+            Self::FrameIndexPts { rate } => format!("round(N/({rate}*TB))"),
+            Self::TrimFrames { start, end } => match end {
+                Some(end) => format!("start_frame={start}:end_frame={end}"),
+                None => format!("start_frame={start}"),
+            },
             Self::FromInPointOnGrid { seconds, interval } => format!(
                 "if(eq(N,0),0,PTS-round({seconds}/TB)-mod(STARTPTS-round({seconds}/TB),round({interval}/TB)))"
             ),
@@ -2921,6 +2945,28 @@ mod tests {
         let step = FilterStep::EarlierPts { seconds: 0.001 };
         assert_eq!(step.filter_name(), "setpts");
         assert_eq!(step.args(), "PTS-round(0.001/TB)");
+    }
+
+    #[test]
+    fn trim_frames_should_keep_frames_by_number() {
+        let step = FilterStep::TrimFrames {
+            start: 10,
+            end: Some(20),
+        };
+        assert_eq!(step.filter_name(), "trim");
+        assert_eq!(step.args(), "start_frame=10:end_frame=20");
+        let open = FilterStep::TrimFrames {
+            start: 3,
+            end: None,
+        };
+        assert_eq!(open.args(), "start_frame=3");
+    }
+
+    #[test]
+    fn frame_index_pts_should_place_frame_n_at_n_over_the_rate() {
+        let step = FilterStep::FrameIndexPts { rate: 60.0 };
+        assert_eq!(step.filter_name(), "setpts");
+        assert_eq!(step.args(), "round(N/(60*TB))");
     }
 
     #[test]

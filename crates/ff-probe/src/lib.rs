@@ -128,6 +128,7 @@
 #![warn(clippy::pedantic)]
 
 mod error;
+mod frame_times;
 mod probe;
 
 pub use ff_format::{
@@ -139,6 +140,7 @@ pub use ff_format::{
 pub use error::ProbeError;
 pub use ff_format::{ErrorSeverity, MediaError};
 
+pub use frame_times::frame_times;
 pub use probe::open;
 
 /// Prelude module for convenient imports.

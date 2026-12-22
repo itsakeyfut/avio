@@ -95,16 +95,14 @@ fn video_handle(clip: &Clip) -> Option<Duration> {
     // its longest stream, so audio running past the picture would read as a handle that
     // holds no video. It is also the end the render gives a clip with no out-point, so
     // such a clip has no handle on either route (#1991).
-    let source_duration = match ff_decode::VideoDecoder::open(path).build() {
-        Ok(decoder) => decoder.duration(),
-        Err(e) => {
-            log::warn!(
-                "transition handle unknown, treating the boundary as a hard cut \
-                 path={} error={e}",
-                path.display()
-            );
-            return Some(Duration::ZERO);
-        }
+    // On the clock the out-point is on: the index clock for a clip placed by frame
+    // index, whose file's own timestamps run to another length (#1988).
+    let Some(source_duration) = crate::timeline::source_length(clip) else {
+        log::warn!(
+            "transition handle unknown, treating the boundary as a hard cut path={}",
+            path.display()
+        );
+        return Some(Duration::ZERO);
     };
     let handle = source_duration.saturating_sub(out_point);
     let rate = clip.playback_rate();

@@ -130,6 +130,10 @@ pub struct ScenePlacement {
     /// The colour range to read the source as, in place of what its file records;
     /// `None` reads the file's own.
     pub source_range: Option<ff_format::ColorRange>,
+    /// Set to place the file's frames by index, frame `n` at `n / rate`, whatever
+    /// its own timestamps; `in_point` and `out_point` are then on that clock and the
+    /// sound is stretched to start and end with the picture (#1988).
+    pub frame_index_rate: Option<f64>,
 }
 
 /// One dedicated audio-only track (A1, A2, …).
@@ -171,4 +175,7 @@ pub struct SceneAudioPlacement {
     /// is a deferred capability, so an animated pan uses its initial value (matching
     /// the export mixer).
     pub pan: AnimatedValue<f64>,
+    /// As [`ScenePlacement::frame_index_rate`]: the file's sound is stretched as the
+    /// picture of a clip placed by frame index would be.
+    pub frame_index_rate: Option<f64>,
 }

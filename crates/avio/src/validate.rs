@@ -459,6 +459,7 @@ mod tests {
             c.interpretation.frame_rate = Some(crate::FrameRateOverride {
                 file: ff_format::Rational::new(30, 1),
                 read_as: ff_format::Rational::new(0, 1),
+                timing: crate::FrameTiming::Timestamps,
             });
             c
         });

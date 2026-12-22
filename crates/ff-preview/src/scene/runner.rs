@@ -1334,6 +1334,7 @@ impl SceneRunner {
             in_point: c.in_point,
             speed: c.speed,
             pitch: c.pitch,
+            stretch: c.stretch,
         };
         let cancel = Arc::new(AtomicBool::new(false));
         let thread =

@@ -61,6 +61,110 @@ pub struct DecodeBufferBuilder {
     pub(super) capacity: usize,
     pub(super) hw_accel: HardwareAccel,
     pub(super) color_range: Option<ff_format::ColorRange>,
+    pub(super) frame_index: Option<Arc<FrameIndex>>,
+}
+
+/// The time base placed frames are stamped in. A source's own can be as coarse as a
+/// millisecond, which put a frame's stamp below its placed time and before an
+/// in-point at that time.
+const PLACED_TIME_BASE: ff_format::Rational = ff_format::Rational::new(1, 1_000_000_000);
+
+/// The timestamp a frame placed at `placed` carries.
+fn placed_stamp(placed: Duration) -> ff_format::Timestamp {
+    ff_format::Timestamp::from_duration(placed, PLACED_TIME_BASE)
+}
+
+/// The time a frame placed by index at `rate` is stamped with, for the first frame
+/// at or after `t`: what the runner's in- and out-points of such a clip have to be
+/// for its comparisons with frame stamps to hold exactly. The stamp goes through
+/// floating point, so the exact placed time can differ from it by a nanosecond.
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+pub(crate) fn snap_to_placed_frame(t: Duration, rate: f64) -> Duration {
+    // The scene's rate comes from a project file; one that is not positive places
+    // nothing, and the point stays where it was.
+    if !(rate.is_finite() && rate > 0.0) {
+        return t;
+    }
+    let n = (t.as_secs_f64() * rate - 1e-6).ceil().max(0.0);
+    Duration::try_from_secs_f64(n / rate).map_or(t, |placed| placed_stamp(placed).as_duration())
+}
+
+/// A file's frames placed by index: frame `n` at `n / rate`, whatever its own
+/// timestamp (#1988).
+///
+/// Holds every frame's own time, in presentation order, from
+/// `ff_probe::frame_times`: placing a decoded frame needs its index, and seeking to
+/// a re-timed position needs the frame's own time to seek the file to.
+#[derive(Debug)]
+pub(super) struct FrameIndex {
+    times: Vec<Duration>,
+    rate: f64,
+}
+
+impl FrameIndex {
+    /// The index of the frame whose own time is closest to `own`. The probe and the
+    /// decoder convert the same tick count to a `Duration` separately, so they can
+    /// differ by a few nanoseconds.
+    fn index_of(&self, own: Duration) -> usize {
+        let i = self.times.partition_point(|t| *t < own);
+        match (i.checked_sub(1), self.times.get(i)) {
+            (Some(prev), Some(next))
+                if own.saturating_sub(self.times[prev]) < next.saturating_sub(own) =>
+            {
+                prev
+            }
+            (Some(prev), None) => prev,
+            _ => i,
+        }
+    }
+
+    /// The re-timed position of frame `n`.
+    #[allow(clippy::cast_precision_loss)]
+    fn placed(&self, n: usize) -> Duration {
+        Duration::try_from_secs_f64(n as f64 / self.rate).unwrap_or(Duration::MAX)
+    }
+
+    /// The own time of the first frame placed at or after `placed`.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn own_time(&self, placed: Duration) -> Duration {
+        let n = (placed.as_secs_f64() * self.rate - 1e-6).ceil().max(0.0) as usize;
+        self.times[n.min(self.times.len().saturating_sub(1))]
+    }
+}
+
+/// The decoder a buffer reads, re-timing its frames when the file is placed by
+/// index. Every frame leaves through here and every seek enters through here, so
+/// the runner sees one clock.
+pub(super) struct Source {
+    decoder: VideoDecoder,
+    index: Option<Arc<FrameIndex>>,
+}
+
+impl Source {
+    fn decode_one(&mut self) -> Result<Option<VideoFrame>, ff_decode::DecodeError> {
+        let frame = self.decoder.decode_one()?;
+        Ok(frame.map(|mut frame| {
+            if let Some(index) = &self.index
+                && frame.timestamp().is_valid()
+            {
+                let n = index.index_of(frame.timestamp().as_duration());
+                frame.set_timestamp(placed_stamp(index.placed(n)));
+            }
+            frame
+        }))
+    }
+
+    fn seek(&mut self, target: Duration, mode: SeekMode) -> Result<(), ff_decode::DecodeError> {
+        let own = self
+            .index
+            .as_ref()
+            .map_or(target, |index| index.own_time(target));
+        self.decoder.seek(own, mode)
+    }
 }
 
 impl DecodeBufferBuilder {
@@ -102,6 +206,18 @@ impl DecodeBufferBuilder {
         }
     }
 
+    /// Places the file's frames by index, frame `n` at `n / rate`, given every
+    /// frame's own time in presentation order (`ff_probe::frame_times`). Frames
+    /// come out stamped with their placed time and seeks take a placed time (#1988).
+    #[must_use]
+    pub fn frame_index(self, times: Vec<Duration>, rate: f64) -> Self {
+        Self {
+            frame_index: (!times.is_empty() && rate.is_finite() && rate > 0.0)
+                .then(|| Arc::new(FrameIndex { times, rate })),
+            ..self
+        }
+    }
+
     /// Build and start the background decode thread.
     ///
     /// The thread pre-fills the ring buffer; frames are delivered in
@@ -119,7 +235,10 @@ impl DecodeBufferBuilder {
         if let Some(range) = self.color_range {
             builder = builder.color_range(range);
         }
-        let mut decoder = builder.build()?;
+        let mut decoder = Source {
+            decoder: builder.build()?,
+            index: self.frame_index,
+        };
 
         let (tx, rx) = sync_channel(self.capacity);
         let buffered = Arc::new(AtomicUsize::new(0));
@@ -132,7 +251,7 @@ impl DecodeBufferBuilder {
         let (error_tx, error_rx) = channel::<String>();
 
         let error_tx_thread = error_tx.clone();
-        let handle = thread::spawn(move || -> VideoDecoder {
+        let handle = thread::spawn(move || -> Source {
             decode_loop(
                 &mut decoder,
                 &tx,
@@ -193,7 +312,7 @@ pub struct DecodeBuffer {
     buffered: Arc<AtomicUsize>,
     /// Background decode thread handle. Returns the decoder on exit so `seek()`
     /// can recover it without reopening the file.
-    handle: Option<JoinHandle<VideoDecoder>>,
+    handle: Option<JoinHandle<Source>>,
     /// Set to `true` to ask the background thread to exit its decode loop.
     cancel: Arc<AtomicBool>,
     /// Channel capacity; needed by `seek()` to create a replacement channel.
@@ -225,6 +344,7 @@ impl DecodeBuffer {
             capacity: DEFAULT_DECODE_BUFFER_CAPACITY,
             hw_accel: HardwareAccel::Auto,
             color_range: None,
+            frame_index: None,
         }
     }
 
@@ -308,7 +428,7 @@ impl DecodeBuffer {
         let cancel_thread = Arc::clone(&self.cancel);
         let error_tx_thread = self.error_tx.clone();
 
-        self.handle = Some(thread::spawn(move || -> VideoDecoder {
+        self.handle = Some(thread::spawn(move || -> Source {
             // Forward-decode discard: drop frames whose PTS is before target_pts.
             loop {
                 if cancel_thread.load(Ordering::Acquire) {
@@ -375,7 +495,7 @@ impl DecodeBuffer {
         let error_tx_thread = self.error_tx.clone();
 
         // No discard loop — start the normal decode loop directly from the I-frame.
-        self.handle = Some(thread::spawn(move || -> VideoDecoder {
+        self.handle = Some(thread::spawn(move || -> Source {
             decode_loop(
                 &mut decoder,
                 &tx,
@@ -442,7 +562,7 @@ impl DecodeBuffer {
         let seek_event_tx = self.seek_tx.clone();
         let error_tx_async = self.error_tx.clone();
 
-        let worker = thread::spawn(move || -> VideoDecoder {
+        let worker = thread::spawn(move || -> Source {
             if let Err(e) = decoder.seek(target_pts, SeekMode::Backward) {
                 log::warn!("seek_async seek failed target_pts={target_pts:?} error={e}");
                 if !cancel.load(Ordering::Acquire) {
@@ -512,7 +632,7 @@ impl DecodeBuffer {
     fn stop_and_seek(
         &mut self,
         target_pts: Duration,
-    ) -> Result<(VideoDecoder, SyncSender<VideoFrame>), PreviewError> {
+    ) -> Result<(Source, SyncSender<VideoFrame>), PreviewError> {
         self.cancel.store(true, Ordering::Release);
 
         // Drain the channel so the background thread is not blocked on send().
@@ -564,7 +684,7 @@ impl Drop for DecodeBuffer {
 /// Exits when EOF is reached, a decode error occurs, or the `cancel` flag is set,
 /// or the receiver drops (i.e., `DecodeBuffer` was dropped).
 pub(super) fn decode_loop(
-    decoder: &mut VideoDecoder,
+    decoder: &mut Source,
     tx: &SyncSender<VideoFrame>,
     buffered: &AtomicUsize,
     cancel: &AtomicBool,
@@ -596,6 +716,59 @@ pub(super) fn decode_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn uneven() -> FrameIndex {
+        // Frame 2 is 10 ms after frame 1, faster than the 10 fps it is placed at,
+        // so its placed time (200 ms) comes after its own (60 ms).
+        FrameIndex {
+            times: [0, 50, 60, 300]
+                .into_iter()
+                .map(Duration::from_millis)
+                .collect(),
+            rate: 10.0,
+        }
+    }
+
+    #[test]
+    fn frame_index_should_seek_a_placed_time_to_the_own_time_of_its_frame() {
+        // Mutation: seeking the file at the placed time itself lands past frame 2,
+        // whose own time is 60 ms, and the seek's discard never returns it.
+        let index = uneven();
+        assert_eq!(
+            index.own_time(Duration::from_millis(200)),
+            Duration::from_millis(60)
+        );
+        assert_eq!(
+            index.own_time(Duration::from_millis(150)),
+            Duration::from_millis(60)
+        );
+        assert_eq!(index.own_time(Duration::ZERO), Duration::ZERO);
+        // Past the last frame, the last one.
+        assert_eq!(
+            index.own_time(Duration::from_secs(9)),
+            Duration::from_millis(300)
+        );
+    }
+
+    #[test]
+    fn snap_to_placed_frame_should_leave_a_point_alone_for_a_rate_that_is_not_positive() {
+        // A rate from a project file. Mutation: dividing by it panics on the NaN.
+        let t = Duration::from_millis(250);
+        assert_eq!(snap_to_placed_frame(t, 0.0), t);
+        assert_eq!(snap_to_placed_frame(t, -30.0), t);
+        assert_eq!(snap_to_placed_frame(t, f64::NAN), t);
+    }
+
+    #[test]
+    fn frame_index_should_number_a_frame_by_its_nearest_own_time() {
+        let index = uneven();
+        assert_eq!(index.index_of(Duration::from_millis(60)), 2);
+        // The decoder's conversion of the same tick count may be a hair off.
+        assert_eq!(index.index_of(Duration::from_nanos(59_999_999)), 2);
+        assert_eq!(index.index_of(Duration::from_nanos(60_000_001)), 2);
+        assert_eq!(index.index_of(Duration::from_millis(300)), 3);
+        assert_eq!(index.placed(2), Duration::from_millis(200));
+    }
     use std::path::Path;
     use std::thread;
 

@@ -158,7 +158,9 @@ pub use gpu_preview::GpuPreviewCompositor;
 #[cfg(feature = "gpu")]
 pub use gpu_transition::{GpuTransition, map_transition};
 pub use ids::{ClipId, EffectId, GroupId, MarkerId, TrackId, TrackKind};
-pub use interpretation::{FrameRateOverride, Interpretation, Interpreted, SourceInterpretation};
+pub use interpretation::{
+    FrameRateOverride, FrameTiming, Interpretation, Interpreted, SourceInterpretation,
+};
 pub use marker::Marker;
 #[cfg(feature = "serde")]
 pub use project::{PROJECT_FORMAT_VERSION, Project, ProjectError};
