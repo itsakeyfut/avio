@@ -1,6 +1,6 @@
 //! Codec and quality configuration for the pipeline output.
 
-use ff_encode::BitrateMode;
+use ff_encode::{BitrateMode, EncodeError};
 use ff_filter::HwAccel;
 use ff_format::{AudioCodec, ChannelLayout, PixelFormat, VideoCodec};
 
@@ -71,6 +71,37 @@ pub struct EncoderConfig {
 }
 
 impl EncoderConfig {
+    /// Refuses an audio channel layout the encoder cannot deliver as itself.
+    ///
+    /// The encoder is told a channel count and takes `FFmpeg`'s default layout for it,
+    /// so a layout that is not that default (3.0 is delivered as 2.1, quad as 4.0)
+    /// would put its channels on the wrong speakers and report success (#1823).
+    ///
+    /// # Errors
+    ///
+    /// [`EncodeError::InvalidConfig`] naming the layout, for 3.0, quad and
+    /// [`ChannelLayout::Other`].
+    pub fn check_audio_layout(&self) -> Result<(), EncodeError> {
+        match self.audio_channel_layout {
+            None
+            | Some(
+                ChannelLayout::Mono
+                | ChannelLayout::Stereo
+                | ChannelLayout::Stereo2_1
+                | ChannelLayout::Surround5_0
+                | ChannelLayout::Surround5_1
+                | ChannelLayout::Surround6_1
+                | ChannelLayout::Surround7_1,
+            ) => Ok(()),
+            Some(layout) => Err(EncodeError::InvalidConfig {
+                reason: format!(
+                    "audio channel layout {layout:?} cannot be delivered: the encoder \
+                     takes the default layout for its channel count"
+                ),
+            }),
+        }
+    }
+
     /// Returns an [`EncoderConfigBuilder`] with sensible defaults:
     /// H.264 video, AAC audio, CRF 23, no resolution/framerate override, software encoding.
     #[must_use]
