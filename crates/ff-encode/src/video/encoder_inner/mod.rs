@@ -61,6 +61,8 @@ pub(super) struct VideoEncoderInner {
 
     /// Resampling context for audio format conversion
     pub(super) swr_ctx: Option<ff_sys::ResampleContext>,
+    /// The source rate, sample format and channel count `swr_ctx` was built for.
+    pub(super) swr_src: Option<(i32, ff_sys::AVSampleFormat, u32)>,
 
     /// Sample FIFO for fixed-frame-size codecs (AAC, FLAC, ALAC …).
     /// `None` for variable-frame-size codecs (PCM, Vorbis) where `frame_size == 0`.
@@ -200,6 +202,7 @@ impl VideoEncoderInner {
                 audio_stream_index: -1,
                 sws_ctx: None,
                 swr_ctx: None,
+                swr_src: None,
                 audio_fifo: None,
                 frame_count: 0,
                 audio_sample_count: 0,
@@ -1121,6 +1124,7 @@ mod tests {
             audio_stream_index: -1,
             sws_ctx: None,
             swr_ctx: None,
+            swr_src: None,
             audio_fifo: None,
             frame_count: 0,
             audio_sample_count: 0,

@@ -41,6 +41,8 @@ pub(super) struct AudioEncoderInner {
 
     /// Resampling context for audio format conversion
     pub(super) swr_ctx: Option<ff_sys::ResampleContext>,
+    /// The source rate, sample format and channel count `swr_ctx` was built for.
+    pub(super) swr_src: Option<(i32, ff_sys::AVSampleFormat, u32)>,
 
     /// Sample counter
     pub(super) sample_count: u64,
@@ -95,6 +97,7 @@ impl AudioEncoderInner {
                 codec_ctx: None,
                 stream_index: -1,
                 swr_ctx: None,
+                swr_src: None,
                 sample_count: 0,
                 bytes_written: 0,
                 actual_codec: String::new(),
@@ -541,6 +544,13 @@ impl AudioEncoderInner {
             || !swresample::channel_layout::is_equal(&raw const src_ch_layout, target_ch_layout);
 
         if needs_resampling {
+            // Rebuilt when the source changes, as in the video encoder (#2030): a
+            // context kept from the first frame reads every later one with its layout.
+            let source = (src_sample_rate, src_format, src.channels());
+            if self.swr_src != Some(source) {
+                self.swr_ctx = None;
+                self.swr_src = Some(source);
+            }
             if self.swr_ctx.is_none() {
                 self.swr_ctx = Some(
                     ff_sys::ResampleContext::new(
@@ -740,6 +750,8 @@ impl AudioEncoderInner {
         self.codec_ctx = None;
 
         self.swr_ctx = None;
+
+        self.swr_src = None;
 
         // The owned `format_ctx` closes its IO and frees itself when the struct
         // drops; nothing to close here.

@@ -339,6 +339,16 @@ impl VideoEncoderInner {
             || !swresample::channel_layout::is_equal(&raw const src_ch_layout, target_ch_layout);
 
         if needs_resampling {
+            // Rebuilt when the source changes: kept, a context built for the first
+            // frame's layout read every later frame with it, across the FFI, so a
+            // frame with fewer channels was read past its planes (#2030). The few
+            // samples the old context still held are dropped, not drained, since one
+            // conversion yields one frame.
+            let source = (src_sample_rate, src_format, src.channels());
+            if self.swr_src != Some(source) {
+                self.swr_ctx = None;
+                self.swr_src = Some(source);
+            }
             if self.swr_ctx.is_none() {
                 self.swr_ctx = Some(
                     ff_sys::ResampleContext::new(
