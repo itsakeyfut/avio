@@ -26,6 +26,14 @@ use std::ops::{Add, Div, Mul, Neg, Sub};
 /// - Denominator is always positive (sign is in numerator)
 /// - Zero denominator is handled gracefully (returns infinity/NaN for conversions)
 ///
+/// # Equality
+///
+/// Two ratios are equal when they reduce to the same value, so `30/1 == 60/2`.
+/// A zero denominator is representable, since containers use `0/0` for an unknown
+/// rate: `n/0` equals every `m/0` of the same sign (both are the same infinity, as
+/// [`as_f64`](Self::as_f64) reports), and `0/0` equals only itself. Equality is
+/// therefore transitive, and the hash agrees with it.
+///
 /// # Examples
 ///
 /// ```
@@ -50,11 +58,37 @@ pub struct Rational {
     den: i32,
 }
 
+impl Rational {
+    /// The pair equality, the hash and the ordering all compare (#1949).
+    /// Cross-multiplication made `0/0` equal to every ratio, which broke
+    /// transitivity; a canonical pair keeps `30/1 == 60/2` and gives each
+    /// zero-denominator value one form. The denominator is made positive here, in
+    /// `i64` so `i32::MIN` cannot overflow, because a deserialized value has not
+    /// been through `new`.
+    fn canonical(self) -> (i64, i64) {
+        if self.den == 0 {
+            return (i64::from(self.num.signum()), 0);
+        }
+        let reduced = self.reduce();
+        let (num, den) = (i64::from(reduced.num), i64::from(reduced.den));
+        if den < 0 { (-num, -den) } else { (num, den) }
+    }
+
+    /// Where a value sorts by kind: `0/0` first, then `-∞`, the finite values,
+    /// and `+∞`.
+    fn order_class(canonical: (i64, i64)) -> u8 {
+        match canonical {
+            (0, 0) => 0,
+            (n, 0) if n < 0 => 1,
+            (_, 0) => 3,
+            _ => 2,
+        }
+    }
+}
+
 impl PartialEq for Rational {
     fn eq(&self, other: &Self) -> bool {
-        // a/b == c/d iff a*d == b*c (cross-multiplication)
-        // Use i64 to avoid overflow
-        i64::from(self.num) * i64::from(other.den) == i64::from(other.num) * i64::from(self.den)
+        self.canonical() == other.canonical()
     }
 }
 
@@ -62,10 +96,7 @@ impl Eq for Rational {}
 
 impl std::hash::Hash for Rational {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        // Hash the reduced form to ensure equal values have equal hashes
-        let reduced = self.reduce();
-        reduced.num.hash(state);
-        reduced.den.hash(state);
+        self.canonical().hash(state);
     }
 }
 
@@ -463,10 +494,21 @@ impl PartialOrd for Rational {
 }
 
 impl Ord for Rational {
+    /// Orders by value, agreeing with equality: `0/0` sorts before every other
+    /// value, and `±n/0` as the infinities.
     fn cmp(&self, other: &Self) -> Ordering {
-        let left = i64::from(self.num) * i64::from(other.den);
-        let right = i64::from(other.num) * i64::from(self.den);
-        left.cmp(&right)
+        let (a, b) = (self.canonical(), other.canonical());
+        Self::order_class(a)
+            .cmp(&Self::order_class(b))
+            .then_with(|| {
+                if a.1 == 0 {
+                    Ordering::Equal
+                } else {
+                    // Both denominators are positive, so cross-multiplying keeps the
+                    // order; i128 because the canonical parts are already i64.
+                    (i128::from(a.0) * i128::from(b.1)).cmp(&(i128::from(b.0) * i128::from(a.1)))
+                }
+            })
     }
 }
 
@@ -478,6 +520,7 @@ impl Ord for Rational {
     clippy::redundant_closure_for_method_calls
 )]
 mod tests {
+
     use super::*;
 
     /// Helper for approximate float comparison in tests
@@ -487,6 +530,86 @@ mod tests {
 
     mod rational_tests {
         use super::*;
+
+        fn hash_of(r: Rational) -> u64 {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            r.hash(&mut h);
+            h.finish()
+        }
+
+        #[test]
+        fn equality_should_be_transitive_over_a_zero_denominator() {
+            // Mutation: cross-multiplying makes 0/0 equal to both ordinary ratios.
+            let (zero, a, b) = (
+                Rational::new(0, 0),
+                Rational::new(30, 1),
+                Rational::new(25, 1),
+            );
+            assert_ne!(zero, a);
+            assert_ne!(zero, b);
+            assert_eq!(zero, Rational::new(0, 0));
+            assert_ne!(a, b);
+        }
+
+        #[test]
+        fn equality_should_compare_reduced_values() {
+            assert_eq!(Rational::new(30, 1), Rational::new(60, 2));
+            assert_eq!(Rational::new(30000, 1001), Rational::new(60000, 2002));
+            assert_eq!(Rational::new(5, 0), Rational::new(3, 0));
+            assert_ne!(Rational::new(5, 0), Rational::new(-3, 0));
+            assert_ne!(Rational::new(0, 5), Rational::new(0, 0));
+            assert_eq!(Rational::new(0, 5), Rational::new(0, 1));
+        }
+
+        #[test]
+        fn hash_should_agree_with_equality() {
+            let values = [
+                Rational::new(0, 0),
+                Rational::new(5, 0),
+                Rational::new(3, 0),
+                Rational::new(-5, 0),
+                Rational::new(-3, 0),
+                Rational { num: 1, den: -2 },
+                Rational::new(0, 7),
+                Rational::new(30, 1),
+                Rational::new(60, 2),
+                Rational::new(-2, 4),
+                Rational::new(1, -2),
+            ];
+            for x in values {
+                for y in values {
+                    if x == y {
+                        assert_eq!(hash_of(x), hash_of(y), "{x:?} == {y:?}");
+                    }
+                    // Mutation: cross-multiplying in `cmp` calls 0/0 equal to 30/1.
+                    assert_eq!(x == y, x.cmp(&y).is_eq(), "{x:?} vs {y:?}");
+                }
+            }
+        }
+        #[test]
+        fn ordering_should_place_the_infinities_and_zero_over_zero() {
+            let mut values = vec![
+                Rational::new(5, 0),
+                Rational::new(30, 1),
+                Rational::new(0, 0),
+                Rational::new(-5, 0),
+                Rational::new(-1, 2),
+            ];
+            values.sort();
+            assert_eq!(
+                values,
+                vec![
+                    Rational::new(0, 0),
+                    Rational::new(-5, 0),
+                    Rational::new(-1, 2),
+                    Rational::new(30, 1),
+                    Rational::new(5, 0),
+                ]
+            );
+            // A value that skipped `new`'s sign normalisation still sorts by value.
+            assert!(Rational { num: 1, den: -2 } < Rational::new(1, 2));
+        }
 
         #[test]
         fn test_new() {
