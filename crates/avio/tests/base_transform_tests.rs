@@ -274,14 +274,15 @@ fn a_base_layer_should_land_on_the_same_box_on_every_route() {
             |p| Clip::new(p),
             (0, 0, 63, 31),
         ),
-        // The export rule for the multiplier: a 64x32 clip scaled 0.5 is 32x32
-        // (canvas * scale), placed at (10, 4).
+        // The multiplier is relative to the clip's own frame on every route (#1790): a
+        // 64x32 clip scaled 0.5 is 32x16, placed at (10, 4). Mutation: the
+        // canvas-relative rule on any route gives 32x32 there.
         (
             "smaller_placed",
             (CANVAS, CANVAS / 2),
             true,
             |p| Clip::new(p).with_position(10.0, 4.0).with_scale(0.5),
-            (10, 4, 41, 35),
+            (10, 4, 41, 19),
         ),
         // No explicit canvas: the timeline probes 64x64 from the clip, and that canvas
         // is what every route places on. The preview used to derive its own from the

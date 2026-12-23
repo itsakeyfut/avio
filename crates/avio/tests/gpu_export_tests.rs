@@ -328,11 +328,11 @@ fn a_base_track_should_apply_its_own_effect_exactly_once_under_an_overlay() {
 
 #[cfg(feature = "gpu")]
 #[test]
-fn an_overlay_should_be_stretched_to_the_canvas_the_way_the_cpu_stretches_it() {
-    // The CPU scales an overlay with `scale = canvas * (sx, sy)`, which discards its
-    // aspect. Pre-compositing an overlay on its own instead letterboxed it into the
-    // canvas and baked the bars in: a 64x32 source at scale 0.5 landed 32x16 (bbox
-    // (0,8)-(31,23)) where the CPU had a stretched 32x32 (bbox (0,0)-(31,31)).
+fn an_overlay_should_keep_its_aspect_the_way_the_cpu_keeps_it() {
+    // Scale is relative to the overlay's own frame on both routes (#1790): a 64x32
+    // source at scale 0.5 is 32x16 at the top-left (bbox (0,0)-(31,15)). The CPU used
+    // to stretch it to 32x32 (`canvas * scale`), and pre-compositing it on the GPU
+    // once letterboxed it into the canvas instead (bbox (0,8)-(31,23)).
     let dark = test_output_path("wide_dark.mp4");
     let wide = test_output_path("wide_over.mp4");
     let _gd = FileGuard::new(dark.clone());
@@ -372,15 +372,15 @@ fn an_overlay_should_be_stretched_to_the_canvas_the_way_the_cpu_stretches_it() {
 
     let (_, cpu_box) = count_and_bbox(&out_cpu, 5);
     let (_, gpu_box) = count_and_bbox(&out_gpu, 5);
-    println!("stretched overlay: cpu={cpu_box:?} gpu={gpu_box:?}");
+    println!("half-size overlay: cpu={cpu_box:?} gpu={gpu_box:?}");
     assert_eq!(
         cpu_box,
-        Some((0, 0, 31, 31)),
-        "the CPU control must stretch the 64x32 overlay into a 32x32 square"
+        Some((0, 0, 31, 15)),
+        "the CPU control must keep the 64x32 overlay's aspect at half size"
     );
     assert_eq!(
         gpu_box, cpu_box,
-        "the GPU must stretch the overlay as the CPU does, not letterbox it"
+        "the GPU must place the overlay as the CPU does, not letterbox it"
     );
 }
 
@@ -389,8 +389,8 @@ fn an_overlay_should_be_stretched_to_the_canvas_the_way_the_cpu_stretches_it() {
 fn two_track_export_should_match_the_cpu_route() {
     // #1633: a second active video track used to keep the whole export on the CPU. Both
     // routes must now agree, and the overlay must land where the CPU was *measured* to
-    // put it: stretched to the base size, scaled by `base * scale`, top-left at (x, y)
-    // -- i.e. (10, 4)..(41, 35) inclusive for this fixture.
+    // put it: scaled by `frame * scale` (#1790), top-left at (x, y) -- i.e.
+    // (10, 4)..(41, 35) inclusive for this canvas-sized fixture.
     let dark = test_output_path("mt_dark.mp4");
     let bright = test_output_path("mt_bright.mp4");
     let _gd = FileGuard::new(dark.clone());
