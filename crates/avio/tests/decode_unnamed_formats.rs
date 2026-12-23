@@ -70,3 +70,95 @@ fn a_frame_in_an_unnamed_format_without_alpha_should_decode_to_its_colour() {
         assert!(got.abs_diff(want) <= 3, "yuv ({y}, {u}, {v})");
     }
 }
+
+/// The first pixel of `path` as the image decoder hands it out.
+fn image_decoded(path: &std::path::Path) -> Option<(PixelFormat, Vec<u8>)> {
+    let decoder = match ff_decode::ImageDecoder::open(path).build() {
+        Ok(decoder) => decoder,
+        Err(e) => {
+            println!("Skipping: this build cannot decode the image: {e}");
+            return None;
+        }
+    };
+    let frame = decoder.decode().expect("the image decodes");
+    let bytes = match frame.format() {
+        PixelFormat::Rgba => 4,
+        _ => 3,
+    };
+    Some((frame.format(), frame.plane(0).unwrap()[..bytes].to_vec()))
+}
+
+#[test]
+fn the_image_decoder_should_convert_a_16_bit_image_to_rgb() {
+    // rgb48be, which no `PixelFormat` names. Mutation: labelling it RGB24 and
+    // copying its first bytes reads red's high and low bytes as red and green
+    // (#2008).
+    let path = test_output_path("unnamed_formats_image_red16.png");
+    let _g = FileGuard::new(path.clone());
+    image::ImageBuffer::<image::Rgb<u16>, Vec<u16>>::from_pixel(64, 64, image::Rgb([65_535, 0, 0]))
+        .save(&path)
+        .unwrap();
+    let Some((format, pixel)) = image_decoded(&path) else {
+        return;
+    };
+    assert_eq!((format, pixel), (PixelFormat::Rgb24, vec![255, 0, 0]));
+}
+
+#[test]
+fn the_image_decoder_should_keep_the_alpha_of_a_grey_image() {
+    // ya8, one byte of grey and one of alpha a pixel: narrower than the RGB24
+    // label, so relabelled its rows were read past the end of the plane (#2008).
+    let path = test_output_path("unnamed_formats_image_grey_alpha.png");
+    let _g = FileGuard::new(path.clone());
+    image::ImageBuffer::<image::LumaA<u8>, Vec<u8>>::from_pixel(64, 64, image::LumaA([200, 128]))
+        .save(&path)
+        .unwrap();
+    let Some((format, pixel)) = image_decoded(&path) else {
+        return;
+    };
+    assert_eq!(format, PixelFormat::Rgba);
+    for (got, want) in pixel.iter().zip([200u8, 200, 200, 128]) {
+        assert!(got.abs_diff(want) <= 1, "{pixel:?}");
+    }
+}
+
+#[test]
+fn the_image_decoder_should_read_a_full_range_frame_as_full_range() {
+    // 10-bit 4:2:0 tagged full range, luma 64 of 1023: grey 16 at full range, but
+    // black if the conversion read it as limited. Mutation: leaving the input range
+    // at its limited default gives [0, 0, 0].
+    let path = test_output_path("unnamed_formats_image_full10.y4m");
+    let _g = FileGuard::new(path.clone());
+    let mut bytes =
+        b"YUV4MPEG2 W64 H64 F1:1 Ip A1:1 C420p10 XYSCSS=420P10 XCOLORRANGE=FULL\nFRAME\n".to_vec();
+    bytes.extend(64u16.to_le_bytes().repeat(64 * 64));
+    bytes.extend(512u16.to_le_bytes().repeat(2 * 32 * 32));
+    std::fs::write(&path, bytes).unwrap();
+    let Some((format, pixel)) = image_decoded(&path) else {
+        return;
+    };
+    assert_eq!(format, PixelFormat::Rgb24);
+    for got in &pixel {
+        assert!(got.abs_diff(16) <= 1, "{pixel:?}");
+    }
+}
+
+#[test]
+fn the_image_decoder_should_convert_a_palette_image_with_its_palette() {
+    // A 1x1 palette PNG, colour (200, 40, 10) with tRNS alpha 128. pal8 keeps its
+    // palette in a second plane, and FFmpeg flags it as carrying alpha, so it comes
+    // out RGBA. Relabelled RGB24, its one index byte was read as a whole pixel.
+    const PALETTE_PNG: [u8; 95] = [
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 3,
+        0, 0, 0, 40, 203, 52, 187, 0, 0, 0, 3, 80, 76, 84, 69, 200, 40, 10, 133, 78, 189, 150, 0,
+        0, 0, 1, 116, 82, 78, 83, 128, 173, 94, 91, 70, 0, 0, 0, 10, 73, 68, 65, 84, 120, 156, 99,
+        96, 0, 0, 0, 2, 0, 1, 72, 175, 164, 113, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+    let path = test_output_path("unnamed_formats_image_palette.png");
+    let _g = FileGuard::new(path.clone());
+    std::fs::write(&path, PALETTE_PNG).unwrap();
+    let Some((format, pixel)) = image_decoded(&path) else {
+        return;
+    };
+    assert_eq!((format, pixel), (PixelFormat::Rgba, vec![200, 40, 10, 128]));
+}
