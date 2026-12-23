@@ -225,12 +225,7 @@ impl FilterGraphInner {
                 return Err(FilterError::ProcessFailed);
             };
 
-            // NeedMore (EAGAIN) / Drained (EOF) / Err all return `None`, matching
-            // the prior "any negative code → None" behavior.
-            if !matches!(
-                ff_sys::buffersink_get_frame(sink_ctx.as_ptr(), &mut frame),
-                Ok(ff_sys::BufferSinkOutcome::Frame)
-            ) {
+            if !sink_has_frame(ff_sys::buffersink_get_frame(sink_ctx.as_ptr(), &mut frame))? {
                 return Ok(None);
             }
 
@@ -488,12 +483,7 @@ impl FilterGraphInner {
                 return Err(FilterError::ProcessFailed);
             };
 
-            // NeedMore (EAGAIN) / Drained (EOF) / Err all return `None`, matching
-            // the prior "any negative code → None" behavior.
-            if !matches!(
-                ff_sys::buffersink_get_frame(sink_ctx.as_ptr(), &mut frame),
-                Ok(ff_sys::BufferSinkOutcome::Frame)
-            ) {
+            if !sink_has_frame(ff_sys::buffersink_get_frame(sink_ctx.as_ptr(), &mut frame))? {
                 return Ok(None);
             }
 
@@ -752,5 +742,49 @@ impl Drop for FilterGraphInner {
                 ff_sys::av_buffer_unref(std::ptr::addr_of_mut!(hw_ctx));
             }
         }
+    }
+}
+
+/// Whether a buffersink read produced a frame. Waiting for input and the end of
+/// the stream are `false`; a real error stays an error. Mapping it to "no frame"
+/// made a render that failed part-way end as if the programme had finished, and
+/// report success with a short file (#2014).
+fn sink_has_frame(
+    outcome: Result<ff_sys::BufferSinkOutcome, ff_sys::AvError>,
+) -> Result<bool, FilterError> {
+    match outcome {
+        Ok(ff_sys::BufferSinkOutcome::Frame) => Ok(true),
+        Ok(ff_sys::BufferSinkOutcome::NeedMore | ff_sys::BufferSinkOutcome::Drained) => Ok(false),
+        Err(e) => Err(FilterError::Ffmpeg {
+            code: e.code(),
+            message: ff_sys::av_error_string(e.code()),
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sink_has_frame_should_keep_a_real_error() {
+        // Both pulls read the sink through this; mapping an error to `false` is the
+        // defect of #2014, and nothing cheap makes an audio graph fail part-way.
+        assert!(matches!(
+            sink_has_frame(Err(ff_sys::AvError::new(-12))),
+            Err(FilterError::Ffmpeg { code: -12, .. })
+        ));
+        assert!(matches!(
+            sink_has_frame(Ok(ff_sys::BufferSinkOutcome::Frame)),
+            Ok(true)
+        ));
+        assert!(matches!(
+            sink_has_frame(Ok(ff_sys::BufferSinkOutcome::NeedMore)),
+            Ok(false)
+        ));
+        assert!(matches!(
+            sink_has_frame(Ok(ff_sys::BufferSinkOutcome::Drained)),
+            Ok(false)
+        ));
     }
 }

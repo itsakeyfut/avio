@@ -3037,3 +3037,62 @@ fn rect_mask_inverted_makes_inside_transparent() {
         }
     }
 }
+
+#[test]
+fn pull_video_should_return_an_error_when_the_graph_fails_part_way() {
+    // A scale whose width becomes impossible a few frames in fails inside
+    // the graph. Mutation: mapping a sink error to `None` reads it as the end of the
+    // stream, so the caller stops early and reports success (#2014).
+    let mut graph = match FilterGraph::builder()
+        .raw_filter("scale", "w='if(gte(n,2),1e9,64)':h=64:eval=frame")
+        .build()
+    {
+        Ok(graph) => graph,
+        Err(e) => {
+            println!("Skipping: this build cannot build the scale graph: {e}");
+            return;
+        }
+    };
+    let mut pulled = 0;
+    for i in 0..6 {
+        let mut frame = make_yuv420p_frame(64, 64);
+        frame.set_timestamp(Timestamp::new(i, Rational::new(1, 25)));
+        graph.push_video(0, &frame).unwrap();
+        match graph.pull_video() {
+            Ok(Some(_)) => pulled += 1,
+            Ok(None) => panic!("frame {i}: the failure was reported as no frame"),
+            Err(FilterError::Ffmpeg { .. }) => {
+                assert!(
+                    pulled >= 1,
+                    "the graph should run before the width turns impossible"
+                );
+                return;
+            }
+            Err(e) => panic!("frame {i}: expected the graph's FFmpeg error, got {e}"),
+        }
+    }
+    panic!("the graph's failure never reached the caller");
+}
+
+#[test]
+fn pull_video_should_tell_the_graph_failing_from_waiting_for_input() {
+    // The same graph before its failing frame: an empty sink is not an error.
+    let mut graph = match FilterGraph::builder()
+        .raw_filter("scale", "w='if(gte(n,100),1e9,64)':h=64:eval=frame")
+        .build()
+    {
+        Ok(graph) => graph,
+        Err(e) => {
+            println!("Skipping: this build cannot build the scale graph: {e}");
+            return;
+        }
+    };
+    let mut frame = make_yuv420p_frame(64, 64);
+    frame.set_timestamp(Timestamp::new(0, Rational::new(1, 25)));
+    graph.push_video(0, &frame).unwrap();
+    assert!(graph.pull_video().unwrap().is_some());
+    assert!(
+        matches!(graph.pull_video(), Ok(None)),
+        "waiting for input is no frame"
+    );
+}
