@@ -1,5 +1,48 @@
 # v0.19.0: Editing Depth, Delivery Parity, and the Cost of an Edit
 
+## Scope as narrowed on 2026-12-23
+
+The first scope (below, kept as superseded) was 49 issues across ten themes. Part of it shipped; the
+rest was more than one release could close, and the work kept finding defects that belong to it. The
+milestone now holds what this release can finish: its defects, output that is the same on every route,
+the high-priority editing and delivery features, and source interpretation. Everything else moved to
+v0.20.0, unchanged in intent.
+
+### What you can do after this version
+
+- **Edit the way an editor expects.** Insert and overwrite (#1825), a bulk change as one undo step (#1885), a clip
+  turned off without being deleted (#1878), and track mute, solo, enable, rename and reorder as
+  commands (#1826), all shipped. Speed keyframed like every other property (#1874) and a clip's
+  source replaced while its trim, effects and keyframes are kept (#1894).
+- **Deliver what the primitives can produce.** A pixel format the deliverable needs, so a ProRes
+  export opens (#1808), and sound at the rate and layout asked for (#1823), shipped. The rest of
+  `ff-encode`'s settings through `EncoderConfig` (#1888).
+- **Put a title on screen.** The settings a title needs: outline, shadow, alignment, weight (#1824),
+  and a shape to sit a caption on (#1906).
+- **Reuse a look.** Effect presets (#1886).
+- **Hear the preview.** The preview hands its mixed audio to the host (#1917).
+- **Read a source the way it was meant.** Overrides for how a file is interpreted when its tags are
+  wrong (#1898): the YCbCr matrix converted the same way on every route (#1986), and colour primaries
+  and transfer (#2015).
+- **Trust that an export is what the timeline says.** A render that wrote nothing usable is an error
+  (#1918), and a filter-graph failure on the CPU route no longer ends the render as a success (#2014),
+  shipped. Scale relative to a layer's own frame on every route (#1790, #2029), a transition after a
+  trimmed clip (#2020), and the remaining defects the work found (#2018, #2021, #2022, #2030).
+- **Add a variant without breaking callers.** Which public enums are `#[non_exhaustive]` (#1887).
+- **Learn the editing model.** Part II of the book, the rules of the model (#1938).
+
+### Moved to v0.20.0
+
+What an edit costs and how to reduce it (#1871, #1872, #1873, #1889, #1890, #1891, #1899). The book
+apart from Part II (#1935). Roll, slip and slide (#1876), duplicate and paste (#1877), overlapping clips
+as a transition (#1897), export a range (#1875), the asset model and import rules (#1828, #1904), takes
+(#1895), delivery shapes and the export queue (#1892, #1900), adjustment layers and nested timelines
+(#1879, #1829), the analysers turned into edits (#1881, #1882, #1883, #1884, #1901), keyframe authoring
+(#1896, #1903), pivot points (#1907), animated pitch (#1856), corrupt-frame tolerance (#1893), alpha
+through the composition (#2026) and disabling a clip inside a transition (#2024).
+
+## Original scope (2026-09-26, superseded)
+
 The version where avio stops being an engine that can render a timeline and becomes one an editor can
 be built on. Three things are true at the start of it, and each is a theme:
 
