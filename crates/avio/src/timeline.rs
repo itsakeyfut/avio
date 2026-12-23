@@ -334,6 +334,29 @@ impl Timeline {
         None
     }
 
+    /// Builds the edit that replaces `old` with `new` in every clip that plays `old`,
+    /// as one [`Command::Batch`] of [`Command::ReplaceSource`], so a file is swapped
+    /// once and undone once (#1894).
+    ///
+    /// A clip that uses `old` as its proxy keeps its source and is left alone. A
+    /// clip on a locked track fails the whole batch, as any edit to it would.
+    /// Performs no I/O; whether `new` covers each clip's trim is checked when the
+    /// timeline renders.
+    #[must_use]
+    pub fn replace_source(&self, old: &Path, new: impl Into<PathBuf>) -> Command {
+        let new = crate::clip::ClipSource::File(new.into());
+        Command::Batch(
+            self.find_source_uses(old)
+                .into_iter()
+                .filter(|u| u.role == SourceRole::ActiveSource)
+                .map(|u| Command::ReplaceSource {
+                    clip: u.clip,
+                    source: new.clone(),
+                })
+                .collect(),
+        )
+    }
+
     /// Builds the edit that sets `interpretation` on every clip whose source is
     /// `path`, as one [`Command::Batch`], so a file is corrected once and undone once
     /// (#1978).
@@ -633,10 +656,14 @@ impl Timeline {
         // Pre-check: sources of active tracks must exist on disk. Inactive
         //    tracks contribute nothing to the render, so an offline source on a
         //    disabled/muted/soloed-out track must not fail the whole export.
-        for (track, any_solo) in video_tracks
+        for (track, any_solo, kind) in video_tracks
             .iter()
-            .map(|t| (t, any_video_solo))
-            .chain(audio_tracks.iter().map(|t| (t, any_audio_solo)))
+            .map(|t| (t, any_video_solo, TrackKind::Video))
+            .chain(
+                audio_tracks
+                    .iter()
+                    .map(|t| (t, any_audio_solo, TrackKind::Audio)),
+            )
         {
             if !track.is_active(any_solo) {
                 continue;
@@ -651,6 +678,7 @@ impl Timeline {
                     if let Some(o) = clip.interpretation.frame_rate {
                         check_reinterpreted_rate(path, o)?;
                     }
+                    check_out_point(track, kind, clip, self.frame_rate)?;
                     if let Some(route) = clip.interpretation.channels {
                         check_channel_route(path, route)?;
                     }
@@ -1272,6 +1300,64 @@ fn bound_to_file_end(clip: &mut Clip) {
     // Both edges: a clip's length is known only when both are set.
     clip.in_point = Some(clip.in_point.unwrap_or_default());
     clip.out_point = Some(end);
+}
+
+/// Refuses an out-point past the end of the clip's file (#1894).
+///
+/// A replaced source, or a file edited on disk, can be shorter than the trim the
+/// clip was given. The decoder would then end early and the clip play short with the
+/// export reporting success. The out-point is a source time, so it is compared with
+/// the file's own length; one frame of the timeline is allowed for a container whose
+/// stated length rounds the last frame off. A clip with no out-point, a still
+/// image, or a file whose length cannot be read, is not checked.
+fn check_out_point(
+    track: &Track,
+    kind: TrackKind,
+    clip: &Clip,
+    frame_rate: ff_format::Rational,
+) -> Result<(), TimelineError> {
+    // A still image is held for as long as its clip lasts, so it has no end to pass.
+    let Some(out_point) = clip.out_point.filter(|_| !clip_is_still(clip)) else {
+        return Ok(());
+    };
+    // A sound is measured by its own stream: the picture of the same file can be
+    // longer or shorter. A clip placed by frame index has its sound stretched to the
+    // index clock, which is what its points are on.
+    let sound_length = || {
+        let info = ff_probe::open(clip.source_path()?).ok()?;
+        Some(
+            info.primary_audio()
+                .and_then(ff_format::AudioStreamInfo::duration)
+                .unwrap_or_else(|| info.duration()),
+        )
+    };
+    let length = if kind == TrackKind::Audio && index_override(clip).is_none() {
+        sound_length()
+    } else {
+        source_length(clip).or_else(sound_length)
+    };
+    let Some(length) = length.filter(|l| !l.is_zero()) else {
+        return Ok(());
+    };
+    let slack = if frame_rate.is_positive() {
+        Duration::from_secs_f64(1.0 / frame_rate.as_f64())
+    } else {
+        Duration::ZERO
+    };
+    if out_point > length + slack {
+        return Err(TimelineError::OutPointPastSourceEnd {
+            track: track.name.clone(),
+            kind,
+            clip_index: track
+                .clips
+                .iter()
+                .position(|c| c.id == clip.id)
+                .unwrap_or(0),
+            out_point,
+            length,
+        });
+    }
+    Ok(())
 }
 
 /// Refuses a channel route naming a channel the source's sound does not have (#2004):
