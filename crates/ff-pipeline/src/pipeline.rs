@@ -130,6 +130,10 @@ impl Pipeline {
         }
 
         if run_audio && let Some((sample_rate, channels)) = audio_config {
+            let sample_rate = enc_config.audio_sample_rate.unwrap_or(sample_rate);
+            let channels = enc_config
+                .audio_channel_layout
+                .map_or(channels, |layout| layout.channels());
             enc_builder = enc_builder
                 .audio(sample_rate, channels)
                 .audio_codec(enc_config.audio_codec);
