@@ -91,10 +91,13 @@ fn a_lone_zero_length_clip_should_end_the_render_on_both_routes() {
             assert!(
                 matches!(
                     result,
-                    Err(TimelineError::Filter(FilterError::CompositionFailed { ref reason }))
-                        if reason == "no layers"
+                    Err(TimelineError::EmptyOutput {
+                        video_frames: 0,
+                        audio_samples: 0,
+                        ..
+                    })
                 ),
-                "nothing to render is the composition's error, {name}, cpu: {cpu}: {result:?}"
+                "nothing to render is refused as an empty output (#1918), {name}, cpu: {cpu}: {result:?}"
             );
         }
     }

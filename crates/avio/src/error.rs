@@ -46,6 +46,22 @@ pub enum TimelineError {
     #[error("timeline render cancelled by caller")]
     Cancelled,
 
+    /// The render wrote nothing usable (#1918): no video frames where the timeline
+    /// has video tracks, no sound where it has sound, or nothing at all, as for a
+    /// timeline whose tracks hold no clips. The file is left as written.
+    #[error(
+        "the render produced nothing usable: {video_frames} video frames and {audio_samples} \
+         audio samples written, the timeline having {expected}"
+    )]
+    EmptyOutput {
+        /// Video frames the encoder accepted.
+        video_frames: u64,
+        /// Audio samples (per channel) the encoder accepted.
+        audio_samples: u64,
+        /// What the timeline was expected to produce, in words.
+        expected: String,
+    },
+
     /// A [`Timeline::render`](crate::Timeline::render) call failed for a
     /// structural reason not covered by a nested variant.
     #[error("timeline render failed: {reason}")]

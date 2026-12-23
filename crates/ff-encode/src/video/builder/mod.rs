@@ -609,6 +609,11 @@ pub struct VideoEncoder {
     _config: VideoEncoderConfig,
     start_time: Instant,
     progress_callback: Option<Box<dyn crate::EncodeProgressCallback>>,
+    /// Counted as frames are accepted, not as the codec emits them: audio waits in a
+    /// FIFO until a whole codec frame is ready, so the encoded count can read zero
+    /// for a short sound that `finish` would still write.
+    video_frames_pushed: u64,
+    audio_samples_pushed: u64,
 }
 
 impl VideoEncoder {
@@ -669,6 +674,8 @@ impl VideoEncoder {
             inner,
             _config: config,
             start_time: Instant::now(),
+            video_frames_pushed: 0,
+            audio_samples_pushed: 0,
             progress_callback: builder.progress_callback,
         })
     }
@@ -761,6 +768,7 @@ impl VideoEncoder {
                 reason: "Video encoder not initialized".to_string(),
             })?;
         inner.push_video_frame(frame)?;
+        self.video_frames_pushed += 1;
         let progress = self.create_progress_info();
         if let Some(ref mut callback) = self.progress_callback {
             callback.on_progress(&progress);
@@ -786,11 +794,24 @@ impl VideoEncoder {
                 reason: "Audio encoder not initialized".to_string(),
             })?;
         inner.push_audio_frame(frame)?;
+        self.audio_samples_pushed += frame.samples() as u64;
         let progress = self.create_progress_info();
         if let Some(ref mut callback) = self.progress_callback {
             callback.on_progress(&progress);
         }
         Ok(())
+    }
+
+    /// How many video frames this encoder has accepted.
+    #[must_use]
+    pub fn video_frames_pushed(&self) -> u64 {
+        self.video_frames_pushed
+    }
+
+    /// How many audio samples (per channel) this encoder has accepted.
+    #[must_use]
+    pub fn audio_samples_pushed(&self) -> u64 {
+        self.audio_samples_pushed
     }
 
     /// Flushes remaining frames and writes the file trailer.
@@ -968,6 +989,8 @@ mod tests {
             },
             start_time: std::time::Instant::now(),
             progress_callback: None,
+            video_frames_pushed: 0,
+            audio_samples_pushed: 0,
         }
     }
 
