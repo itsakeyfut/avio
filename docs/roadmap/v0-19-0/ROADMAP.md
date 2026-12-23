@@ -1,4 +1,65 @@
-# v0.19.0: Editing Depth, Delivery Parity, and the Cost of an Edit
+# v0.19.0: Editing Depth, Delivery Parity, and Correct Output
+
+## Scope as narrowed on 2026-12-23
+
+The first scope (below, kept as superseded) was 49 issues across twelve themes. Much of it shipped;
+the rest was more than one release could close, and the work kept finding defects that belong to it.
+The milestone now holds what this release can finish: its defects, output that is the same on every
+route, the high-priority editing and delivery features, and source interpretation. The rest moved to
+v0.20.0, unchanged in intent.
+
+### What you can do after this version
+
+Shipped already:
+
+- **Edit the way an editor expects.** Insert and overwrite (#1825). A failed batch says which command
+  failed, and an undo step carries a name (#1885). A clip turned off without being deleted (#1878).
+  Track mute, solo, enable, rename and reorder as commands (#1826).
+- **Address time exactly.** Frame-exact positions and timecode (#1827).
+- **Place a sound on a beat.** Musical time (#1914), and a clip's sound placed to the sample rather
+  than truncated to the millisecond (#1915).
+- **Keep a project working.** A saved project carries a format version (#1905), and the uses of a
+  source are reported before it is replaced or relinked (#1902).
+- **Turn what the analysers find into edits.** Silence cut automatically (#1880).
+- **Read a source the way it was meant.** The sample aspect ratio reported (#1976), and overrides for
+  pixel aspect and field order (#1978), colour range (#1979), frame rate (#1980) and alpha mode
+  (#1981); a variable-frame-rate source read at a constant rate (#1988), and a source's channels routed
+  to the mix (#2004).
+- **Deliver what the primitives can produce.** A pixel format the deliverable needs, so a ProRes export
+  opens (#1808), and sound at the rate and layout asked for (#1823).
+- **Trust that an export is what the timeline says.** A render that wrote nothing usable is an error
+  (#1918), and a filter-graph failure on the CPU route no longer ends the render as a success (#2014).
+
+Still to come in this version:
+
+- **Edit the way an editor expects.** Speed keyframed like every other property (#1874), and a clip's
+  source replaced while its trim, effects and keyframes are kept (#1894).
+- **Deliver what the primitives can produce.** The rest of `ff-encode`'s settings through
+  `EncoderConfig` (#1888).
+- **Put a title on screen.** The settings a title needs: outline, shadow, alignment, weight (#1824),
+  and a shape to sit a caption on (#1906).
+- **Reuse a look.** Effect presets (#1886).
+- **Hear the preview.** The preview hands its mixed audio to the host (#1917).
+- **Read a source the way it was meant.** The YCbCr matrix converted the same way on every route
+  (#1986), and colour primaries and transfer (#2015), which complete #1898.
+- **Trust that an export is what the timeline says.** Scale relative to a layer's own frame on every
+  route (#1790, #2029), a clip entering on a transition after a trimmed clip (#2020), and the
+  remaining defects the work found (#2018, #2021, #2022, #2030).
+- **Add a variant without breaking callers.** Which public enums are `#[non_exhaustive]` (#1887).
+- **Learn the editing model.** Part II of the book, the rules of the model (#1938).
+
+### Moved to v0.20.0
+
+What an edit costs and how to reduce it (#1871, #1872, #1873, #1889, #1890, #1891, #1899). The book
+apart from Part II (#1935). Roll, slip and slide (#1876), duplicate and paste (#1877), overlapping clips
+as a transition (#1897), export a range (#1875), the asset model and import rules (#1828, #1904), takes
+(#1895), delivery shapes and the export queue (#1892, #1900), adjustment layers and nested timelines
+(#1879, #1829), the analysers turned into edits (#1881, #1882, #1883, #1884, #1901), keyframe authoring
+(#1896, #1903), pivot points (#1907), animated pitch (#1856), corrupt-frame tolerance (#1893), alpha
+through the composition (#2026), disabling a clip inside a transition (#2024), and two maintenance
+items (#1951, #1958).
+
+## Original scope (2026-09-26, superseded)
 
 The version where avio stops being an engine that can render a timeline and becomes one an editor can
 be built on. Three things are true at the start of it, and each is a theme:
@@ -19,9 +80,9 @@ do, not a handful of fixes.
 Scope is 49 issues in the `v0.19.0` milestone. Every one of them starts `S-Needs-Design`: the design is
 settled as a comment on the issue before any of it is implemented.
 
-## What you can do after this version
+### What you can do after this version
 
-### Edit the way an editor expects
+#### Edit the way an editor expects
 
 Three-point editing with insert and overwrite (#1825). The three trims the model cannot currently
 express, roll, slip and slide (#1876). Duplicate and paste a clip so a pattern is reused rather than
@@ -29,13 +90,13 @@ rebuilt (#1877). Take a shot out without deleting it (#1878). Drop two clips so 
 transition from it (#1897). Apply several commands as **one** undo step, so a bulk change undoes the way
 the user made it (#1885).
 
-### Address time exactly
+#### Address time exactly
 
 Frame-exact addressing and timecode, so a position means one frame and not a float that rounds (#1827).
 Speed keyframed like every other clip property, rather than one static value per clip (#1874). Export a
 range of the timeline instead of always the whole programme (#1875).
 
-### Place a sound on a beat
+#### Place a sound on a beat
 
 The engine can express every edit a music-driven video needs and still cannot be used to make one,
 because the positions have to be computed outside it. Musical time, so a clip goes on beat 3.5 of bar 12
@@ -54,14 +115,14 @@ These four are what turn the milestone's other work into something an editor of 
 can use. They are also why #1871 and #1872 matter here rather than being ordinary optimisation: hundreds
 of short clips cut from one file is that material's normal shape.
 
-### Deliver what the primitives can already produce
+#### Deliver what the primitives can already produce
 
 A pixel format the deliverable requires, which is what ProRes, DNxHD, 10-bit and alpha need (#1808).
 Audio at the layout and rate the delivery calls for, not 48 kHz stereo only (#1823). The encoder
 settings `ff-encode` has carried all along (#1888). More than one audio stream, and subtitles that are
 not burned in (#1892). Several deliverables from one edit, queued (#1900).
 
-### Keep a project working when its files move
+#### Keep a project working when its files move
 
 A saved project that carries a format version, so this version's model changes do not break every
 existing project (#1905). This one gates the rest of the model work. An asset model, so a project
@@ -70,30 +131,30 @@ keyframes (#1894). See where a source is used before anything is replaced or rel
 several candidate takes in one slot and switch between them (#1895). Apply rules when media is brought
 in, instead of repeating the same setup per file (#1904).
 
-### Put a title on screen
+#### Put a title on screen
 
 The settings a title actually needs: outline, shadow, alignment, weight (#1824). A shape to sit a
 caption on (#1906). Rotate and scale about a chosen point rather than always the centre (#1907).
 
-### Turn what the analysers find into edits
+#### Turn what the analysers find into edits
 
 The detectors exist and produce data nothing acts on. Cut silence automatically (#1880). Split a clip at
 detected scene changes (#1881). Derive a colour correction from the picture's own histogram (#1882). Duck
 music under the speech the detector already finds (#1883). Trim the dead head and tail off a clip
 (#1884). Match one shot's colour to another's (#1901).
 
-### Author curves by editing, not by hand
+#### Author curves by editing, not by hand
 
 Record a keyframe by changing a property at a position, rather than authoring the track by hand (#1896).
 Read and set a keyframe's tangents, so a host can draw and edit the curve (#1903).
 
-### Structure a timeline
+#### Structure a timeline
 
 Track properties as commands: mute, solo, lock, rename, reorder (#1826). Nested timelines, so a sequence
 can be used as a clip (#1829). Adjustment layers, so one effect grades everything beneath it (#1879).
 Effect presets, so a configured look is reused instead of rebuilt (#1886).
 
-### Know, and then reduce, what an edit costs
+#### Know, and then reduce, what an edit costs
 
 **Profiling comes first (#1873).** The optimisation target is chosen from a measurement, not from
 reading the code, and the issues below are designed against that measurement rather than ahead of it.
@@ -102,16 +163,16 @@ clip where clips share a file (#1872), software decode while the encoder is on t
 re-encoding a section nothing touched (#1890), decode/filter/encode serialised in one thread (#1891), and
 a heavy section that cannot be scrubbed because nothing is cached (#1899).
 
-### Survive bad input
+#### Survive bad input
 
 A corrupt frame skipped rather than ending the render (#1893). An override for how a source is
 interpreted, when the file's own tags are wrong (#1898).
 
-### Stop adding a variant being a breaking change
+#### Stop adding a variant being a breaking change
 
 Which public enums are `#[non_exhaustive]`, decided rather than inherited (#1887).
 
-## How this version is verified
+### How this version is verified
 
 The same way its predecessors were, with two rules this milestone's issues were filed under:
 
@@ -121,7 +182,7 @@ The same way its predecessors were, with two rules this milestone's issues were 
 - **A duration is not evidence.** An export's length is fixed by the canvas, so a test that asserts it
   passes whatever the picture does. Placement and length are asserted in frames and samples.
 
-## Out of scope
+### Out of scope
 
 Alpha and canvas handling moved to v0.20.0 as its own milestone. Interchange formats (AAF, EDL, OTIO)
 and further GPU acceleration remain in `backlog-interchange-gpu`. An AI/ML crate with user-supplied

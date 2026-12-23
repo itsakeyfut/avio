@@ -5,7 +5,9 @@ It is a living reference, not a commitment, and exists so that scope decisions a
 between conversations.
 
 **v0.19.0 and v0.20.0 have since been scoped, and neither matches what this file predicted.**
-Their scope is in [`v0-19-0/ROADMAP.md`](v0-19-0/ROADMAP.md) and in the `v0.20.0` milestone;
+Their scope is in [`v0-19-0/ROADMAP.md`](v0-19-0/ROADMAP.md) and in the `v0.20.0` milestone, which
+since 2026-12-23 also carries what v0.19.0 moved out (performance, most of the book, and the medium-
+and low-priority editing features);
 the sections for them below are kept as superseded, because the themes they name are still
 wanted somewhere. Everything from v0.21.0 on is a direction that has not been re-tested
 against what the engine turned out to need, and should be read that way.
@@ -35,7 +37,7 @@ now a v1.0.0 prerequisite rather than something already done.
 
 ## v0.19.0 (superseded) — SMPTE Timecode & Advanced Metadata
 
-> Superseded. v0.19.0 became editing depth, delivery parity and the cost of an edit:
+> Superseded. v0.19.0 became editing depth, delivery parity and correct output:
 > see [`v0-19-0/ROADMAP.md`](v0-19-0/ROADMAP.md). Timecode did survive into it as
 > frame-exact addressing (#1827); the rest of this section is unscheduled.
 
@@ -57,8 +59,8 @@ now a v1.0.0 prerequisite rather than something already done.
 
 ## v0.20.0 (superseded) — Advanced Color Science
 
-> Superseded. v0.20.0 became alpha and canvas handling. Colour science is unscheduled
-> and the work it names has no issues behind it yet.
+> Superseded. v0.20.0 became alpha and canvas handling, then also took what v0.19.0 moved out.
+> Colour science is unscheduled: its earlier issues are parked in the `backlog-color` milestone.
 
 **Theme**: Log footage and ACES pipelines for cinema/broadcast-grade color work.
 
@@ -226,8 +228,8 @@ so the crate remains usable without any ML runtime.
 ## Summary Timeline
 
 ```
-v0.19  Editing depth, delivery, edit cost     ← scoped: see v0-19-0/ROADMAP.md
-v0.20  Alpha and canvas handling              ← scoped: see the v0.20.0 milestone
+v0.19  Editing depth, delivery, correctness   ← scoped: see v0-19-0/ROADMAP.md
+v0.20  Alpha, canvas, and v0.19's remainder   ← scoped: see the v0.20.0 milestone
 v0.21  Multi-camera sync                      ← professional editing ③
 v0.22  WebRTC & ultra-low latency             ← distribution services ①
 v0.23  360° video & spatial audio             ← new media formats
