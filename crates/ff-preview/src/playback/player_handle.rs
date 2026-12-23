@@ -286,7 +286,6 @@ impl PlayerHandle {
         stopped: Arc<AtomicBool>,
         duration_millis: u64,
         audio_mixer: Option<Arc<Mutex<AudioMixer>>>,
-        layout_rejected: Arc<Mutex<Option<String>>>,
     ) -> Self {
         Self {
             cmd_tx,
@@ -298,7 +297,7 @@ impl PlayerHandle {
             paused,
             stopped,
             duration_millis,
-            layout_rejected,
+            layout_rejected: Arc::new(Mutex::new(None)),
         }
     }
 }

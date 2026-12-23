@@ -801,8 +801,12 @@ impl ScenePlayer {
             stopped,
             duration_millis,
             mixer_arc,
-            layout_rejected,
         );
+        // The runner writes a refused update here and the handle reads it (#2021).
+        let handle = PlayerHandle {
+            layout_rejected,
+            ..handle
+        };
 
         Ok((runner, handle))
     }

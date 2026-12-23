@@ -365,8 +365,13 @@ impl Layout {
                     .iter()
                     .map(|p| {
                         format!(
-                            "{:?}|{:?}|{:?}|{}|{:?}|{:?}",
-                            p.source, p.volume, p.pan, p.pitch, p.frame_index_rate, p.channel_route
+                            "{}|{:?}|{:?}|{}|{:?}|{:?}",
+                            p.source.display(),
+                            p.volume,
+                            p.pan,
+                            p.pitch,
+                            p.frame_index_rate,
+                            p.channel_route
                         )
                     })
                     .collect()
@@ -378,16 +383,16 @@ impl Layout {
     /// What differs between this layout and `other`, in words.
     fn difference(&self, other: &Self) -> String {
         let kind = |a: &[Vec<String>], b: &[Vec<String>], what: &str| {
-            if a.len() != b.len() {
+            if a.len() == b.len() {
+                a.iter().zip(b).position(|(x, y)| x != y).map(|t| {
+                    format!("{what} track {t} changed in a way a live update cannot apply")
+                })
+            } else {
                 Some(format!(
                     "{what} track count changed: playing={} update={}",
                     a.len(),
                     b.len()
                 ))
-            } else {
-                a.iter().zip(b).position(|(x, y)| x != y).map(|t| {
-                    format!("{what} track {t} changed in a way a live update cannot apply")
-                })
             }
         };
         kind(&self.overlays, &other.overlays, "overlay")
