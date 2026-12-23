@@ -947,6 +947,9 @@ impl Timeline {
             config.audio_sample_rate.unwrap_or(48_000),
             config.audio_channel_layout.unwrap_or(ChannelLayout::Stereo),
         );
+        if has_audio {
+            config.check_audio_layout().map_err(TimelineError::Encode)?;
+        }
         if has_audio && sound.1 != ChannelLayout::Stereo {
             check_stereo_only_processing(&audio_tracks, any_audio_solo, sound.1)?;
         }
@@ -1599,9 +1602,10 @@ fn drain_source_audio(graph: &mut FilterGraph) -> Result<Vec<AudioFrame>, Timeli
     Ok(out)
 }
 
-/// `track` declared at the mix's rate and layout, so the mixer resamples each source
-/// to them (#1823). A source with more channels than the layout is mixed down by
-/// that resampling, and only because the layout was asked for.
+/// `track` declared at the mix's rate and layout (#1823). The mixer converts every
+/// input to its own layout whatever the declaration says, and `FFmpeg`'s format
+/// negotiation resamples the rate, so a source with more channels than the layout
+/// is mixed down only because the layout was asked for.
 fn at_rate(
     mut track: ff_filter::AudioTrack,
     (rate, layout): (u32, ChannelLayout),
