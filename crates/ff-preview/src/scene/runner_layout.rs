@@ -31,10 +31,6 @@ fn rebuild_held_on_resize(
     }
 }
 
-/// What a clip's decoding and sound were set up for at open: its frame-index rate
-/// and its channel route. A layout update cannot change either.
-type LiveTiming = (Option<f64>, Option<(u16, u16)>);
-
 impl SceneRunner {
     /// Update clip positions in place from a new [`Scene`] without stopping the
     /// runner or replacing audio infrastructure.
@@ -111,69 +107,16 @@ impl SceneRunner {
 
         // A structural change is refused before any state changes (#2021). Overlay
         // layers and audio tracks are matched by position below, so a reorder, a
-        // track emptied by a mute or a disable, or a clip swapped for another, would
-        // otherwise hand one layer another's timing and report success.
-        let structure = |what: String| PreviewError::Ffmpeg {
-            code: -1,
-            message: what,
-        };
-        let overlays = v_tracks.iter().skip(1);
-        if overlays.len() != self.overlay_layers.len() {
-            return Err(structure(format!(
-                "overlay track count changed: playing={} update={}",
-                self.overlay_layers.len(),
-                overlays.len()
-            )));
-        }
-        for (t, (layer, v_track)) in self.overlay_layers.iter().zip(overlays).enumerate() {
-            if v_track.placements.len() != layer.clips.len() {
-                return Err(structure(format!(
-                    "overlay track {t} clip count changed: playing={} update={}",
-                    layer.clips.len(),
-                    v_track.placements.len()
-                )));
-            }
-            // Frame-index placement and channel routes set up the decoders, so a change
-            // of them is structural too.
-            if let Some(j) = v_track
-                .placements
-                .iter()
-                .zip(&layer.clips)
-                .position(|(p, c)| {
-                    p.source != c.source
-                        || p.frame_index_rate != c.frame_index_rate
-                        || p.channel_route != c.channel_route
-                })
-            {
-                return Err(structure(format!(
-                    "overlay track {t} clip {j} source, frame timing or channel route changed"
-                )));
-            }
-        }
-        let audio_layout: Vec<Vec<std::path::PathBuf>> = scene
-            .audio_tracks
-            .iter()
-            .map(|t| t.placements.iter().map(|p| p.source.clone()).collect())
-            .collect();
-        if audio_layout != self.audio_layout {
-            return Err(structure("audio tracks or their clips changed".to_string()));
-        }
-        let new_a_rates: Vec<LiveTiming> = scene
-            .audio_tracks
-            .iter()
-            .flat_map(|track| track.placements.iter())
-            .map(|p| (p.frame_index_rate, p.channel_route))
-            .collect();
-        if new_a_rates.len() == self.audio_only_tracks.len()
-            && let Some(i) = new_a_rates.iter().zip(&self.audio_only_tracks).position(
-                |((rate, route), track)| {
-                    *rate != track.frame_index_rate || *route != track.channel_route
-                },
-            )
-        {
-            return Err(structure(format!(
-                "audio clip[{i}] frame timing or channel route mismatch"
-            )));
+        // track emptied by a mute or a disable, a clip swapped for another, or a
+        // change the update cannot apply in place (a layer's transform or opacity, a
+        // sound's gain), would otherwise hand one layer another's settings or be
+        // dropped, and report success.
+        let layout = Layout::of(scene);
+        if layout != self.layout {
+            return Err(PreviewError::Ffmpeg {
+                code: -1,
+                message: self.layout.difference(&layout),
+            });
         }
 
         // Canvas size for rebuilding generated held frames on a live resize.
@@ -221,9 +164,10 @@ impl SceneRunner {
             );
         }
 
-        let new_overlay_count = v_tracks.len().saturating_sub(1);
-        if new_overlay_count == self.overlay_layers.len() {
-            for (layer_i, v_track) in v_tracks.iter().skip(1).enumerate() {
+        // Paired as open built them: a layer per overlay track that has placements.
+        let overlay_tracks = v_tracks.iter().skip(1).filter(|t| !t.placements.is_empty());
+        if overlay_tracks.clone().count() == self.overlay_layers.len() {
+            for (layer_i, v_track) in overlay_tracks.enumerate() {
                 let layer = &mut self.overlay_layers[layer_i];
                 if v_track.placements.len() == layer.clips.len() {
                     for (j, p) in v_track.placements.iter().enumerate() {
@@ -374,5 +318,80 @@ mod tests {
             Some((32, 32)),
             "the generated held frame must be rebuilt at the new canvas size"
         );
+    }
+}
+
+/// What a live update cannot change in place: every overlay and audio placement's
+/// identity, per track slot, in order (#2021). Two scenes with equal layouts differ
+/// only in what `update_layout_in_place` applies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Layout {
+    overlays: Vec<Vec<String>>,
+    audio: Vec<Vec<String>>,
+}
+
+impl Layout {
+    pub(super) fn of(scene: &Scene) -> Self {
+        // The settings are compared by their `Debug` text: the descriptor types hold
+        // floats and filter steps and have no equality of their own.
+        let overlays = scene
+            .video_tracks
+            .iter()
+            .skip(1)
+            .map(|t| {
+                t.placements
+                    .iter()
+                    .map(|p| {
+                        format!(
+                            "{:?}|{:?}|{}|{:?}|{:?}|{}|{:?}|{:?}",
+                            p.source,
+                            p.layer,
+                            p.opacity,
+                            p.volume,
+                            p.pan,
+                            p.pitch,
+                            p.frame_index_rate,
+                            p.channel_route
+                        )
+                    })
+                    .collect()
+            })
+            .collect();
+        let audio = scene
+            .audio_tracks
+            .iter()
+            .map(|t| {
+                t.placements
+                    .iter()
+                    .map(|p| {
+                        format!(
+                            "{:?}|{:?}|{:?}|{}|{:?}|{:?}",
+                            p.source, p.volume, p.pan, p.pitch, p.frame_index_rate, p.channel_route
+                        )
+                    })
+                    .collect()
+            })
+            .collect();
+        Self { overlays, audio }
+    }
+
+    /// What differs between this layout and `other`, in words.
+    fn difference(&self, other: &Self) -> String {
+        let kind = |a: &[Vec<String>], b: &[Vec<String>], what: &str| {
+            if a.len() != b.len() {
+                Some(format!(
+                    "{what} track count changed: playing={} update={}",
+                    a.len(),
+                    b.len()
+                ))
+            } else {
+                a.iter().zip(b).position(|(x, y)| x != y).map(|t| {
+                    format!("{what} track {t} changed in a way a live update cannot apply")
+                })
+            }
+        };
+        kind(&self.overlays, &other.overlays, "overlay")
+            .or_else(|| kind(&self.audio, &other.audio, "audio"))
+            .unwrap_or_else(|| "layout changed".to_string())
     }
 }

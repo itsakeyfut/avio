@@ -429,8 +429,6 @@ pub(super) struct AudioOnlyTrack {
     pub(super) source_start: Duration,
     /// As `ClipState::stretch`.
     pub(super) stretch: Option<SoundStretch>,
-    /// As `ClipState::frame_index_rate`.
-    pub(super) frame_index_rate: Option<f64>,
     /// As `ClipState::channel_route`.
     pub(super) channel_route: Option<(u16, u16)>,
     /// Per-clip audio fade-in duration (`Duration::ZERO` = no fade).

@@ -117,3 +117,105 @@ fn a_timing_update_should_still_apply() {
     };
     assert!(!refused, "a change of timing applies in place");
 }
+
+#[test]
+fn an_update_should_apply_when_an_overlay_track_was_off_at_open() {
+    // An overlay track muted at open holds no placements and no layer. Mutation:
+    // comparing the update's overlay tracks with the layers alone counts that track
+    // and refuses every update, an unchanged one included.
+    let (Some((base, _g0)), Some((a, _g1)), Some((b, _g2))) =
+        (source("obase", 60), source("oa", 140), source("ob", 220))
+    else {
+        return;
+    };
+    let full = timeline(&base, &a, &b);
+    let ids: Vec<_> = full.video_tracks().iter().map(|t| t.id).collect();
+    let before = apply(
+        &full,
+        &Command::SetTrackMute {
+            track: ids[1],
+            mute: true,
+        },
+    )
+    .unwrap();
+    let clip = before.video_tracks()[2].clips[0].id;
+    let later = apply(
+        &before,
+        &Command::MoveClip {
+            clip,
+            offset: Duration::from_millis(100),
+        },
+    )
+    .unwrap();
+    for (label, after) in [("unchanged", before.clone()), ("timing", later)] {
+        let Some(refused) = rejected(&before, &after) else {
+            return;
+        };
+        assert!(!refused, "{label}: the update applies");
+    }
+}
+
+#[test]
+fn an_audio_track_reorder_or_mute_should_be_refused() {
+    // Mutation: leaving the audio tracks out of the compared layout applies a swap as
+    // each track taking the other's timing.
+    let (Some((base, _g0)), Some((a, _g1)), Some((b, _g2))) =
+        (source("abase", 60), source("aa", 140), source("ab", 220))
+    else {
+        return;
+    };
+    let before = Timeline::builder()
+        .canvas(64, 64)
+        .frame_rate(30.into())
+        .video_track(vec![Clip::new(&base)])
+        .audio_track(vec![Clip::new(&a)])
+        .audio_track(vec![Clip::new(&b)])
+        .build()
+        .unwrap();
+    let ids: Vec<_> = before.audio_tracks().iter().map(|t| t.id).collect();
+    let swapped = apply(
+        &before,
+        &Command::MoveTrack {
+            track: ids[1],
+            index: 0,
+        },
+    )
+    .unwrap();
+    let muted = apply(
+        &before,
+        &Command::SetTrackMute {
+            track: ids[0],
+            mute: true,
+        },
+    )
+    .unwrap();
+    for (label, after) in [("swapped", swapped), ("muted", muted)] {
+        let Some(refused) = rejected(&before, &after) else {
+            return;
+        };
+        assert!(refused, "{label}: the update must be refused and reported");
+    }
+}
+
+#[test]
+fn swapping_overlays_of_one_file_should_be_refused() {
+    // Both overlays play the same file at different positions. Mutation: comparing
+    // only sources lets the swap through, and each layer keeps the other's position.
+    let (Some((base, _g0)), Some((a, _g1))) = (source("sbase", 60), source("sa", 140)) else {
+        return;
+    };
+    let before = timeline(&base, &a, &a);
+    let ids: Vec<_> = before.video_tracks().iter().map(|t| t.id).collect();
+    let swapped = apply(
+        &before,
+        &Command::MoveTrack {
+            track: ids[2],
+            index: 1,
+        },
+    )
+    .unwrap();
+    let Some(refused) = rejected(&before, &swapped) else {
+        return;
+    };
+    assert!(refused, "the swap must be refused and reported");
+}

@@ -246,6 +246,7 @@ impl PreviewPlayer {
             paused,
             stopped,
             duration_millis,
+            layout_rejected: Arc::new(Mutex::new(None)),
         };
 
         (runner, handle)
