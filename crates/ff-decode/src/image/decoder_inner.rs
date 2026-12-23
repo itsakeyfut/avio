@@ -213,9 +213,60 @@ impl ImageDecoderInner {
             }
         }
 
-        // SAFETY: frame is valid and contains decoded image data.
-        let video_frame = unsafe { self.av_frame_to_video_frame(&self.frame)? };
-        Ok(video_frame)
+        // A frame in a format this decoder cannot hand out as it is, which includes
+        // some that `PixelFormat` names (such as gbrpf32le), is converted to 8-bit
+        // RGB, not relabelled:
+        // labelled RGB24 and copied as three bytes a pixel, its colour was wrong, and
+        // for a format narrower than that the copy read past the end of its plane
+        // (#2008). A format with alpha keeps it in RGBA.
+        let src_format = self.frame.format();
+        if Self::known_pixel_format(src_format).is_some() {
+            // SAFETY: frame is valid and contains decoded image data in a named format.
+            return unsafe { self.av_frame_to_video_frame(&self.frame) };
+        }
+        let dst_format = if ff_sys::pix_fmt_has_alpha(src_format) {
+            ff_sys::AVPixelFormat_AV_PIX_FMT_RGBA
+        } else {
+            ff_sys::AVPixelFormat_AV_PIX_FMT_RGB24
+        };
+        let converted = self.convert(dst_format)?;
+        // SAFETY: `converted` holds the decoded image in a named format.
+        unsafe { self.av_frame_to_video_frame(&converted) }
+    }
+
+    /// The decoded frame converted to `dst_format` at its own size, with `swscale`.
+    fn convert(&self, dst_format: AVPixelFormat) -> Result<Frame, DecodeError> {
+        let failed = |what: &str, code: i32| DecodeError::Ffmpeg {
+            code,
+            message: format!("{what}: {}", ff_sys::av_error_string(code)),
+        };
+        let (width, height) = (self.frame.width(), self.frame.height());
+        let mut ctx = ff_sys::ScaleContext::new(
+            width,
+            height,
+            self.frame.format(),
+            width,
+            height,
+            dst_format,
+            ff_sys::swscale::scale_flags::BILINEAR,
+        )
+        .map_err(|e| failed("Failed to create the conversion context", e.code()))?;
+        if self.frame.color_range() == ff_sys::AVColorRange_AVCOL_RANGE_JPEG {
+            ctx.set_input_range(true)
+                .map_err(|e| failed("Failed to set the input range", e.code()))?;
+        }
+        let mut dst = Frame::new().map_err(|e| failed("Failed to allocate frame", e.code()))?;
+        dst.set_width(width);
+        dst.set_height(height);
+        dst.set_format(dst_format);
+        dst.get_buffer(0)
+            .map_err(|e| failed("Failed to allocate frame buffer", e.code()))?;
+        // SAFETY: `dst` was allocated by `get_buffer` just above at the context's
+        // output geometry; `self.frame` is the decoded source at its input geometry.
+        unsafe { ctx.scale_frames(&self.frame, &mut dst) }
+            .map_err(|e| failed("Failed to convert frame", e.code()))?;
+        dst.set_pts(self.frame.pts());
+        Ok(dst)
     }
 
     /// Finds the first video stream in the format context.
@@ -229,41 +280,42 @@ impl ImageDecoderInner {
         None
     }
 
-    /// Maps an `AVPixelFormat` value to our [`PixelFormat`] enum.
+    /// The [`PixelFormat`] this decoder hands an `AVPixelFormat` out as, or `None`
+    /// when its plane copy cannot take that format as it is and it has to be
+    /// converted.
     ///
     /// Image decoders commonly produce YUVJ formats (full-range YUV), which
     /// have the same plane layout as the corresponding YUV formats but with a
     /// different color range flag.  We map them to their YUV equivalents here
     /// and rely on the colour-range metadata to distinguish them if needed.
-    fn convert_pixel_format(fmt: AVPixelFormat) -> PixelFormat {
-        if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P
-            || fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ420P
-        {
-            PixelFormat::Yuv420p
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV422P
-            || fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ422P
-        {
-            PixelFormat::Yuv422p
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV444P
-            || fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ444P
-        {
-            PixelFormat::Yuv444p
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_RGB24 {
-            PixelFormat::Rgb24
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_BGR24 {
-            PixelFormat::Bgr24
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_RGBA {
-            PixelFormat::Rgba
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_BGRA {
-            PixelFormat::Bgra
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_GRAY8 {
-            PixelFormat::Gray8
-        } else {
-            log::warn!(
-                "pixel_format unsupported, falling back to Rgb24 requested={fmt} fallback=Rgb24"
-            );
-            PixelFormat::Rgb24
-        }
+    fn known_pixel_format(fmt: AVPixelFormat) -> Option<PixelFormat> {
+        Some(
+            if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P
+                || fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ420P
+            {
+                PixelFormat::Yuv420p
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV422P
+                || fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ422P
+            {
+                PixelFormat::Yuv422p
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV444P
+                || fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ444P
+            {
+                PixelFormat::Yuv444p
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_RGB24 {
+                PixelFormat::Rgb24
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_BGR24 {
+                PixelFormat::Bgr24
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_RGBA {
+                PixelFormat::Rgba
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_BGRA {
+                PixelFormat::Bgra
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_GRAY8 {
+                PixelFormat::Gray8
+            } else {
+                return None;
+            },
+        )
     }
 
     /// Converts a decoded owned [`Frame`] to a [`VideoFrame`].
@@ -278,7 +330,13 @@ impl ImageDecoderInner {
     unsafe fn av_frame_to_video_frame(&self, frame: &Frame) -> Result<VideoFrame, DecodeError> {
         let width = frame.width() as u32;
         let height = frame.height() as u32;
-        let format = Self::convert_pixel_format(frame.format());
+        // Every caller hands a named format; one that is not is refused rather than
+        // copied with another format's geometry.
+        let format =
+            Self::known_pixel_format(frame.format()).ok_or_else(|| DecodeError::Ffmpeg {
+                code: 0,
+                message: format!("unconverted pixel format {}", frame.format()),
+            })?;
 
         // Extract timestamp (images often have no meaningful PTS).
         let pts = frame.pts();
@@ -450,43 +508,56 @@ mod tests {
     use super::*;
 
     #[test]
-    fn convert_pixel_format_yuv420p_should_map_to_yuv420p() {
+    fn known_pixel_format_yuv420p_should_map_to_yuv420p() {
         assert_eq!(
-            ImageDecoderInner::convert_pixel_format(ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P),
-            PixelFormat::Yuv420p
+            ImageDecoderInner::known_pixel_format(ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P),
+            Some(PixelFormat::Yuv420p)
         );
     }
 
     #[test]
-    fn convert_pixel_format_yuvj420p_should_map_to_yuv420p() {
+    fn known_pixel_format_yuvj420p_should_map_to_yuv420p() {
         assert_eq!(
-            ImageDecoderInner::convert_pixel_format(ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ420P),
-            PixelFormat::Yuv420p
+            ImageDecoderInner::known_pixel_format(ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ420P),
+            Some(PixelFormat::Yuv420p)
         );
     }
 
     #[test]
-    fn convert_pixel_format_rgb24_should_map_to_rgb24() {
+    fn known_pixel_format_rgb24_should_map_to_rgb24() {
         assert_eq!(
-            ImageDecoderInner::convert_pixel_format(ff_sys::AVPixelFormat_AV_PIX_FMT_RGB24),
-            PixelFormat::Rgb24
+            ImageDecoderInner::known_pixel_format(ff_sys::AVPixelFormat_AV_PIX_FMT_RGB24),
+            Some(PixelFormat::Rgb24)
         );
     }
 
     #[test]
-    fn convert_pixel_format_rgba_should_map_to_rgba() {
+    fn known_pixel_format_rgba_should_map_to_rgba() {
         assert_eq!(
-            ImageDecoderInner::convert_pixel_format(ff_sys::AVPixelFormat_AV_PIX_FMT_RGBA),
-            PixelFormat::Rgba
+            ImageDecoderInner::known_pixel_format(ff_sys::AVPixelFormat_AV_PIX_FMT_RGBA),
+            Some(PixelFormat::Rgba)
         );
     }
 
     #[test]
-    fn convert_pixel_format_gray8_should_map_to_gray8() {
+    fn known_pixel_format_gray8_should_map_to_gray8() {
         assert_eq!(
-            ImageDecoderInner::convert_pixel_format(ff_sys::AVPixelFormat_AV_PIX_FMT_GRAY8),
-            PixelFormat::Gray8
+            ImageDecoderInner::known_pixel_format(ff_sys::AVPixelFormat_AV_PIX_FMT_GRAY8),
+            Some(PixelFormat::Gray8)
         );
+    }
+
+    #[test]
+    fn known_pixel_format_should_name_no_format_it_cannot_hand_out() {
+        // Mutation: a fallback name for an unnamed format copies its planes with
+        // that format's geometry, which reads past a narrower plane (#2008).
+        for fmt in [
+            ff_sys::AVPixelFormat_AV_PIX_FMT_PAL8,
+            ff_sys::AVPixelFormat_AV_PIX_FMT_YA8,
+            ff_sys::AVPixelFormat_AV_PIX_FMT_RGB48BE,
+        ] {
+            assert_eq!(ImageDecoderInner::known_pixel_format(fmt), None, "{fmt}");
+        }
     }
 
     #[test]
