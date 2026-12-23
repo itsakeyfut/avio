@@ -49,6 +49,10 @@ pub enum ClipProperty {
         /// Vertical offset.
         y: f64,
     },
+    /// Whether the clip plays ([`Clip::enabled`](crate::Clip::enabled)). Unlike the
+    /// other properties it applies to every member of the clip's group, so a linked
+    /// sound goes with its picture.
+    Enabled(bool),
 }
 
 /// A single, value-based edit to a [`Timeline`]. Apply it with [`apply`].
@@ -181,7 +185,8 @@ pub enum Command {
         /// New source out-point (`None` = end of file).
         out_point: Option<Duration>,
     },
-    /// Set a property of the clip with id `clip`.
+    /// Set a property of the clip with id `clip`. Only that clip changes, except for
+    /// [`ClipProperty::Enabled`], which carries to the clip's group.
     SetClipProperty {
         /// Clip to modify.
         clip: ClipId,
@@ -763,6 +768,20 @@ pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditErr
                 }
             }
         }
+        Command::SetClipProperty {
+            clip,
+            property: ClipProperty::Enabled(enabled),
+        } => {
+            let group = find_clip_mut(&mut next, *clip)
+                .ok_or(EditError::ClipNotFound { id: *clip })?
+                .group;
+            let members = group.map_or_else(|| vec![*clip], |g| collect_group_ids(&next, g));
+            for id in members {
+                if let Some(c) = find_clip_mut(&mut next, id) {
+                    c.enabled = *enabled;
+                }
+            }
+        }
         Command::SetClipProperty { clip, property } => {
             let c = find_clip_mut(&mut next, *clip).ok_or(EditError::ClipNotFound { id: *clip })?;
             match property {
@@ -778,6 +797,8 @@ pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditErr
                     c.x = *x;
                     c.y = *y;
                 }
+                // Handled with the rest of its group above.
+                ClipProperty::Enabled(_) => {}
             }
         }
         Command::SetInterpretation {
@@ -1248,6 +1269,11 @@ fn locked_target(timeline: &Timeline, command: &Command) -> Option<TrackId> {
         Command::MoveClipToTrack { clip, to, .. } => {
             locked_group(*clip).or_else(|| locked_track(*to))
         }
+        // Turning a clip on or off carries to its group.
+        Command::SetClipProperty {
+            clip,
+            property: ClipProperty::Enabled(_),
+        } => locked_group(*clip),
         // Clip edits that stop at the clip they name.
         Command::RemoveClip { clip }
         | Command::SetClipProperty { clip, .. }
@@ -4499,6 +4525,64 @@ mod tests {
                 "{command:?}"
             );
         }
+    }
+
+    #[test]
+    fn disabling_a_clip_should_disable_its_group_and_nothing_else() {
+        // Mutation: setting the flag on the named clip only leaves the sound on.
+        let (t, v, a) = linked_pair();
+        let off = apply(
+            &t,
+            &Command::SetClipProperty {
+                clip: v,
+                property: ClipProperty::Enabled(false),
+            },
+        )
+        .unwrap();
+        let clip = |t: &Timeline, id| clip_of(t, id).unwrap().clone();
+        assert!(!clip(&off, v).enabled);
+        assert!(
+            !clip(&off, a).enabled,
+            "the linked sound goes with its picture"
+        );
+        assert_eq!(clip(&off, v).offset, clip(&t, v).offset, "nothing moves");
+        let on = apply(
+            &off,
+            &Command::SetClipProperty {
+                clip: a,
+                property: ClipProperty::Enabled(true),
+            },
+        )
+        .unwrap();
+        assert!(clip(&on, v).enabled && clip(&on, a).enabled);
+    }
+
+    #[test]
+    fn disabling_a_clip_grouped_with_a_locked_one_should_be_refused() {
+        // Mutation: checking only the named clip's track lets the toggle reach a
+        // locked member through its group.
+        let (mut t, locked, free, track) = locked_and_unlocked();
+        // Grouping is itself refused across a locked track, so link them by hand.
+        let group = GroupId::from_raw(t.next_group_id.max(1));
+        t.next_group_id = t.next_group_id.max(1) + 1;
+        for tr in t.video_tracks.iter_mut().chain(t.audio_tracks.iter_mut()) {
+            for c in &mut tr.clips {
+                if c.id == locked || c.id == free {
+                    c.group = Some(group);
+                }
+            }
+        }
+        let out = apply(
+            &t,
+            &Command::SetClipProperty {
+                clip: free,
+                property: ClipProperty::Enabled(false),
+            },
+        );
+        assert!(
+            matches!(out, Err(EditError::TrackLocked { id, .. }) if id == track),
+            "{out:?}"
+        );
     }
 
     #[test]

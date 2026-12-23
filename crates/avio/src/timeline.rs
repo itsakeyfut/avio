@@ -697,6 +697,43 @@ impl Timeline {
                 .retain(|c| c.out_point != Some(c.in_point.unwrap_or_default()));
         }
 
+        // A disabled clip is rendered as contributing nothing rather than removed
+        // (#1878). Both routes place clips and transitions from the clips around
+        // them, so removing one moved the clips after it and left a track with no
+        // layers to fail; kept, every position, transition and length is the one the
+        // enabled render has.
+        // A base-track clip joined to a neighbour by a transition is composited
+        // inside one chain, where its opacity does not apply, so it cannot be turned
+        // off by rendering it transparent. Refused until the chain can hold an empty
+        // slot (#2024), rather than showing the clip or moving its neighbours.
+        if let Some(base) = video_tracks.first() {
+            for (clip_index, clip) in base.clips.iter().enumerate() {
+                let joined_before = clip_index > 0 && clip.transition.is_some();
+                let joined_after = base
+                    .clips
+                    .get(clip_index + 1)
+                    .is_some_and(|next| next.transition.is_some());
+                if !clip.enabled && (joined_before || joined_after) {
+                    return Err(TimelineError::DisabledClipInTransition {
+                        track: base.name.clone(),
+                        clip_index,
+                    });
+                }
+            }
+        }
+        for track in video_tracks.iter_mut().chain(audio_tracks.iter_mut()) {
+            for clip in &mut track.clips {
+                if !clip.enabled {
+                    *clip = clip.contributing_nothing();
+                }
+            }
+        }
+
+        // How long the composition is, resolved once because both export routes need
+        // the same answer: the CPU graph ends its canvas here and the GPU drain stops
+        // here, so the two cannot disagree about where the programme ends.
+        let composition_end = composition_end(&video_tracks, any_video_solo, fps);
+
         // GPU export decision (Br4, #1627): an eligible single-track timeline with an
         // available adapter composites on the GPU; otherwise the CPU
         // MultiTrackComposer path below runs unchanged. Decided here so the CPU
@@ -715,11 +752,6 @@ impl Timeline {
             )
             .and_then(|idx| crate::gpu_compositor::GpuCompositor::new().map(|core| (idx, core)))
         };
-
-        // How long the composition is, resolved once because both export routes need
-        // the same answer: the CPU graph ends its canvas here and the GPU drain stops
-        // here, so the two cannot disagree about where the programme ends.
-        let composition_end = composition_end(&video_tracks, any_video_solo, fps);
 
         // The CPU composition graph is skipped when the GPU export path will run.
         let build_cpu_video = {
@@ -2099,13 +2131,12 @@ impl Timeline {
                         Vec::new()
                     };
                     let at = |i: usize| boundaries.get(i).copied().unwrap_or(Duration::ZERO);
-                    track
-                        .clips
-                        .iter()
-                        .enumerate()
-                        .map(|(clip_idx, clip)| {
+                    // A disabled clip is placed as contributing nothing, as the export
+                    // renders it (#1878), so the scene keeps its length and layout.
+                    (0..track.clips.len())
+                        .map(|clip_idx| {
                             video_placement(
-                                clip,
+                                &track.clips[clip_idx].as_rendered(),
                                 track_idx == 0,
                                 at(clip_idx),
                                 at(clip_idx + 1),
@@ -2130,7 +2161,7 @@ impl Timeline {
                     track
                         .clips
                         .iter()
-                        .map(|clip| audio_placement(clip, &track.automation))
+                        .map(|clip| audio_placement(&clip.as_rendered(), &track.automation))
                         .collect()
                 } else {
                     Vec::new()
@@ -2785,6 +2816,47 @@ mod tests {
                 .effects
                 .iter()
                 .any(|s| matches!(s, FilterStep::RotateAnimated { .. }))
+        );
+    }
+
+    #[cfg(feature = "preview")]
+    #[test]
+    fn to_scene_should_keep_a_disabled_clip_in_place_contributing_nothing() {
+        // Mutation: leaving the placement out shortened the preview and changed the
+        // layout's count, which a live update could not follow (#1878).
+        let two = || {
+            vec![
+                Clip::new("a.mp4").trim(Duration::ZERO, Duration::from_secs(1)),
+                Clip::new("b.mp4")
+                    .trim(Duration::ZERO, Duration::from_secs(1))
+                    .offset(Duration::from_secs(1)),
+            ]
+        };
+        let mut video = two();
+        video[1].enabled = false;
+        let mut audio = two();
+        audio[1].enabled = false;
+        let scene = Timeline::builder()
+            .canvas(320, 240)
+            .frame_rate(30.into())
+            .video_track(video)
+            .audio_track(audio)
+            .build()
+            .unwrap()
+            .to_scene();
+        let placements = &scene.video_tracks[0].placements;
+        assert_eq!(placements.len(), 2);
+        assert!((placements[0].opacity - 1.0).abs() < f32::EPSILON);
+        assert!(
+            placements[1].opacity.abs() < f32::EPSILON,
+            "the disabled clip is transparent"
+        );
+        let sounds = &scene.audio_tracks[0].placements;
+        assert_eq!(sounds.len(), 2);
+        assert!(
+            matches!(sounds[1].volume, ff_filter::AnimatedValue::Static(db) if db <= -100.0),
+            "the disabled clip is silent: {:?}",
+            sounds[1].volume
         );
     }
 

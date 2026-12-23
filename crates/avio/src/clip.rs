@@ -357,9 +357,48 @@ pub struct Clip {
     /// existed loads with the default, so the format did not have to move.
     #[cfg_attr(feature = "serde", serde(default))]
     pub interpretation: Interpretation,
+    /// Whether the clip plays (#1878). A disabled clip contributes no picture and no
+    /// sound, but keeps its place: it still counts toward the programme's length and
+    /// still occupies its slot, so turning it off moves nothing else. A project saved
+    /// before this field existed loads with every clip enabled.
+    #[cfg_attr(feature = "serde", serde(default = "enabled_by_default"))]
+    pub enabled: bool,
+}
+
+/// The gain a disabled clip's sound is mixed at.
+const SILENT_DB: f64 = -200.0;
+
+#[cfg(feature = "serde")]
+fn enabled_by_default() -> bool {
+    true
 }
 
 impl Clip {
+    /// This clip as it contributes nothing, for a disabled clip (#1878): fully
+    /// transparent, blended normally so no operator can clear what lies beneath, and
+    /// silent. Everything that places it (trim, offset, speed, transition) is kept,
+    /// so it occupies exactly the slot it has when enabled.
+    pub(crate) fn contributing_nothing(&self) -> Clip {
+        let mut clip = self.clone();
+        clip.opacity = 0.0;
+        clip.opacity_track = None;
+        clip.blend_mode = BlendMode::Normal;
+        clip.composite_op = CompositeOp::Over;
+        // Below what any sample format can carry, so the mix holds digital silence.
+        clip.volume_db = SILENT_DB;
+        clip.volume_track = None;
+        clip
+    }
+
+    /// This clip as a render uses it: itself, or contributing nothing when disabled.
+    pub(crate) fn as_rendered(&self) -> std::borrow::Cow<'_, Clip> {
+        if self.enabled {
+            std::borrow::Cow::Borrowed(self)
+        } else {
+            std::borrow::Cow::Owned(self.contributing_nothing())
+        }
+    }
+
     /// Creates a new clip from a source path with no trim points and zero timeline offset.
     pub fn new(source: impl AsRef<Path>) -> Self {
         Self::from_source(ClipSource::File(source.as_ref().to_path_buf()))
@@ -433,6 +472,7 @@ impl Clip {
             proxy: None,
             effects: Vec::new(),
             interpretation: Interpretation::default(),
+            enabled: true,
         }
     }
 
@@ -1306,7 +1346,18 @@ impl VideoEffectRenderer {
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_clip_saved_before_enabled_existed_should_load_enabled() {
+        // Mutation: a plain `serde(default)` loads every old clip disabled.
+        let mut value = serde_json::to_value(Clip::new("a.mp4")).unwrap();
+        value.as_object_mut().unwrap().remove("enabled");
+        let clip: Clip = serde_json::from_value(value).unwrap();
+        assert!(clip.enabled);
+    }
 
     #[test]
     fn a_field_order_should_retag_before_yadif_and_add_nothing_without_it() {

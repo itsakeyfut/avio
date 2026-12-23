@@ -27,6 +27,21 @@ pub enum TimelineError {
     #[error("no input specified")]
     NoInput,
 
+    /// A disabled clip on the base track is joined to a neighbour by a transition
+    /// (#1878). The transition chain composites its clips together, so such a clip
+    /// cannot yet be turned off without showing it or moving the clips after it.
+    /// Remove the transition, or the clip, to render.
+    #[error(
+        "clip {clip_index} on the base track {track:?} is disabled but joined to a \
+         neighbour by a transition, which cannot be rendered yet"
+    )]
+    DisabledClipInTransition {
+        /// The base track's name.
+        track: String,
+        /// The disabled clip's position in the track.
+        clip_index: usize,
+    },
+
     /// The render was cancelled by the progress callback returning `false`.
     #[error("timeline render cancelled by caller")]
     Cancelled,
