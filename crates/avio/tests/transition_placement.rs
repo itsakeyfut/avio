@@ -475,3 +475,127 @@ fn a_transition_with_no_handle_should_degrade_to_a_hard_cut_of_the_same_length()
          {mixed} blended frames"
     );
 }
+
+#[test]
+fn a_transition_into_the_third_clip_should_blend_at_its_own_boundary() {
+    // The chain the transition joins starts at the second clip, one second in, and
+    // `xfade` measures its offset from that chain's first frame. Mutation: the
+    // offset accumulated from the track's start placed the blend a second late, after
+    // the second clip had run out, and the third clip never appeared (#2020).
+    let Some((src, _guards)) = solid_sources("third", 3) else {
+        return;
+    };
+    let Some(frames) = export(
+        "third",
+        vec![
+            clip(&src[0], 0, None),
+            clip(&src[1], 1, None),
+            clip(&src[2], 2, Some(XfadeTransition::Fade)),
+        ],
+    ) else {
+        return;
+    };
+    assert_near(frames.len(), CLIP * 3, "three 1 s clips");
+    // The blend is at the third clip's own start: the second colour up to it, a mix
+    // inside the 0.5 s fade, and the third colour just after it. Mutation: a blend
+    // placed late, or a hard cut, fails one of the three.
+    assert_eq!(
+        solid_clip(&frames[2 * CLIP - 1]),
+        Some(1),
+        "just before the fade"
+    );
+    assert_eq!(
+        solid_clip(&frames[2 * CLIP + WINDOW / 2]),
+        None,
+        "inside the fade"
+    );
+    assert_eq!(
+        solid_clip(&frames[2 * CLIP + WINDOW + 3]),
+        Some(2),
+        "just after it"
+    );
+    // The third clip's own slot, past its 0.5 s fade, shows the third colour.
+    for (i, f) in frames.iter().enumerate().skip(2 * CLIP + CLIP / 2 + 2) {
+        assert_eq!(solid_clip(f), Some(2), "frame {i} is {:?}", mean_rgb(f));
+    }
+    // The second clip's slot, before the fade, is still the second colour.
+    for (i, f) in frames.iter().enumerate().take(2 * CLIP - 1).skip(CLIP + 1) {
+        assert_eq!(solid_clip(f), Some(1), "frame {i} is {:?}", mean_rgb(f));
+    }
+}
+
+#[test]
+fn a_transition_after_a_gap_should_still_show_the_incoming_clip() {
+    // The second clip starts a second after the first ends, so the transition has
+    // nothing to blend and is a hard cut: each clip in its own slot, black between.
+    // Mutation: keeping the transition gave `xfade` an offset past the end of its
+    // first input, and the second clip was dropped.
+    let Some((src, _guards)) = solid_sources("gap", 2) else {
+        return;
+    };
+    let Some(frames) = export(
+        "gap",
+        vec![
+            clip(&src[0], 0, None),
+            clip(&src[1], 2, Some(XfadeTransition::Fade)),
+        ],
+    ) else {
+        return;
+    };
+    assert_near(frames.len(), CLIP * 3, "a clip, a second of gap, a clip");
+    for (i, f) in frames.iter().enumerate().take(CLIP - 1) {
+        assert_eq!(solid_clip(f), Some(0), "frame {i} is {:?}", mean_rgb(f));
+    }
+    for (i, f) in frames.iter().enumerate().skip(CLIP + 1).take(CLIP - 2) {
+        let m = mean_rgb(f);
+        assert!(m[0] + m[1] + m[2] < 30.0, "frame {i} in the gap is {m:?}");
+    }
+    for (i, f) in frames.iter().enumerate().skip(2 * CLIP + 1) {
+        assert_eq!(solid_clip(f), Some(1), "frame {i} is {:?}", mean_rgb(f));
+    }
+}
+
+#[test]
+fn a_transition_after_a_clamped_one_should_blend_at_its_own_boundary() {
+    // The first clip is trimmed flush to its source, so the fade into the second is
+    // clamped to a hard cut, and the chain the fade into the third joins starts at
+    // the second clip. Mutation: not restarting the chain at a clamped transition
+    // places the third clip's fade a clip too late, and it is lost.
+    let Some((src, _guards)) = solid_sources("clamped", 3) else {
+        return;
+    };
+    let flush = |p: &Path| {
+        Clip::new(p).trim(
+            Duration::ZERO,
+            Duration::from_secs_f64(SOURCE_FRAMES as f64 / 30.0),
+        )
+    };
+    let first_len = SOURCE_FRAMES;
+    let Some(frames) = export(
+        "clamped",
+        vec![
+            flush(&src[0]),
+            clip(&src[1], 0, Some(XfadeTransition::Fade))
+                .offset(Duration::from_secs_f64(first_len as f64 / 30.0)),
+            clip(&src[2], 0, Some(XfadeTransition::Fade))
+                .offset(Duration::from_secs_f64(first_len as f64 / 30.0 + 1.0)),
+        ],
+    ) else {
+        return;
+    };
+    let third = first_len + CLIP;
+    assert!(frames.len() > third + WINDOW + 3, "{} frames", frames.len());
+    assert_eq!(
+        solid_clip(&frames[third - 1]),
+        Some(1),
+        "just before the fade"
+    );
+    assert_eq!(
+        solid_clip(&frames[third + WINDOW / 2]),
+        None,
+        "inside the fade"
+    );
+    for (i, f) in frames.iter().enumerate().skip(third + WINDOW + 3) {
+        assert_eq!(solid_clip(f), Some(2), "frame {i} is {:?}", mean_rgb(f));
+    }
+}
