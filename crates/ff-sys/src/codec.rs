@@ -57,30 +57,53 @@ impl Codec {
     /// when it declares no restriction.
     #[must_use]
     pub fn supported_pixel_formats(&self) -> Option<Vec<crate::AVPixelFormat>> {
-        let mut configs: *const std::ffi::c_void = std::ptr::null();
-        let mut count: std::ffi::c_int = 0;
-        // SAFETY: `self.ptr` is a valid static codec; a null context asks for the
-        //         codec's own list. On success `configs` points at a static array of
-        //         `count` pixel formats owned by FFmpeg, or is null for no restriction.
-        let ret = unsafe {
-            crate::avcodec_get_supported_config(
-                std::ptr::null(),
-                self.ptr.as_ptr(),
-                crate::AVCodecConfig_AV_CODEC_CONFIG_PIX_FORMAT,
-                0,
-                &raw mut configs,
-                &raw mut count,
-            )
-        };
-        if ret < 0 || configs.is_null() {
-            return None;
+        // `avcodec_get_supported_config` arrived in libavcodec 61.13 (FFmpeg 7.1); an
+        // older build reads the codec's own list, which FFmpeg 8 no longer exposes.
+        #[cfg(ffmpeg8)]
+        {
+            let mut configs: *const std::ffi::c_void = std::ptr::null();
+            let mut count: std::ffi::c_int = 0;
+            // SAFETY: `self.ptr` is a valid static codec; a null context asks for the
+            //         codec's own list. On success `configs` points at a static array
+            //         of `count` pixel formats owned by FFmpeg, or is null for no
+            //         restriction.
+            let ret = unsafe {
+                crate::avcodec_get_supported_config(
+                    std::ptr::null(),
+                    self.ptr.as_ptr(),
+                    crate::AVCodecConfig_AV_CODEC_CONFIG_PIX_FORMAT,
+                    0,
+                    &raw mut configs,
+                    &raw mut count,
+                )
+            };
+            if ret < 0 || configs.is_null() {
+                return None;
+            }
+            let len = usize::try_from(count).unwrap_or(0);
+            // SAFETY: FFmpeg reported `len` pixel formats at `configs`, which it owns
+            //         for the life of the process; they are copied out here.
+            let formats =
+                unsafe { std::slice::from_raw_parts(configs.cast::<crate::AVPixelFormat>(), len) };
+            Some(formats.to_vec())
         }
-        let len = usize::try_from(count).unwrap_or(0);
-        // SAFETY: FFmpeg reported `len` pixel formats at `configs`, which it owns for
-        //         the life of the process; they are copied out here.
-        let formats =
-            unsafe { std::slice::from_raw_parts(configs.cast::<crate::AVPixelFormat>(), len) };
-        Some(formats.to_vec())
+        #[cfg(not(ffmpeg8))]
+        {
+            // SAFETY: `self.ptr` is a valid static codec; `pix_fmts` is null or a
+            //         static array FFmpeg ends with `AV_PIX_FMT_NONE`, read up to it.
+            unsafe {
+                let mut cursor = (*self.ptr.as_ptr()).pix_fmts;
+                if cursor.is_null() {
+                    return None;
+                }
+                let mut formats = Vec::new();
+                while *cursor != crate::AVPixelFormat_AV_PIX_FMT_NONE {
+                    formats.push(*cursor);
+                    cursor = cursor.add(1);
+                }
+                Some(formats)
+            }
+        }
     }
 
     /// Returns the underlying codec pointer for FFI calls.
