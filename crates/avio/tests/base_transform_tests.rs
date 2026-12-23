@@ -24,7 +24,7 @@ use std::time::Duration;
 
 use avio::{
     Clip, EncoderConfig, Pacing, PixelFormat, PlayerHandle, Timeline, TimelineBuilder,
-    TimelineError, TimelinePlayer,
+    TimelineError, TimelinePlayer, Track,
 };
 use ff_decode::VideoDecoder;
 use ff_encode::{BitrateMode, VideoCodec};
@@ -435,6 +435,72 @@ impl FrameSink for CornerSink {
             let corner = u32::from(rgba[0]) + u32::from(rgba[((w - 1) * 4) as usize]);
             *self.out.lock().unwrap() = Some(corner);
             self.handle.stop();
+        }
+    }
+}
+
+#[test]
+fn a_timeline_whose_base_track_is_off_should_preview_its_overlay_over_black() {
+    // The base track muted, disabled, or shadowed by a solo on the overlay: the
+    // preview used to refuse to open ("no video clips in the primary track") while
+    // the export rendered the overlay over black (#2022). Mutation: restore the
+    // refusal.
+    let Some((full, _gf)) = source("off_base", CANVAS, CANVAS) else {
+        return;
+    };
+    // Canvas-sized, so the overlay's own size cannot differ between the routes:
+    // the preview still force-scales an overlay to the canvas (#1790).
+    let Some((top_src, _gs)) = source("off_overlay", CANVAS, CANVAS) else {
+        return;
+    };
+    let overlay = || Clip::new(&top_src).with_position(10.0, 4.0);
+    let cases: [(&str, Track, Track); 3] = [
+        (
+            "muted",
+            Track::new(vec![Clip::new(&full)]).muted(true),
+            Track::new(vec![overlay()]),
+        ),
+        (
+            "disabled",
+            Track::new(vec![Clip::new(&full)]).enabled(false),
+            Track::new(vec![overlay()]),
+        ),
+        (
+            "soloed_out",
+            Track::new(vec![Clip::new(&full)]),
+            Track::new(vec![overlay()]).soloed(true),
+        ),
+    ];
+    let _routes = ROUTES.lock().unwrap_or_else(|e| e.into_inner());
+    for (label, base, top) in cases {
+        let b = Timeline::builder()
+            .frame_rate(FPS)
+            .canvas(CANVAS, CANVAS)
+            .video_track_with(base)
+            .video_track_with(top);
+        let Some(timeline) = build_or_skip(label, b) else {
+            return;
+        };
+        let out = test_output_path(&format!("base_transform_off_{label}.mp4"));
+        let _g = FileGuard::new(out.clone());
+        let Ok(exported) = export_sample(&timeline, &out, true, SAMPLE) else {
+            println!("Skipping {label}: the export cannot run here");
+            return;
+        };
+        let want = (CANVAS, CANVAS, Some((10, 4, 63, 63)));
+        assert_eq!(
+            exported, want,
+            "{label}: the export shows the overlay over black"
+        );
+        match preview_sample(&timeline, true, SAMPLE) {
+            Ok(previewed) => assert_eq!(
+                previewed, exported,
+                "{label}: the preview matches the export"
+            ),
+            Err(reason) if !reason.contains("no video clips") => {
+                println!("Skipping {label}: {reason}");
+            }
+            Err(reason) => panic!("{label}: the preview refused the timeline: {reason}"),
         }
     }
 }
