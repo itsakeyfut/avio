@@ -31,6 +31,7 @@ pub use vp9::Vp9Options;
 ///
 /// All variants are fully implemented.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum VideoCodecOptions {
     /// H.264 (AVC) encoding options.
     H264(H264Options),

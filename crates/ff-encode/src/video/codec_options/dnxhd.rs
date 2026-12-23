@@ -5,6 +5,7 @@
 /// Legacy `DNxHD` variants (`Dnxhd*`) are constrained to 1920×1080 or 1280×720
 /// and require a fixed bitrate. `DNxHR` variants (`Dnxhr*`) work at any resolution.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum DnxhdVariant {
     // DNxHD (legacy fixed-bitrate, 1920×1080 or 1280×720 only)
     /// 1080i/p 115 Mbps, 8-bit yuv422p.

@@ -22,6 +22,7 @@
 /// accelerators in order of preference and fall back to software
 /// decoding if none are available.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum HardwareAccel {
     /// Automatically detect and use available hardware.
     ///

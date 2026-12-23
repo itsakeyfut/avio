@@ -6,6 +6,7 @@ use thiserror::Error;
 
 /// Error type for media probing operations.
 #[derive(Error, Debug)]
+#[non_exhaustive]
 pub enum ProbeError {
     /// The specified file was not found.
     #[error("File not found: {path}")]

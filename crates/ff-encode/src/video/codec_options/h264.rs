@@ -45,6 +45,7 @@ impl Default for H264Options {
 
 /// H.264 encoding profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum H264Profile {
     /// Baseline profile — no B-frames, no CABAC (low latency / mobile).
     Baseline,
@@ -74,6 +75,7 @@ impl H264Profile {
 /// to encode. Not supported by hardware encoders (NVENC, QSV, etc.) — the
 /// option is skipped with a warning when the encoder does not recognise it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum H264Preset {
     /// Fastest encoding, lowest quality.
     Ultrafast,
@@ -120,6 +122,7 @@ impl H264Preset {
 /// quality metric. Not supported by hardware encoders — skipped with a
 /// warning when the encoder does not recognise the option.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum H264Tune {
     /// Optimised for live-action film content.
     Film,

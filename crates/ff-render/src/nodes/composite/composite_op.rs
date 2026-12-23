@@ -44,6 +44,7 @@
 /// gives the premultiplied output colour `co` and alpha `ao`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(u32)]
+#[non_exhaustive]
 pub enum CompositeOp {
     /// Source over destination. `co = s + d(1-sa)`, `ao = sa + da(1-sa)`.
     #[default]

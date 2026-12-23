@@ -94,6 +94,7 @@ impl AbrRendition {
 }
 
 /// Output container format for the ABR ladder.
+#[non_exhaustive]
 pub enum LiveAbrFormat {
     /// Segmented HLS (`.ts` + `index.m3u8`). Writes `master.m3u8` on finish.
     Hls,

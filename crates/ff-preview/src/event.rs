@@ -5,6 +5,7 @@ use std::time::Duration;
 /// Events emitted by [`PlayerRunner::run`](crate::playback::player_runner::PlayerRunner::run)
 /// and delivered to callers via
 /// [`PlayerHandle::poll_event`](crate::playback::player_handle::PlayerHandle::poll_event).
+#[non_exhaustive]
 pub enum PlayerEvent {
     /// A seek initiated via [`PlayerHandle::seek`](crate::playback::player_handle::PlayerHandle::seek)
     /// has completed.

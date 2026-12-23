@@ -5,6 +5,7 @@ use thiserror::Error;
 
 /// Errors that can occur during filter graph construction and processing.
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum FilterError {
     /// Failed to build the filter graph (invalid filter chain or `FFmpeg` error
     /// during graph creation).

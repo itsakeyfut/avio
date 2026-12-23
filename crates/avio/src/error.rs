@@ -9,6 +9,7 @@ use thiserror::Error;
 /// `#[from]`, and adds the model-level failures (`ClipNotFound`, `NoInput`,
 /// `Cancelled`, `TimelineRenderFailed`).
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum TimelineError {
     /// A decoding step failed (e.g. probing a clip for its duration).
     #[error("decode failed: {0}")]

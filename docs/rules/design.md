@@ -35,9 +35,22 @@ avio is an **editing engine**; the `ff-*` family are **model-agnostic primitives
 
 ## 3. Encapsulation and `#[non_exhaustive]`
 
-- Public enums/structs in `ff-format` that may gain variants or fields over time are
-  `#[non_exhaustive]` (e.g. `PixelFormat`, `ColorSpace`, `ColorRange`, `SampleFormat`). This keeps
-  additions non-breaking and steers callers toward constructors and a wildcard match arm.
+- **A public enum is `#[non_exhaustive]` when it is a catalogue that grows or an error.** A
+  catalogue lists kinds of something the workspace adds to: codecs, pixel and sample formats,
+  filters and effects, sources, transitions, encoder profiles and presets, edit commands and clip
+  properties, player events. Every error enum is one too, since a new failure is a new variant.
+  Adding a variant to such an enum is then a minor change, not a breaking one, and every new
+  feature does not force a minor bump (#1887).
+- **An enum stays closed when it is a fixed set a caller is meant to match exhaustively**: a
+  two-valued mode, a direction, the outcome of one call (`TrackKind`, `SeekMode`, `AnimatedValue`,
+  `ReceiveOutcome`), or a set that a test deliberately matches exhaustively as a guard
+  (`GpuTransition`, the transitions the GPU route implements). Closing it spares every caller a
+  `_` arm that can never run.
+- **Structs are not covered by this rule.** Public structs built with literals (`VideoLayer`,
+  `RealtimeLayer`, `AudioTrack`) would stop compiling for every caller; one becomes
+  `#[non_exhaustive]` only together with a constructor (#2038).
+- Adding `#[non_exhaustive]` is itself breaking, so it is done at a minor bump; removing it is
+  not, so an enum wrongly opened can be closed later.
 - When matching a `#[non_exhaustive]` enum **from another crate**, a `_` arm is **required** by the
   compiler — it is not redundant. Do not flag `Self::Unknown | _ => …` as dead code.
 

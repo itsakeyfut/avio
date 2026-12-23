@@ -6,6 +6,7 @@ use thiserror::Error;
 
 /// Encoding error type.
 #[derive(Error, Debug)]
+#[non_exhaustive]
 pub enum EncodeError {
     /// Cannot create output file
     #[error("Cannot create output file: {path}")]

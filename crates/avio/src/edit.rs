@@ -30,6 +30,7 @@ use crate::track::Track;
 
 /// A per-clip property that [`Command::SetClipProperty`] can set.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum ClipProperty {
     /// Overlay opacity in `[0.0, 1.0]`.
     Opacity(f32),
@@ -57,6 +58,7 @@ pub enum ClipProperty {
 
 /// A single, value-based edit to a [`Timeline`]. Apply it with [`apply`].
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum Command {
     /// Append `clip` to the end of the track with id `track`.
     ///
@@ -520,6 +522,7 @@ pub enum Command {
 
 /// An edit that could not be applied to a [`Timeline`].
 #[derive(Debug, Error, PartialEq)]
+#[non_exhaustive]
 pub enum EditError {
     /// No track with the given id exists in the document.
     #[error("no track with id {id:?}")]

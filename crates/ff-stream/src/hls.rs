@@ -13,6 +13,7 @@ use crate::error::StreamError;
 /// Passed to [`HlsOutput::segment_format`] and
 /// [`LiveHlsOutput::segment_format`](crate::live_hls::LiveHlsOutput::segment_format).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum HlsSegmentFormat {
     /// Legacy MPEG-TS segments (`.ts`). This is the default.
     #[default]

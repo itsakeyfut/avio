@@ -6,6 +6,7 @@ use thiserror::Error;
 
 /// Errors that can occur while generating a sprite sheet or GIF preview.
 #[derive(Error, Debug)]
+#[non_exhaustive]
 pub enum PreviewImageError {
     /// The output file could not be created.
     #[error("Cannot create output file: {path}")]

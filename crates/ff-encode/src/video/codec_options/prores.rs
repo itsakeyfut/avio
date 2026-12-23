@@ -5,6 +5,7 @@
 /// Controls quality and chroma sampling. 422 profiles use `yuv422p10le`;
 /// 4444 profiles use `yuva444p10le`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ProResProfile {
     /// 422 Proxy — lowest data rate, offline editing.
     Proxy,
