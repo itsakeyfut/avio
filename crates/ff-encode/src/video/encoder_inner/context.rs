@@ -259,6 +259,18 @@ impl VideoEncoderInner {
             }
         }
 
+        // Two-pass encoding buffers pass 1's frames as yuv420p for pass 2, so any
+        // other format would be read back with the wrong plane layout. Refused at
+        // `build`, before a pass is run.
+        if two_pass && codec_ctx.pix_fmt() != AVPixelFormat_AV_PIX_FMT_YUV420P {
+            return Err(EncodeError::InvalidConfig {
+                reason: format!(
+                    "two-pass encoding supports only yuv420p, not {:?}",
+                    from_av_pixel_format(codec_ctx.pix_fmt())
+                ),
+            });
+        }
+
         if self.hdr10_metadata.is_some() {
             codec_ctx.set_color_primaries(ff_sys::AVColorPrimaries_AVCOL_PRI_BT2020);
             codec_ctx.set_color_trc(ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_SMPTEST2084);
