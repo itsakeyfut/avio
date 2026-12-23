@@ -233,6 +233,15 @@ impl VideoEncoderInner {
 
         // Apply explicit pixel format override (takes priority over codec-option auto-select).
         if let Some(fmt) = pixel_format {
+            // A format with no FFmpeg counterpart here maps to yuv420p, which would
+            // encode a format nobody asked for and report success.
+            if from_av_pixel_format(pixel_format_to_av(*fmt)) != *fmt {
+                return Err(EncodeError::PixelFormatUnsupported {
+                    encoder: encoder_name.clone(),
+                    format: format!("{fmt:?}"),
+                    supported: "formats with an FFmpeg counterpart".to_string(),
+                });
+            }
             codec_ctx.set_pix_fmt(pixel_format_to_av(*fmt));
         }
 
@@ -243,7 +252,12 @@ impl VideoEncoderInner {
         if let Some(supported) = selected_codec.supported_pixel_formats()
             && !supported.contains(&codec_ctx.pix_fmt())
         {
-            if let (None, Some(&first)) = (pixel_format, supported.first()) {
+            // Only the untouched yuv420p default is replaced: a format the codec
+            // options chose (H.265 Main10's 10-bit) is refused rather than swapped
+            // for another depth.
+            let defaulted =
+                pixel_format.is_none() && codec_ctx.pix_fmt() == AVPixelFormat_AV_PIX_FMT_YUV420P;
+            if let (true, Some(&first)) = (defaulted, supported.first()) {
                 codec_ctx.set_pix_fmt(first);
             } else {
                 let name = |f: ff_sys::AVPixelFormat| format!("{:?}", from_av_pixel_format(f));
