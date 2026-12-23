@@ -132,7 +132,8 @@ fn cpu_compositor_refusal(timeline: &Timeline) -> Option<String> {
         .filter(|(_, track)| track.is_active(any_solo))
         .find_map(|(t, track)| {
             track.clips.iter().enumerate().find_map(|(c, clip)| {
-                (!clip.composite_op.is_filter_path_supported()).then(|| {
+                // A disabled clip is composited with `Over` (#1878).
+                (clip.enabled && !clip.composite_op.is_filter_path_supported()).then(|| {
                     format!(
                         "video track {t} clip {c} uses composite operator {:?}, which the \
                          CPU compositor does not implement (#1784)",
