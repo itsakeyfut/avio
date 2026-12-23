@@ -2146,6 +2146,11 @@ impl Codec {
     }
 
     #[must_use]
+    pub fn supported_pixel_formats(&self) -> Option<Vec<AVPixelFormat>> {
+        None
+    }
+
+    #[must_use]
     pub const fn as_ptr(&self) -> *const AVCodec {
         self._ptr.as_ptr()
     }

@@ -53,6 +53,36 @@ impl Codec {
         NonNull::new(ptr.cast_mut()).map(|ptr| Self { ptr })
     }
 
+    /// The pixel formats this codec accepts, in its order of preference, or `None`
+    /// when it declares no restriction.
+    #[must_use]
+    pub fn supported_pixel_formats(&self) -> Option<Vec<crate::AVPixelFormat>> {
+        let mut configs: *const std::ffi::c_void = std::ptr::null();
+        let mut count: std::ffi::c_int = 0;
+        // SAFETY: `self.ptr` is a valid static codec; a null context asks for the
+        //         codec's own list. On success `configs` points at a static array of
+        //         `count` pixel formats owned by FFmpeg, or is null for no restriction.
+        let ret = unsafe {
+            crate::avcodec_get_supported_config(
+                std::ptr::null(),
+                self.ptr.as_ptr(),
+                crate::AVCodecConfig_AV_CODEC_CONFIG_PIX_FORMAT,
+                0,
+                &raw mut configs,
+                &raw mut count,
+            )
+        };
+        if ret < 0 || configs.is_null() {
+            return None;
+        }
+        let len = usize::try_from(count).unwrap_or(0);
+        // SAFETY: FFmpeg reported `len` pixel formats at `configs`, which it owns for
+        //         the life of the process; they are copied out here.
+        let formats =
+            unsafe { std::slice::from_raw_parts(configs.cast::<crate::AVPixelFormat>(), len) };
+        Some(formats.to_vec())
+    }
+
     /// Returns the underlying codec pointer for FFI calls.
     ///
     /// [`Codec`] is a lightweight borrowed handle to a static FFmpeg codec, not a
@@ -71,6 +101,18 @@ impl Codec {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn supported_pixel_formats_should_list_what_the_encoder_accepts() {
+        let Some(prores) = Codec::find_encoder_by_name("prores_ks") else {
+            return; // no ProRes encoder in this build
+        };
+        let formats = prores
+            .supported_pixel_formats()
+            .expect("ProRes declares its formats");
+        assert!(formats.contains(&crate::AVPixelFormat_AV_PIX_FMT_YUV422P10LE));
+        assert!(!formats.contains(&crate::AVPixelFormat_AV_PIX_FMT_YUV420P));
+    }
 
     #[test]
     fn find_decoder_should_return_none_for_codec_none() {
