@@ -266,6 +266,20 @@ impl VideoEncoderBuilder {
             });
         }
 
+        // The bounds the audio-only encoder already enforces. The frame conversion
+        // indexes a fixed array of channel planes, so a count past it would reach the
+        // FFI out of range; a timeline or pipeline now chooses the layout.
+        if let Some(ch) = self.audio_channels
+            && !(1..=8).contains(&ch)
+        {
+            return Err(EncodeError::InvalidChannelCount { count: ch });
+        }
+        if let Some(sr) = self.audio_sample_rate
+            && !(8_000..=384_000).contains(&sr)
+        {
+            return Err(EncodeError::InvalidSampleRate { rate: sr });
+        }
+
         if self.faststart && self.sink.is_some() {
             // `movflags=+faststart` finalises by *reopening the output for reading*
             // (`mov_write_trailer` -> `shift_data` -> `ff_format_shift_data`, which

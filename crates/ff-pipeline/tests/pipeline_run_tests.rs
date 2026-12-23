@@ -625,3 +625,39 @@ fn pipeline_requested_pixel_format_should_reach_the_file() {
         ff_format::PixelFormat::Yuv444p
     );
 }
+
+#[test]
+fn pipeline_requested_audio_rate_should_reach_the_file() {
+    // Mutation: not passing `EncoderConfig::audio_sample_rate` keeps the source's rate.
+    let (input, output) = (
+        test_video_path(),
+        test_output_path("pipeline_audio_rate.mkv"),
+    );
+    let _guard = FileGuard::new(output.clone());
+    let config = EncoderConfig::builder()
+        .video_codec(VideoCodec::Ffv1)
+        .audio_codec(AudioCodec::Flac)
+        .audio_sample_rate(32_000)
+        .build();
+    let pipeline = match Pipeline::builder()
+        .input(input.to_str().unwrap())
+        .output(output.to_str().unwrap(), config)
+        .build()
+    {
+        Ok(p) => p,
+        Err(e) => {
+            println!("Skipping: build failed: {e}");
+            return;
+        }
+    };
+    if let Err(e) = pipeline.run() {
+        println!("Skipping: this build cannot run the pipeline: {e}");
+        return;
+    }
+    let info = ff_probe::open(&output).unwrap();
+    let Some(audio) = info.audio_streams().first() else {
+        println!("Skipping: the fixture has no sound");
+        return;
+    };
+    assert_eq!(audio.sample_rate(), 32_000);
+}

@@ -115,6 +115,7 @@ impl Pipeline {
         }
 
         // Build encoder, adding audio track only when the first input has audio.
+        enc_config.check_audio_layout()?;
         let hw = hwaccel_to_hardware_encoder(enc_config.hardware);
         let mut enc_builder = VideoEncoder::create(&out_path)
             .video(out_width, out_height, fps)
@@ -130,6 +131,10 @@ impl Pipeline {
         }
 
         if run_audio && let Some((sample_rate, channels)) = audio_config {
+            let sample_rate = enc_config.audio_sample_rate.unwrap_or(sample_rate);
+            let channels = enc_config
+                .audio_channel_layout
+                .map_or(channels, |layout| layout.channels());
             enc_builder = enc_builder
                 .audio(sample_rate, channels)
                 .audio_codec(enc_config.audio_codec);

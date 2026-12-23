@@ -942,9 +942,20 @@ impl Timeline {
         let has_track_effects = audio_tracks
             .iter()
             .any(|t| t.is_active(any_audio_solo) && !t.audio_effects.is_empty());
+        // The sound is mixed, and delivered, at the rate and layout asked for (#1823).
+        let sound = (
+            config.audio_sample_rate.unwrap_or(48_000),
+            config.audio_channel_layout.unwrap_or(ChannelLayout::Stereo),
+        );
+        if has_audio {
+            config.check_audio_layout().map_err(TimelineError::Encode)?;
+        }
+        if has_audio && sound.1 != ChannelLayout::Stereo {
+            check_stereo_only_processing(&audio_tracks, any_audio_solo, sound.1)?;
+        }
         let mut audio_graph = None;
         if has_audio && !has_track_effects {
-            let mut mixer = MultiTrackAudioMixer::new(48_000, ChannelLayout::Stereo);
+            let mut mixer = MultiTrackAudioMixer::new(sound.0, sound.1);
             // Honor mute/solo/enabled: an inactive audio track is silent.
             for track in &audio_tracks {
                 if !track.is_active(any_audio_solo) {
@@ -956,10 +967,13 @@ impl Timeline {
                     if clip.source_path().is_none() {
                         continue;
                     }
-                    mixer = mixer.add_track(derive::audio_track(
-                        &sound_clock(clip),
-                        &track.automation,
-                        audio_fade_out_eff_dur(clip),
+                    mixer = mixer.add_track(at_rate(
+                        derive::audio_track(
+                            &sound_clock(clip),
+                            &track.automation,
+                            audio_fade_out_eff_dur(clip),
+                        ),
+                        sound,
                     ));
                 }
             }
@@ -994,7 +1008,9 @@ impl Timeline {
             enc_builder = enc_builder.pixel_format(format);
         }
         if has_audio {
-            enc_builder = enc_builder.audio(48_000, 2).audio_codec(config.audio_codec);
+            enc_builder = enc_builder
+                .audio(sound.0, sound.1.channels())
+                .audio_codec(config.audio_codec);
         }
         let mut encoder = enc_builder.build().map_err(TimelineError::Encode)?;
 
@@ -1076,7 +1092,7 @@ impl Timeline {
         } else if has_track_effects {
             // Per-track path: each track's audio is sub-mixed and run through its
             // own push/pull effect graph (so a two-pass step fires), then summed.
-            let mixed = mix_tracks_with_effects(&audio_tracks, any_audio_solo)?;
+            let mixed = mix_tracks_with_effects(&audio_tracks, any_audio_solo, sound)?;
             // Consume `mixed` by value so each frame drops right after it is pushed
             // downstream, freeing the mix buffer as we go (the master bus keeps its
             // own copy for a two-pass step, so holding `mixed` too would double it).
@@ -1586,6 +1602,52 @@ fn drain_source_audio(graph: &mut FilterGraph) -> Result<Vec<AudioFrame>, Timeli
     Ok(out)
 }
 
+/// `track` declared at the mix's rate and layout (#1823). The mixer converts every
+/// input to its own layout whatever the declaration says, and `FFmpeg`'s format
+/// negotiation resamples the rate, so a source with more channels than the layout
+/// is mixed down only because the layout was asked for.
+fn at_rate(
+    mut track: ff_filter::AudioTrack,
+    (rate, layout): (u32, ChannelLayout),
+) -> ff_filter::AudioTrack {
+    track.sample_rate = rate;
+    track.channel_layout = layout;
+    track
+}
+
+/// Refuses a clip whose sound needs processing defined for two channels (balance pan,
+/// channel routing) when the delivery is not stereo (#1823). Mixed into another
+/// layout it would be silently treated as stereo, which is the defect the layout
+/// setting exists to remove.
+fn check_stereo_only_processing(
+    audio_tracks: &[Track],
+    any_audio_solo: bool,
+    layout: ChannelLayout,
+) -> Result<(), TimelineError> {
+    for track in audio_tracks.iter().filter(|t| t.is_active(any_audio_solo)) {
+        for clip in &track.clips {
+            let Some(path) = clip.source_path() else {
+                continue;
+            };
+            let panned = !matches!(
+                derive::audio_pan(clip, &track.automation),
+                ff_filter::AnimatedValue::Static(p) if p == 0.0
+            );
+            let routed = clip.interpretation.channels.is_some();
+            if panned || routed {
+                return Err(TimelineError::SourceUnusable {
+                    path: path.to_string_lossy().into_owned(),
+                    reason: format!(
+                        "its {} is defined for stereo, and the delivery is {layout:?}",
+                        if routed { "channel routing" } else { "pan" }
+                    ),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The per-track (pre-mix) audio path: sub-mix each active track's clips, run the
 /// track's [`audio_effects`](Track::audio_effects) chain through its own push/pull
 /// [`FilterGraph`] (so a two-pass step such as loudness normalization fires), then
@@ -1594,6 +1656,7 @@ fn drain_source_audio(graph: &mut FilterGraph) -> Result<Vec<AudioFrame>, Timeli
 fn mix_tracks_with_effects(
     audio_tracks: &[Track],
     any_audio_solo: bool,
+    sound: (u32, ChannelLayout),
 ) -> Result<Vec<AudioFrame>, TimelineError> {
     let mut track_buffers: Vec<Vec<AudioFrame>> = Vec::new();
     for track in audio_tracks {
@@ -1601,16 +1664,19 @@ fn mix_tracks_with_effects(
             continue;
         }
         // Sub-mix this track's audio-bearing clips (generated clips carry no audio).
-        let mut sub = MultiTrackAudioMixer::new(48_000, ChannelLayout::Stereo);
+        let mut sub = MultiTrackAudioMixer::new(sound.0, sound.1);
         let mut has_clip = false;
         for clip in &track.clips {
             if clip.source_path().is_none() {
                 continue;
             }
-            sub = sub.add_track(derive::audio_track(
-                &sound_clock(clip),
-                &track.automation,
-                audio_fade_out_eff_dur(clip),
+            sub = sub.add_track(at_rate(
+                derive::audio_track(
+                    &sound_clock(clip),
+                    &track.automation,
+                    audio_fade_out_eff_dur(clip),
+                ),
+                sound,
             ));
             has_clip = true;
         }

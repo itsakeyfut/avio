@@ -1,8 +1,8 @@
 //! Codec and quality configuration for the pipeline output.
 
-use ff_encode::BitrateMode;
+use ff_encode::{BitrateMode, EncodeError};
 use ff_filter::HwAccel;
-use ff_format::{AudioCodec, PixelFormat, VideoCodec};
+use ff_format::{AudioCodec, ChannelLayout, PixelFormat, VideoCodec};
 
 /// Codec and quality configuration for the pipeline output.
 ///
@@ -56,9 +56,52 @@ pub struct EncoderConfig {
     /// encoder's own first choice (`yuv422p10le` for [`VideoCodec::ProRes`]). A format the encoder
     /// does not accept fails the encode with an error naming it.
     pub pixel_format: Option<PixelFormat>,
+
+    /// Audio sample rate in Hz (#1823). `None` keeps each caller's default: 48 kHz
+    /// for [`Timeline::render`], the source's rate for a pipeline.
+    ///
+    /// [`Timeline::render`]: https://docs.rs/avio/latest/avio/struct.Timeline.html#method.render
+    pub audio_sample_rate: Option<u32>,
+
+    /// Audio channel layout (#1823). `None` keeps each caller's default: stereo for
+    /// a timeline render, the source's channel count for a pipeline. A layout other
+    /// than the source's is mixed to it, so a downmix or upmix happens only because
+    /// it was asked for.
+    pub audio_channel_layout: Option<ChannelLayout>,
 }
 
 impl EncoderConfig {
+    /// Refuses an audio channel layout the encoder cannot deliver as itself.
+    ///
+    /// The encoder is told a channel count and takes `FFmpeg`'s default layout for it,
+    /// so a layout that is not that default (3.0 is delivered as 2.1, quad as 4.0)
+    /// would put its channels on the wrong speakers and report success (#1823).
+    ///
+    /// # Errors
+    ///
+    /// [`EncodeError::InvalidConfig`] naming the layout, for 3.0, quad and
+    /// [`ChannelLayout::Other`].
+    pub fn check_audio_layout(&self) -> Result<(), EncodeError> {
+        match self.audio_channel_layout {
+            None
+            | Some(
+                ChannelLayout::Mono
+                | ChannelLayout::Stereo
+                | ChannelLayout::Stereo2_1
+                | ChannelLayout::Surround5_0
+                | ChannelLayout::Surround5_1
+                | ChannelLayout::Surround6_1
+                | ChannelLayout::Surround7_1,
+            ) => Ok(()),
+            Some(layout) => Err(EncodeError::InvalidConfig {
+                reason: format!(
+                    "audio channel layout {layout:?} cannot be delivered: the encoder \
+                     takes the default layout for its channel count"
+                ),
+            }),
+        }
+    }
+
     /// Returns an [`EncoderConfigBuilder`] with sensible defaults:
     /// H.264 video, AAC audio, CRF 23, no resolution/framerate override, software encoding.
     #[must_use]
@@ -79,6 +122,8 @@ pub struct EncoderConfigBuilder {
     hardware: Option<HwAccel>,
     allow_codec_substitution: bool,
     pixel_format: Option<PixelFormat>,
+    audio_sample_rate: Option<u32>,
+    audio_channel_layout: Option<ChannelLayout>,
 }
 
 impl EncoderConfigBuilder {
@@ -92,6 +137,8 @@ impl EncoderConfigBuilder {
             hardware: None,
             allow_codec_substitution: false,
             pixel_format: None,
+            audio_sample_rate: None,
+            audio_channel_layout: None,
         }
     }
 
@@ -163,6 +210,20 @@ impl EncoderConfigBuilder {
         self
     }
 
+    /// Sets the audio sample rate; see [`EncoderConfig::audio_sample_rate`].
+    #[must_use]
+    pub fn audio_sample_rate(mut self, rate: u32) -> Self {
+        self.audio_sample_rate = Some(rate);
+        self
+    }
+
+    /// Sets the audio channel layout; see [`EncoderConfig::audio_channel_layout`].
+    #[must_use]
+    pub fn audio_channel_layout(mut self, layout: ChannelLayout) -> Self {
+        self.audio_channel_layout = Some(layout);
+        self
+    }
+
     /// Builds the [`EncoderConfig`]. Never fails; returns the config directly.
     #[must_use]
     pub fn build(self) -> EncoderConfig {
@@ -175,6 +236,8 @@ impl EncoderConfigBuilder {
             hardware: self.hardware,
             allow_codec_substitution: self.allow_codec_substitution,
             pixel_format: self.pixel_format,
+            audio_sample_rate: self.audio_sample_rate,
+            audio_channel_layout: self.audio_channel_layout,
         }
     }
 }
