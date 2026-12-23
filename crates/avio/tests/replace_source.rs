@@ -9,9 +9,14 @@ mod fixtures;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use avio::TrackKind;
 use avio::{Clip, ClipSource, Command, EncoderConfig, Timeline, TimelineError, apply};
+use ff_encode::{AudioCodec, VideoCodec, VideoEncoder};
 use ff_filter::FilterError;
-use fixtures::{FileGuard, make_source_file, test_output_path, video_luma_per_frame};
+use fixtures::{
+    FileGuard, make_source_file, silent_audio_frame, test_output_path, video_luma_per_frame,
+    write_tone_wav, yuv420p_frame,
+};
 
 fn source(tag: &str, frames: usize, y: u8) -> Option<(PathBuf, FileGuard)> {
     let path = test_output_path(&format!("replace_source_{tag}.mp4"));
@@ -39,10 +44,6 @@ fn render(t: &Timeline, tag: &str) -> Option<(Result<(), TimelineError>, PathBuf
             println!("Skipping: the graph could not be built here");
             None
         }
-        Err(ref e @ (TimelineError::Encode(_) | TimelineError::Decode(_))) => {
-            println!("Skipping: this build cannot run the pipeline: {e}");
-            None
-        }
         result => Some((result, out, guard)),
     }
 }
@@ -67,12 +68,14 @@ fn a_replaced_clip_should_render_like_one_built_with_the_new_file() {
     )
     .unwrap();
     let by_hand = timeline(trimmed(&new));
-    let Some((Ok(()), a, _ga)) = render(&replaced, "replaced") else {
+    let Some((result, a, _ga)) = render(&replaced, "replaced") else {
         return;
     };
-    let Some((Ok(()), b, _gb)) = render(&by_hand, "by_hand") else {
+    result.expect("the replaced clip renders");
+    let Some((result, b, _gb)) = render(&by_hand, "by_hand") else {
         return;
     };
+    result.expect("the clip built with the new file renders");
     let (_, replaced_luma) = video_luma_per_frame(&a).unwrap();
     let (_, by_hand_luma) = video_luma_per_frame(&b).unwrap();
     assert_eq!(replaced_luma.len(), by_hand_luma.len());
@@ -114,4 +117,117 @@ fn a_replacement_shorter_than_the_trim_should_fail_the_render() {
         }
         other => panic!("expected the trim past the file's end to be refused, got {other:?}"),
     }
+}
+
+/// A 64x64 file whose picture lasts `video_secs` and whose sound lasts `audio_secs`.
+fn uneven_source(tag: &str, video_secs: f64, audio_secs: f64) -> Option<(PathBuf, FileGuard)> {
+    let path = test_output_path(&format!("replace_source_{tag}.mp4"));
+    let guard = FileGuard::new(path.clone());
+    let mut encoder = VideoEncoder::create(&path)
+        .video(64, 64, 30.0)
+        .video_codec(VideoCodec::Mpeg4)
+        .audio(48_000, 2)
+        .audio_codec(AudioCodec::Aac)
+        .build()
+        .ok()?;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let frames = (video_secs * 30.0) as usize;
+    for _ in 0..frames {
+        encoder
+            .push_video(&yuv420p_frame(64, 64, 200, 128, 128))
+            .ok()?;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let chunks = (audio_secs * 48_000.0 / 1024.0).ceil() as usize;
+    for _ in 0..chunks {
+        encoder.push_audio(&silent_audio_frame(1024, 48_000)).ok()?;
+    }
+    encoder.finish().ok()?;
+    ff_decode::VideoDecoder::open(&path).build().ok()?;
+    Some((path, guard))
+}
+
+fn with_sound(picture: &PathBuf, sound: Clip) -> Timeline {
+    Timeline::builder()
+        .canvas(64, 64)
+        .frame_rate(30.into())
+        .video_track(vec![
+            Clip::new(picture).trim(Duration::ZERO, Duration::from_secs(1)),
+        ])
+        .audio_track(vec![sound])
+        .build()
+        .unwrap()
+}
+
+#[test]
+fn a_sound_trim_should_be_measured_against_the_sound_not_the_picture() {
+    // The file's picture lasts 1 s and its sound 3 s, so a sound trimmed to 2.5 s
+    // fits. Mutation: measuring an audio clip by its video stream refuses it.
+    let Some((file, _g)) = uneven_source("long_sound", 1.0, 3.0) else {
+        return;
+    };
+    let t = with_sound(
+        &file,
+        Clip::new(&file).trim(Duration::ZERO, Duration::from_millis(2500)),
+    );
+    let Some((result, _, _go)) = render(&t, "long_sound") else {
+        return;
+    };
+    result.expect("a sound trim within the sound renders");
+}
+
+#[test]
+fn a_sound_trim_past_a_short_sound_should_fail_the_render() {
+    // The reverse: a 3 s picture with 1 s of sound, and a sound trimmed to 2.5 s.
+    let Some((file, _g)) = uneven_source("short_sound", 3.0, 1.0) else {
+        return;
+    };
+    let t = with_sound(
+        &file,
+        Clip::new(&file).trim(Duration::ZERO, Duration::from_millis(2500)),
+    );
+    let Some((result, _, _go)) = render(&t, "short_sound") else {
+        return;
+    };
+    assert!(
+        matches!(
+            result,
+            Err(TimelineError::OutPointPastSourceEnd {
+                kind: TrackKind::Audio,
+                clip_index: 0,
+                ..
+            })
+        ),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn a_trim_past_the_end_of_a_sound_file_should_fail_the_render() {
+    // A file with no picture is measured through its probed length. Mutation: no
+    // fallback for a file the video decoder cannot open lets this play short.
+    let Some((picture, _g0)) = source("picture", 30, 120) else {
+        return;
+    };
+    let wav = test_output_path("replace_source_tone.wav");
+    let _g1 = FileGuard::new(wav.clone());
+    write_tone_wav(&wav, 48_000, 2, 16, 1.0);
+    let t = with_sound(
+        &picture,
+        Clip::new(&wav).trim(Duration::ZERO, Duration::from_secs(3)),
+    );
+    let Some((result, _, _go)) = render(&t, "tone") else {
+        return;
+    };
+    assert!(
+        matches!(
+            result,
+            Err(TimelineError::OutPointPastSourceEnd {
+                kind: TrackKind::Audio,
+                clip_index: 0,
+                ..
+            })
+        ),
+        "{result:?}"
+    );
 }

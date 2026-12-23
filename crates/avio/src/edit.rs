@@ -5931,6 +5931,60 @@ mod tests {
     }
 
     #[test]
+    fn replace_source_should_refuse_when_a_grouped_member_of_the_same_file_is_locked() {
+        // The named clip is unlocked; its own sound is on a locked track, and a sound
+        // of another file on a locked track does not block. Mutation: no lock guard
+        // for the command replaces the locked sound.
+        let t = Timeline::builder()
+            .canvas(1920, 1080)
+            .frame_rate(30.into())
+            .video_track(vec![Clip::new("take.mp4").trim(Duration::ZERO, secs(2.0))])
+            .audio_track(vec![Clip::new("take.mp4").trim(Duration::ZERO, secs(2.0))])
+            .audio_track(vec![Clip::new("boom.wav").trim(Duration::ZERO, secs(2.0))])
+            .build()
+            .unwrap();
+        let video = t.video_tracks()[0].clips[0].id;
+        let own = t.audio_tracks()[0].clips[0].id;
+        let other = t.audio_tracks()[1].clips[0].id;
+        let (own_track, other_track) = (t.audio_tracks()[0].id, t.audio_tracks()[1].id);
+        let t = apply(
+            &t,
+            &Command::GroupClips {
+                clips: vec![video, own, other],
+            },
+        )
+        .unwrap();
+        let replace = Command::ReplaceSource {
+            clip: video,
+            source: ClipSource::File("take2.mp4".into()),
+        };
+        let other_locked = apply(
+            &t,
+            &Command::SetTrackLock {
+                track: other_track,
+                lock: true,
+            },
+        )
+        .unwrap();
+        assert!(
+            apply(&other_locked, &replace).is_ok(),
+            "another file's track does not block"
+        );
+        let own_locked = apply(
+            &t,
+            &Command::SetTrackLock {
+                track: own_track,
+                lock: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            apply(&own_locked, &replace).err(),
+            Some(EditError::TrackLocked { id: own_track })
+        );
+    }
+
+    #[test]
     fn replace_source_on_the_timeline_should_swap_every_use_but_a_proxy() {
         let t = Timeline::builder()
             .canvas(1920, 1080)

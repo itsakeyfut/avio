@@ -1320,10 +1320,22 @@ fn check_out_point(
     let Some(out_point) = clip.out_point.filter(|_| !clip_is_still(clip)) else {
         return Ok(());
     };
-    let length = source_length(clip).or_else(|| {
-        let path = clip.source_path()?;
-        ff_probe::open(path).ok().map(|info| info.duration())
-    });
+    // A sound is measured by its own stream: the picture of the same file can be
+    // longer or shorter. A clip placed by frame index has its sound stretched to the
+    // index clock, which is what its points are on.
+    let sound_length = || {
+        let info = ff_probe::open(clip.source_path()?).ok()?;
+        Some(
+            info.primary_audio()
+                .and_then(ff_format::AudioStreamInfo::duration)
+                .unwrap_or_else(|| info.duration()),
+        )
+    };
+    let length = if kind == TrackKind::Audio && index_override(clip).is_none() {
+        sound_length()
+    } else {
+        source_length(clip).or_else(sound_length)
+    };
     let Some(length) = length.filter(|l| !l.is_zero()) else {
         return Ok(());
     };
