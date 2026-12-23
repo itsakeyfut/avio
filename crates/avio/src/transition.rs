@@ -20,10 +20,25 @@ use crate::clip::{Clip, ClipSource};
 /// the handle becomes known, so this is I/O and belongs here rather than in the pure
 /// `derive` pass.
 pub(crate) fn effective_duration(outgoing: &Clip, incoming: &Clip) -> Duration {
-    if incoming.transition.is_none() {
+    if incoming.transition.is_none() || !meets(outgoing, incoming) {
         return Duration::ZERO;
     }
     clamp_to_handle(incoming.transition_duration, video_handle(outgoing))
+}
+
+/// Whether `incoming` starts where `outgoing` ends, or before. A transition across a
+/// gap has nothing to blend: the outgoing clip's handle runs out before the incoming
+/// clip starts, and `xfade` then drops the incoming clip altogether, so such a
+/// boundary is a hard cut and each clip is placed by its own offset (#2020). A clip
+/// with no out-point runs to the end of its file, which has no handle anyway.
+fn meets(outgoing: &Clip, incoming: &Clip) -> bool {
+    // A millisecond of slack, far below a frame, for offsets that were computed.
+    const SLACK_SECS: f64 = 1e-3;
+    outgoing.duration().is_none_or(|d| {
+        let end = outgoing.offset.as_secs_f64()
+            + composited_secs(d.as_secs_f64(), outgoing.playback_rate());
+        incoming.offset.as_secs_f64() <= end + SLACK_SECS
+    })
 }
 
 /// Every boundary of one track, resolved in a single pass: index `i` is the transition
