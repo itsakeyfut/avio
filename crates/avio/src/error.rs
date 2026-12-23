@@ -153,6 +153,29 @@ pub enum TimelineError {
         clip_index: usize,
     },
 
+    /// A clip's out-point is past the end of its file.
+    ///
+    /// A source replaced by [`Command::ReplaceSource`](crate::Command::ReplaceSource),
+    /// or a file changed on disk, can be shorter than the trim the clip keeps. The
+    /// render refuses it rather than let the clip play short, and leaves the trim for
+    /// the caller to fix (#1894).
+    #[error(
+        "clip {clip_index} on {kind:?} track \"{track}\" ends at {out_point:?}, past its \
+         file's end at {length:?}"
+    )]
+    OutPointPastSourceEnd {
+        /// Name of the track the clip is on.
+        track: String,
+        /// Kind of that track.
+        kind: crate::ids::TrackKind,
+        /// Position of the clip within the track's clip list.
+        clip_index: usize,
+        /// The clip's out-point, a time in its source.
+        out_point: std::time::Duration,
+        /// How long the file lasts.
+        length: std::time::Duration,
+    },
+
     /// A generated (`Text`/`Solid`) clip was placed on an active track without an
     /// out-point.
     ///

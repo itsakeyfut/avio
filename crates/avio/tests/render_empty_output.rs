@@ -6,20 +6,29 @@ mod fixtures;
 use std::time::Duration;
 
 use avio::{Clip, EncoderConfig, Timeline, TimelineError};
-use fixtures::{FileGuard, make_source_file, test_output_path, write_tone_wav};
+use fixtures::{FileGuard, make_source_file, test_output_path, write_silence_wav, write_tone_wav};
 
 fn secs(v: f64) -> Duration {
     Duration::from_secs_f64(v)
 }
 
-/// A picture, and a sound trimmed past the end of its one-second file, so the
-/// audio graph yields no samples.
+/// A picture, and a sound whose file holds no samples, so the audio graph yields
+/// none. A trim past the end of a file with sound is refused before the render
+/// starts (#1894), so the file is empty rather than short.
 fn soundless(video: &std::path::Path, wav: &std::path::Path) -> Timeline {
     Timeline::builder()
         .video_track(vec![Clip::new(video).trim(secs(0.0), secs(1.0))])
         .audio_track(vec![Clip::new(wav).trim(secs(5.0), secs(6.0))])
         .build()
         .unwrap()
+}
+
+/// A WAV file that holds no samples.
+fn empty_wav(tag: &str) -> (std::path::PathBuf, FileGuard) {
+    let wav = test_output_path(&format!("render_empty_output_{tag}_empty.wav"));
+    let guard = FileGuard::new(wav.clone());
+    write_silence_wav(&wav, 48_000, 0.0);
+    (wav, guard)
 }
 
 fn render(t: Timeline, tag: &str, cpu: bool) -> Result<(), TimelineError> {
@@ -47,9 +56,10 @@ fn sources(tag: &str) -> Option<[(std::path::PathBuf, FileGuard); 2]> {
 fn a_render_whose_sound_produced_nothing_should_fail_on_the_cpu_route() {
     // Mutation: removing the check writes a file with an empty audio stream and
     // returns Ok.
-    let Some([(video, _gv), (wav, _gw)]) = sources("cpu") else {
+    let Some([(video, _gv), _]) = sources("cpu") else {
         return;
     };
+    let (wav, _gw) = empty_wav("cpu");
     match render(soundless(&video, &wav), "soundless", true) {
         Err(TimelineError::EmptyOutput {
             audio_samples: 0,
@@ -69,9 +79,10 @@ fn a_render_whose_sound_produced_nothing_should_fail_on_the_gpu_route() {
         return; // no adapter: the GPU leg is unreachable here
     }
     fixtures::route::install();
-    let Some([(video, _gv), (wav, _gw)]) = sources("gpu") else {
+    let Some([(video, _gv), _]) = sources("gpu") else {
         return;
     };
+    let (wav, _gw) = empty_wav("gpu");
     let result = render(soundless(&video, &wav), "soundless", false);
     let routes = fixtures::route::taken();
     assert!(

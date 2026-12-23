@@ -221,6 +221,24 @@ pub enum Command {
         /// The new interpretation, replacing the previous one whole.
         interpretation: Interpretation,
     },
+    /// Replace the source of the clip with id `clip`, keeping everything else about
+    /// it (#1894).
+    ///
+    /// The trim, effects and their ids, automation, transition, group and
+    /// interpretation stay as they are; the proxy is cleared, since it was made from
+    /// the old file. A grouped member that played the **same file** (a video clip
+    /// and its own sound) is replaced with it, and a member with another file is
+    /// left alone. The edit reads no file, so a replacement shorter than the trim is
+    /// refused by [`Timeline::render`](crate::Timeline::render) with
+    /// [`TimelineError::OutPointPastSourceEnd`](crate::TimelineError::OutPointPastSourceEnd),
+    /// not shortened here. To replace a file everywhere it is used, build the edit
+    /// with [`Timeline::replace_source`](crate::Timeline::replace_source).
+    ReplaceSource {
+        /// Clip whose source is replaced.
+        clip: ClipId,
+        /// The new source.
+        source: ClipSource,
+    },
     /// Split the clip with id `clip` at timeline position `at` into two contiguous
     /// clips (a razor cut).
     ///
@@ -801,6 +819,14 @@ pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditErr
                 ClipProperty::Enabled(_) => {}
             }
         }
+        Command::ReplaceSource { clip, source } => {
+            for id in replace_targets(&next, *clip)? {
+                if let Some(c) = find_clip_mut(&mut next, id) {
+                    c.source = source.clone();
+                    c.proxy = None;
+                }
+            }
+        }
         Command::SetInterpretation {
             clip,
             interpretation,
@@ -1274,6 +1300,11 @@ fn locked_target(timeline: &Timeline, command: &Command) -> Option<TrackId> {
             clip,
             property: ClipProperty::Enabled(_),
         } => locked_group(*clip),
+        // So does a replacement, to the members that play the same file.
+        Command::ReplaceSource { clip, .. } => replace_targets(timeline, *clip)
+            .ok()?
+            .into_iter()
+            .find_map(locked_clip),
         // Clip edits that stop at the clip they name.
         Command::RemoveClip { clip }
         | Command::SetClipProperty { clip, .. }
@@ -1385,8 +1416,25 @@ fn unservable_target(
         Command::SetClip { clip, value } => {
             refuse(*clip, holder_of(timeline, *clip)?.id, &value.source)
         }
+        Command::ReplaceSource { clip, source } => replace_targets(timeline, *clip)
+            .ok()?
+            .into_iter()
+            .find_map(|id| refuse(id, holder_of(timeline, id)?.id, source)),
         _ => None,
     }
+}
+
+/// The clips a [`Command::ReplaceSource`] on `clip` replaces: the clip, and each
+/// member of its group that plays the same file (#1894).
+fn replace_targets(timeline: &Timeline, clip: ClipId) -> Result<Vec<ClipId>, EditError> {
+    let target = clip_of(timeline, clip).ok_or(EditError::ClipNotFound { id: clip })?;
+    let (Some(group), Some(path)) = (target.group, target.source_path()) else {
+        return Ok(vec![clip]);
+    };
+    Ok(collect_group_ids(timeline, group)
+        .into_iter()
+        .filter(|&id| id == clip || clip_of(timeline, id).and_then(Clip::source_path) == Some(path))
+        .collect())
 }
 
 /// The track that holds the clip with `id`, read-only.
@@ -2000,6 +2048,7 @@ pub(crate) fn clip_footprint(clip: &Clip) -> Option<Duration> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     /// A one-video-track timeline with `n` clips; explicit canvas + fps so
     /// `build()` does not probe the (nonexistent) sources.
@@ -5765,6 +5814,144 @@ mod tests {
         .unwrap();
         let video = &out.video_tracks()[0].clips;
         assert_eq!(video[2].offset, secs(6.0), "{:?}", spans(video));
+    }
+
+    #[test]
+    fn replace_source_should_keep_everything_but_the_source_and_the_proxy() {
+        let t = Timeline::builder()
+            .canvas(1920, 1080)
+            .frame_rate(30.into())
+            .video_track(vec![
+                Clip::new("old.mp4")
+                    .trim(Duration::from_secs(1), Duration::from_secs(3))
+                    .proxy("old_proxy.mp4"),
+            ])
+            .build()
+            .unwrap();
+        let clip = t.video_tracks()[0].clips[0].id;
+        let t = apply(
+            &t,
+            &Command::AddEffect {
+                clip,
+                kind: blur(4.0),
+            },
+        )
+        .unwrap();
+        let before = t.video_tracks()[0].clips[0].clone();
+        let out = apply(
+            &t,
+            &Command::ReplaceSource {
+                clip,
+                source: ClipSource::File("new.mp4".into()),
+            },
+        )
+        .unwrap();
+        let mut expected = before;
+        expected.source = ClipSource::File("new.mp4".into());
+        expected.proxy = None;
+        // `Clip` has no equality of its own; its `Debug` text covers every field.
+        assert_eq!(
+            format!("{:?}", out.video_tracks()[0].clips[0]),
+            format!("{expected:?}")
+        );
+    }
+
+    #[test]
+    fn replace_source_should_carry_to_a_grouped_member_of_the_same_file() {
+        // The video's own sound is replaced with it; a separately recorded sound is
+        // not. Mutation: replacing only the named clip leaves the sound on the old file.
+        let t = Timeline::builder()
+            .canvas(1920, 1080)
+            .frame_rate(30.into())
+            .video_track(vec![Clip::new("take.mp4").trim(Duration::ZERO, secs(2.0))])
+            .audio_track(vec![Clip::new("take.mp4").trim(Duration::ZERO, secs(2.0))])
+            .audio_track(vec![Clip::new("boom.wav").trim(Duration::ZERO, secs(2.0))])
+            .build()
+            .unwrap();
+        let ids = [
+            t.video_tracks()[0].clips[0].id,
+            t.audio_tracks()[0].clips[0].id,
+            t.audio_tracks()[1].clips[0].id,
+        ];
+        let t = apply(
+            &t,
+            &Command::GroupClips {
+                clips: ids.to_vec(),
+            },
+        )
+        .unwrap();
+        let out = apply(
+            &t,
+            &Command::ReplaceSource {
+                clip: ids[0],
+                source: ClipSource::File("take2.mp4".into()),
+            },
+        )
+        .unwrap();
+        let path = |c: &Clip| c.source_path().map(Path::to_path_buf);
+        assert_eq!(
+            path(&out.video_tracks()[0].clips[0]),
+            Some("take2.mp4".into())
+        );
+        assert_eq!(
+            path(&out.audio_tracks()[0].clips[0]),
+            Some("take2.mp4".into())
+        );
+        assert_eq!(
+            path(&out.audio_tracks()[1].clips[0]),
+            Some("boom.wav".into())
+        );
+    }
+
+    #[test]
+    fn replace_source_should_refuse_a_generated_source_for_a_grouped_sound() {
+        let (t, v, _vt, at) = video_and_audio();
+        let a = t.audio_tracks()[0].clips[0].id;
+        let t = apply(
+            &t,
+            &Command::SetClip {
+                clip: a,
+                value: Box::new(Clip::new("v.mp4").trim(Duration::ZERO, secs(4.0))),
+            },
+        )
+        .unwrap();
+        let t = apply(&t, &Command::GroupClips { clips: vec![v, a] }).unwrap();
+        let err = apply(
+            &t,
+            &Command::ReplaceSource {
+                clip: v,
+                source: ClipSource::Solid(ff_format::Color::BLACK),
+            },
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, EditError::ClipCannotServeTrack { clip, track, .. } if clip == a && track == at),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn replace_source_on_the_timeline_should_swap_every_use_but_a_proxy() {
+        let t = Timeline::builder()
+            .canvas(1920, 1080)
+            .frame_rate(30.into())
+            .video_track(vec![
+                Clip::new("a.mp4").trim(Duration::ZERO, secs(1.0)),
+                Clip::new("b.mp4")
+                    .trim(Duration::ZERO, secs(1.0))
+                    .proxy("a.mp4")
+                    .offset(secs(1.0)),
+            ])
+            .audio_track(vec![Clip::new("a.mp4").trim(Duration::ZERO, secs(1.0))])
+            .build()
+            .unwrap();
+        let out = apply(&t, &t.replace_source(Path::new("a.mp4"), "c.mp4")).unwrap();
+        let path = |c: &Clip| c.source_path().map(Path::to_path_buf);
+        let v = &out.video_tracks()[0].clips;
+        assert_eq!(path(&v[0]), Some("c.mp4".into()));
+        assert_eq!(path(&v[1]), Some("b.mp4".into()));
+        assert_eq!(v[1].proxy.as_deref(), Some(Path::new("a.mp4")));
+        assert_eq!(path(&out.audio_tracks()[0].clips[0]), Some("c.mp4".into()));
     }
 
     #[test]
