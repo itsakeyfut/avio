@@ -273,8 +273,11 @@ mod preview {
     /// `None` also where this build cannot render the routed sound in an export:
     /// a build without the filter graph cannot render the solid clip under it in
     /// the preview either, and its player ends at once without sound.
-    fn previewed_tones(clip: Clip) -> Option<[(u16, f64); 2]> {
-        exported_tones(clip.clone(), "preview_capability")?;
+    ///
+    /// `tag` names the capability export's file, which has to differ between tests
+    /// that run at once.
+    fn previewed_tones(clip: Clip, tag: &str) -> Option<[(u16, f64); 2]> {
+        exported_tones(clip.clone(), &format!("capability_{tag}"))?;
         let second = Duration::from_secs(1);
         let t = Timeline::builder()
             .canvas(64, 64)
@@ -402,7 +405,7 @@ mod preview {
         for (left, right, pan) in PANNED {
             let mut clip = routed(&src, Some(ChannelRoute { left, right }));
             clip.pan = pan;
-            let Some(sides) = previewed_tones(clip) else {
+            let Some(sides) = previewed_tones(clip, &format!("panned_{left}_{right}_{pan}")) else {
                 return;
             };
             assert_panned(sides, left, right, pan, "the preview");
@@ -415,9 +418,10 @@ mod preview {
         // track, plays one blend on both sides.
         let (src, _g) = source("preview");
         for (left, right) in [(2, 3), (3, 1)] {
-            let Some([(l, _), (r, _)]) =
-                previewed_tones(routed(&src, Some(ChannelRoute { left, right })))
-            else {
+            let Some([(l, _), (r, _)]) = previewed_tones(
+                routed(&src, Some(ChannelRoute { left, right })),
+                &format!("routed_{left}_{right}"),
+            ) else {
                 return;
             };
             assert_eq!((l, r), (left, right), "left and right");
