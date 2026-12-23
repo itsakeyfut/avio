@@ -186,13 +186,7 @@ impl VideoDecoderInner {
     /// else what the frame records.
     pub(super) fn source_range(&self) -> ColorRange {
         self.color_range_override
-            .unwrap_or_else(|| match self.frame.color_range() {
-                ff_sys::AVColorRange_AVCOL_RANGE_JPEG => ColorRange::Full,
-                ff_sys::AVColorRange_AVCOL_RANGE_MPEG => ColorRange::Limited,
-                // A JPEG format is full range by definition, tagged or not.
-                _ if is_jpeg_format(self.frame.format()) => ColorRange::Full,
-                _ => ColorRange::Unknown,
-            })
+            .unwrap_or_else(|| crate::shared::color_range::frame_color_range(&self.frame))
     }
 
     /// Converts pixel format and/or scales a frame using `libswscale`.
@@ -294,11 +288,4 @@ impl VideoDecoderInner {
             Ok(video_frame)
         }
     }
-}
-
-/// Whether `fmt` is one of the full-range JPEG YUV formats.
-fn is_jpeg_format(fmt: AVPixelFormat) -> bool {
-    fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ420P
-        || fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ422P
-        || fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ444P
 }

@@ -360,12 +360,19 @@ impl ImageDecoderInner {
             unsafe { Self::extract_planes_and_strides(frame, width, height, format)? };
 
         // Images are always key frames.
-        VideoFrame::new(planes, strides, width, height, format, timestamp, true).map_err(|e| {
-            DecodeError::Ffmpeg {
-                code: 0,
-                message: format!("Failed to create VideoFrame: {e}"),
-            }
-        })
+        let mut video_frame = VideoFrame::new(
+            planes, strides, width, height, format, timestamp, true,
+        )
+        .map_err(|e| DecodeError::Ffmpeg {
+            code: 0,
+            message: format!("Failed to create VideoFrame: {e}"),
+        })?;
+        // The frame carries the range its values are in, by the rule the video
+        // decoder uses; untagged, a JPEG was read as limited when converted or
+        // re-encoded (#2012). A frame converted from another format comes from an
+        // untagged destination and reports Unknown.
+        video_frame.set_color_range(crate::shared::color_range::frame_color_range(frame));
+        Ok(video_frame)
     }
 
     /// Extracts pixel data from a decoded [`Frame`] into [`PooledBuffer`] planes.

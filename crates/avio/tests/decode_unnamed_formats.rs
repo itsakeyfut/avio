@@ -162,3 +162,69 @@ fn the_image_decoder_should_convert_a_palette_image_with_its_palette() {
     };
     assert_eq!((format, pixel), (PixelFormat::Rgba, vec![200, 40, 10, 128]));
 }
+
+/// Encodes a grey JPEG at `level` and returns its path's guard.
+fn grey_jpeg(name: &str, level: u8) -> Option<FileGuard> {
+    let path = test_output_path(name);
+    let guard = FileGuard::new(path.clone());
+    let grey: Vec<u8> = (0..64 * 64)
+        .flat_map(|_| [level, level, level, 255])
+        .collect();
+    let frame = ff_format::VideoFrame::from_rgba(64, 64, grey).unwrap();
+    if let Err(e) = ff_encode::ImageEncoder::create(&path)
+        .build()
+        .and_then(|encoder| encoder.encode(&frame))
+    {
+        println!("Skipping: this build cannot write a JPEG: {e}");
+        return None;
+    }
+    Some(guard)
+}
+
+#[test]
+fn the_image_decoder_should_report_a_jpeg_as_full_range() {
+    // Mutation: leaving the image decoder's frame untagged reports Unknown (#2012).
+    let Some(jpeg) = grey_jpeg("unnamed_formats_image_range.jpg", 128) else {
+        return;
+    };
+    let frame = ff_decode::ImageDecoder::open(jpeg.path())
+        .build()
+        .unwrap()
+        .decode()
+        .unwrap();
+    assert_eq!(frame.format(), PixelFormat::Yuv420p);
+    assert_eq!(frame.color_range(), ColorRange::Full);
+}
+
+#[test]
+fn a_resized_jpeg_copy_should_keep_its_levels() {
+    // Decoded by the image decoder and written back at half size, a JPEG keeps its
+    // levels: read as limited range it was expanded, 224 to about 242 and 16 to 0.
+    for level in [16u8, 224] {
+        let Some(jpeg) = grey_jpeg(&format!("unnamed_formats_copy_src_{level}.jpg"), level) else {
+            return;
+        };
+        let frame = ff_decode::ImageDecoder::open(jpeg.path())
+            .build()
+            .unwrap()
+            .decode()
+            .unwrap();
+        let copy = test_output_path(&format!("unnamed_formats_copy_{level}.jpg"));
+        let _g = FileGuard::new(copy.clone());
+        ff_encode::ImageEncoder::create(&copy)
+            .width(32)
+            .height(32)
+            .build()
+            .and_then(|encoder| encoder.encode(&frame))
+            .unwrap();
+        let rgba = ff_decode::VideoDecoder::open(&copy)
+            .output_format(PixelFormat::Rgba)
+            .build()
+            .unwrap()
+            .decode_one()
+            .unwrap()
+            .unwrap();
+        let got = rgba.plane(0).unwrap()[(16 * 32 + 16) * 4];
+        assert!(got.abs_diff(level) <= 2, "level {level} copied as {got}");
+    }
+}
