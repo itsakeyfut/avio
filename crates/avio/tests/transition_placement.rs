@@ -475,3 +475,33 @@ fn a_transition_with_no_handle_should_degrade_to_a_hard_cut_of_the_same_length()
          {mixed} blended frames"
     );
 }
+
+#[test]
+fn a_transition_into_the_third_clip_should_blend_at_its_own_boundary() {
+    // The chain the transition joins starts at the second clip, one second in, and
+    // `xfade` measures its offset from that chain's first frame. Mutation: the
+    // offset accumulated from the track's start placed the blend a second late, after
+    // the second clip had run out, and the third clip never appeared (#2020).
+    let Some((src, _guards)) = solid_sources("third", 3) else {
+        return;
+    };
+    let Some(frames) = export(
+        "third",
+        vec![
+            clip(&src[0], 0, None),
+            clip(&src[1], 1, None),
+            clip(&src[2], 2, Some(XfadeTransition::Fade)),
+        ],
+    ) else {
+        return;
+    };
+    assert_near(frames.len(), CLIP * 3, "three 1 s clips");
+    // The third clip's own slot, past its 0.5 s fade, shows the third colour.
+    for (i, f) in frames.iter().enumerate().skip(2 * CLIP + CLIP / 2 + 2) {
+        assert_eq!(solid_clip(f), Some(2), "frame {i} is {:?}", mean_rgb(f));
+    }
+    // The second clip's slot, before the fade, is still the second colour.
+    for (i, f) in frames.iter().enumerate().take(2 * CLIP - 1).skip(CLIP + 1) {
+        assert_eq!(solid_clip(f), Some(1), "frame {i} is {:?}", mean_rgb(f));
+    }
+}

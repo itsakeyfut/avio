@@ -790,7 +790,6 @@ impl Timeline {
             // accumulates the *authored* durations: a transition preserves the
             // timeline length, so the stream is as long as a hard cut would be,
             // and each clip's offset is its own authored start.
-            let mut stream_len_by_track: HashMap<usize, f64> = HashMap::new();
 
             // Generate the canvas/conform at the timeline rate — the same rate
             // the encoder uses below. A hardcoded mismatch stretches the video
@@ -808,10 +807,24 @@ impl Timeline {
                 // boundary is both one clip's own transition and its predecessor's
                 // handle, and resolving it per clip probes the same source twice.
                 let boundaries = crate::transition::effective_durations(&track.clips);
+                // `xfade` places a transition at its `offset` from the first frame on
+                // its first input, and that input is the chain the transition joins,
+                // which starts where its first clip starts (that clip's `OffsetPts`).
+                // So the offset is this clip's start relative to the chain's, both
+                // snapped as `OffsetPts` snaps them. Accumulating clip lengths from the
+                // track's start instead placed a chain that began after 0 s too late by
+                // its own start, and the incoming clip was lost (#2020).
+                let snapped = |c: &Clip| {
+                    let secs = c.offset.as_secs_f64();
+                    crate::derive::offset_frames(secs, fps).map_or(secs, |f| f / fps)
+                };
+                let mut chain_start = 0.0_f64;
                 for (clip_idx, clip) in track.clips.iter().enumerate() {
-                    let stream_start = (clip_idx > 0)
-                        .then(|| *stream_len_by_track.get(&track_idx).unwrap_or(&0.0));
                     let transition_dur = boundaries[clip_idx];
+                    if clip_idx == 0 || clip.transition.is_none() || transition_dur.is_zero() {
+                        chain_start = snapped(clip);
+                    }
+                    let stream_start = (clip_idx > 0).then(|| snapped(clip) - chain_start);
                     let handle = boundaries
                         .get(clip_idx + 1)
                         .copied()
@@ -875,30 +888,6 @@ impl Timeline {
 
                     // Accumulate how many seconds this clip contributes, so the next
                     // transition on the same track can compute the correct offset.
-                    // Accumulated, not replaced: chained transitions each need their
-                    // own clip's start along the whole stream, not the predecessor's
-                    // length alone (#1731).
-                    let source_secs = match clip.duration() {
-                        Some(d) => d.as_secs_f64(),
-                        None => clip
-                            .source_path()
-                            .and_then(|src| VideoDecoder::open(src).build().ok())
-                            .map_or(0.0, |d| {
-                                let total = d.duration().as_secs_f64();
-                                match clip.in_point {
-                                    Some(ip) => (total - ip.as_secs_f64()).max(0.0),
-                                    None => total,
-                                }
-                            }),
-                    };
-                    // The clip's span *on the composited stream*, which `Speed` has
-                    // already scaled by the time `xfade` sees it: the offset is a
-                    // position along that stream, not along the source. Accumulating
-                    // source seconds overstates every later clip's start by the speed
-                    // factor (#1739 hides the consequence for now; see `composited_secs`).
-                    let end_secs =
-                        crate::transition::composited_secs(source_secs, clip.playback_rate());
-                    *stream_len_by_track.entry(track_idx).or_insert(0.0) += end_secs;
                 }
             }
             if let Some(end) = composition_end {
