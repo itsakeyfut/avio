@@ -1012,8 +1012,14 @@ impl Timeline {
             None
         };
 
+        config
+            .check_codec_options()
+            .map_err(TimelineError::Encode)?;
         let hw = hwaccel_to_hardware_encoder(config.hardware);
-        let mut enc_builder = VideoEncoder::create(output)
+        // The pass-through settings first: they borrow `config`, and the bitrate mode
+        // is moved out of it after.
+        let mut enc_builder = config
+            .apply_output_settings(VideoEncoder::create(output))
             .video(canvas_width, canvas_height, fps)
             .video_codec(config.video_codec)
             .bitrate_mode(config.bitrate_mode)

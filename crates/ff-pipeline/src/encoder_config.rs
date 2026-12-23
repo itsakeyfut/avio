@@ -1,8 +1,11 @@
 //! Codec and quality configuration for the pipeline output.
 
-use ff_encode::{BitrateMode, EncodeError};
+use ff_encode::{BitrateMode, EncodeError, VideoCodecOptions, VideoEncoderBuilder};
 use ff_filter::HwAccel;
-use ff_format::{AudioCodec, ChannelLayout, PixelFormat, VideoCodec};
+use ff_format::{
+    AudioCodec, ChannelLayout, ColorPrimaries, ColorRange, ColorSpace, ColorTransfer, PixelFormat,
+    VideoCodec,
+};
 
 /// Codec and quality configuration for the pipeline output.
 ///
@@ -68,9 +71,79 @@ pub struct EncoderConfig {
     /// than the source's is mixed to it, so a downmix or upmix happens only because
     /// it was asked for.
     pub audio_channel_layout: Option<ChannelLayout>,
+
+    /// Colour primaries written to the video stream (#1888). `None` leaves the
+    /// stream untagged, so a player picks its own reading.
+    pub color_primaries: Option<ColorPrimaries>,
+
+    /// Transfer characteristic written to the video stream. `None` leaves it
+    /// untagged.
+    pub color_transfer: Option<ColorTransfer>,
+
+    /// YUV matrix written to the video stream. `None` leaves it untagged.
+    ///
+    /// The tag describes the pixels and does not convert them: a conversion from
+    /// RGB in this workspace uses `FFmpeg`'s default BT.601 matrix, so a BT.709 tag
+    /// on such pixels makes a player decode them with the wrong matrix.
+    pub color_space: Option<ColorSpace>,
+
+    /// Colour range written to the video stream. `None` leaves it untagged.
+    pub color_range: Option<ColorRange>,
+
+    /// Moves the MP4/MOV index to the front of the file, so playback can start
+    /// before the whole file has arrived (#1888). Costs a second pass over the file
+    /// when it is finished.
+    pub faststart: bool,
+
+    /// Per-codec encoder settings: profile, level, GOP length, B-frames (#1888).
+    /// `None` keeps the encoder's defaults. The variant has to match
+    /// [`video_codec`](Self::video_codec).
+    pub video_codec_options: Option<VideoCodecOptions>,
+
+    /// Audio bitrate in bits per second (#1888). `None` keeps the encoder's
+    /// default.
+    pub audio_bitrate: Option<u64>,
+
+    /// File-level metadata tags (title, artist, ...), written in order (#1888).
+    pub metadata: Vec<(String, String)>,
 }
 
 impl EncoderConfig {
+    /// Hands the output settings that every route passes through unchanged to an
+    /// encoder builder: the colour tags, faststart, the codec options, the audio
+    /// bitrate and the metadata.
+    ///
+    /// One place, so a route that builds its own encoder cannot leave a setting
+    /// out and still report success.
+    #[must_use]
+    pub fn apply_output_settings(&self, mut builder: VideoEncoderBuilder) -> VideoEncoderBuilder {
+        if let Some(primaries) = self.color_primaries {
+            builder = builder.color_primaries(primaries);
+        }
+        if let Some(transfer) = self.color_transfer {
+            builder = builder.color_transfer(transfer);
+        }
+        if let Some(space) = self.color_space {
+            builder = builder.color_space(space);
+        }
+        if let Some(range) = self.color_range {
+            builder = builder.color_range(range);
+        }
+        if self.faststart {
+            builder = builder.faststart();
+        }
+        if let Some(options) = &self.video_codec_options {
+            builder = builder.codec_options(options.clone());
+        }
+        if let Some(bitrate) = self.audio_bitrate {
+            builder = builder.audio_bitrate(bitrate);
+        }
+        for (key, value) in &self.metadata {
+            builder = builder.metadata(key, value);
+        }
+        builder
+    }
+
     /// Refuses an audio channel layout the encoder cannot deliver as itself.
     ///
     /// The encoder is told a channel count and takes `FFmpeg`'s default layout for it,
@@ -102,6 +175,41 @@ impl EncoderConfig {
         }
     }
 
+    /// Refuses codec options built for another codec than
+    /// [`video_codec`](Self::video_codec).
+    ///
+    /// The encoder applies options by their variant, not by the codec it opens, so
+    /// H.265 options on an H.264 export set H.265's profile on libx264 and the export
+    /// reports success with a profile nobody asked for (#1888).
+    ///
+    /// # Errors
+    ///
+    /// [`EncodeError::InvalidConfig`] naming both.
+    pub fn check_codec_options(&self) -> Result<(), EncodeError> {
+        let Some(options) = &self.video_codec_options else {
+            return Ok(());
+        };
+        let matches = matches!(
+            (options, self.video_codec),
+            (VideoCodecOptions::H264(_), VideoCodec::H264)
+                | (VideoCodecOptions::H265(_), VideoCodec::H265)
+                | (VideoCodecOptions::Av1(_), VideoCodec::Av1)
+                | (VideoCodecOptions::Av1Svt(_), VideoCodec::Av1Svt)
+                | (VideoCodecOptions::Vp9(_), VideoCodec::Vp9)
+                | (VideoCodecOptions::ProRes(_), VideoCodec::ProRes)
+                | (VideoCodecOptions::Dnxhd(_), VideoCodec::DnxHd)
+        );
+        if matches {
+            return Ok(());
+        }
+        Err(EncodeError::InvalidConfig {
+            reason: format!(
+                "codec options {options:?} do not belong to the video codec {:?}",
+                self.video_codec
+            ),
+        })
+    }
+
     /// Returns an [`EncoderConfigBuilder`] with sensible defaults:
     /// H.264 video, AAC audio, CRF 23, no resolution/framerate override, software encoding.
     #[must_use]
@@ -124,6 +232,14 @@ pub struct EncoderConfigBuilder {
     pixel_format: Option<PixelFormat>,
     audio_sample_rate: Option<u32>,
     audio_channel_layout: Option<ChannelLayout>,
+    color_primaries: Option<ColorPrimaries>,
+    color_transfer: Option<ColorTransfer>,
+    color_space: Option<ColorSpace>,
+    color_range: Option<ColorRange>,
+    faststart: bool,
+    video_codec_options: Option<VideoCodecOptions>,
+    audio_bitrate: Option<u64>,
+    metadata: Vec<(String, String)>,
 }
 
 impl EncoderConfigBuilder {
@@ -139,6 +255,14 @@ impl EncoderConfigBuilder {
             pixel_format: None,
             audio_sample_rate: None,
             audio_channel_layout: None,
+            color_primaries: None,
+            color_transfer: None,
+            color_space: None,
+            color_range: None,
+            faststart: false,
+            video_codec_options: None,
+            audio_bitrate: None,
+            metadata: Vec::new(),
         }
     }
 
@@ -224,6 +348,53 @@ impl EncoderConfigBuilder {
         self
     }
 
+    /// Tags the video stream's colour: primaries, transfer, matrix and range. See
+    /// [`EncoderConfig::color_space`] for what a tag does not do.
+    #[must_use]
+    pub fn color(
+        mut self,
+        primaries: ColorPrimaries,
+        transfer: ColorTransfer,
+        space: ColorSpace,
+        range: ColorRange,
+    ) -> Self {
+        self.color_primaries = Some(primaries);
+        self.color_transfer = Some(transfer);
+        self.color_space = Some(space);
+        self.color_range = Some(range);
+        self
+    }
+
+    /// Moves the MP4/MOV index to the front of the file; see
+    /// [`EncoderConfig::faststart`].
+    #[must_use]
+    pub fn faststart(mut self) -> Self {
+        self.faststart = true;
+        self
+    }
+
+    /// Sets the per-codec encoder settings; see
+    /// [`EncoderConfig::video_codec_options`].
+    #[must_use]
+    pub fn video_codec_options(mut self, options: VideoCodecOptions) -> Self {
+        self.video_codec_options = Some(options);
+        self
+    }
+
+    /// Sets the audio bitrate in bits per second.
+    #[must_use]
+    pub fn audio_bitrate(mut self, bitrate: u64) -> Self {
+        self.audio_bitrate = Some(bitrate);
+        self
+    }
+
+    /// Adds a file-level metadata tag. Tags are written in the order added.
+    #[must_use]
+    pub fn metadata(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
+        self.metadata.push((key.into(), value.into()));
+        self
+    }
+
     /// Builds the [`EncoderConfig`]. Never fails; returns the config directly.
     #[must_use]
     pub fn build(self) -> EncoderConfig {
@@ -238,6 +409,14 @@ impl EncoderConfigBuilder {
             pixel_format: self.pixel_format,
             audio_sample_rate: self.audio_sample_rate,
             audio_channel_layout: self.audio_channel_layout,
+            color_primaries: self.color_primaries,
+            color_transfer: self.color_transfer,
+            color_space: self.color_space,
+            color_range: self.color_range,
+            faststart: self.faststart,
+            video_codec_options: self.video_codec_options,
+            audio_bitrate: self.audio_bitrate,
+            metadata: self.metadata,
         }
     }
 }
