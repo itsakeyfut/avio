@@ -435,6 +435,9 @@ impl Timeline {
     ///   out-point before its in-point
     /// - [`TimelineError::Encode`] — encoder failure
     /// - [`TimelineError::Filter`] — filter graph construction failure
+    /// - [`TimelineError::EmptyOutput`]: the render wrote nothing usable, which
+    ///   includes a timeline whose tracks hold no clips: it is refused rather than
+    ///   written as an empty file
     /// - [`TimelineError::TimelineRenderFailed`] — other structural failure
     pub fn render(
         self,
@@ -697,11 +700,20 @@ impl Timeline {
                 .retain(|c| c.out_point != Some(c.in_point.unwrap_or_default()));
         }
 
-        // A disabled clip is rendered as contributing nothing rather than removed
-        // (#1878). Both routes place clips and transitions from the clips around
-        // them, so removing one moved the clips after it and left a track with no
-        // layers to fail; kept, every position, transition and length is the one the
-        // enabled render has.
+        // A timeline whose tracks hold no clips renders nothing, which is refused
+        // here, before a composition is built with no layers (#1918).
+        if video_tracks
+            .iter()
+            .chain(audio_tracks.iter())
+            .all(|t| t.clips.is_empty())
+        {
+            return Err(TimelineError::EmptyOutput {
+                video_frames: 0,
+                audio_samples: 0,
+                expected: "no clips".to_string(),
+            });
+        }
+
         // A base-track clip joined to a neighbour by a transition is composited
         // inside one chain, where its opacity does not apply, so it cannot be turned
         // off by rendering it transparent. Refused until the chain can hold an empty
@@ -721,6 +733,11 @@ impl Timeline {
                 }
             }
         }
+        // A disabled clip is rendered as contributing nothing rather than removed
+        // (#1878). Both routes place clips and transitions from the clips around
+        // them, so removing one moved the clips after it and left a track with no
+        // layers to fail; kept, every position, transition and length is the one the
+        // enabled render has.
         for track in video_tracks.iter_mut().chain(audio_tracks.iter_mut()) {
             for clip in &mut track.clips {
                 if !clip.enabled {
@@ -1077,6 +1094,16 @@ impl Timeline {
             }
         }
 
+        // Both routes have pushed everything by now, so one check covers both. A
+        // render that wrote nothing usable returned Ok with a file nobody could use,
+        // and a host told "export finished" had no way to know better (#1918).
+        check_rendered(
+            encoder.video_frames_pushed(),
+            encoder.audio_samples_pushed(),
+            !video_tracks.is_empty(),
+            has_audio,
+        )?;
+
         encoder.finish().map_err(TimelineError::Encode)?;
 
         log::info!(
@@ -1361,6 +1388,32 @@ fn is_still_source(format: &str, frame_count: Option<u64>) -> bool {
     let image_demuxer = format == "image2" || format.ends_with("_pipe");
     let at_most_one_frame = frame_count.is_none_or(|n| n <= 1);
     image_demuxer && at_most_one_frame
+}
+
+/// Refuses a render that wrote nothing usable (#1918): no video frames where the
+/// timeline has video tracks, no samples where it has sound, or nothing at all.
+fn check_rendered(
+    video_frames: u64,
+    audio_samples: u64,
+    expected_video: bool,
+    expected_audio: bool,
+) -> Result<(), TimelineError> {
+    let missing_video = expected_video && video_frames == 0;
+    let missing_audio = expected_audio && audio_samples == 0;
+    if !missing_video && !missing_audio && video_frames + audio_samples > 0 {
+        return Ok(());
+    }
+    let expected = match (expected_video, expected_audio) {
+        (true, true) => "video and sound",
+        (true, false) => "video",
+        (false, true) => "sound",
+        (false, false) => "no active clips",
+    };
+    Err(TimelineError::EmptyOutput {
+        video_frames,
+        audio_samples,
+        expected: expected.to_string(),
+    })
 }
 
 /// How long the composition is: the latest point any active video clip reaches.
@@ -2817,6 +2870,29 @@ mod tests {
                 .iter()
                 .any(|s| matches!(s, FilterStep::RotateAnimated { .. }))
         );
+    }
+
+    #[test]
+    fn check_rendered_should_refuse_what_is_missing() {
+        // Mutation: dropping any of the three conditions accepts its row.
+        let refused = |v, a, ev, ea| {
+            matches!(
+                check_rendered(v, a, ev, ea),
+                Err(TimelineError::EmptyOutput { .. })
+            )
+        };
+        assert!(
+            refused(0, 48_000, true, true),
+            "no video where the timeline has it"
+        );
+        assert!(
+            refused(30, 0, true, true),
+            "no sound where the timeline has it"
+        );
+        assert!(refused(0, 0, false, false), "nothing at all");
+        assert!(!refused(30, 0, true, false), "no sound expected");
+        assert!(!refused(0, 48_000, false, true), "audio only");
+        assert!(!refused(30, 48_000, true, true));
     }
 
     #[cfg(feature = "preview")]
