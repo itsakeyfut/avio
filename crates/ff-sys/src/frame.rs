@@ -545,6 +545,22 @@ impl Frame {
     }
 }
 
+/// Whether pixels of `format` carry an alpha channel; `false` for a format with no
+/// pixel descriptor.
+#[must_use]
+pub fn pix_fmt_has_alpha(format: crate::AVPixelFormat) -> bool {
+    // SAFETY: `av_pix_fmt_desc_get` takes the format by value and returns a pointer
+    //         into FFmpeg's static descriptor table, or null for an unknown format.
+    let desc = unsafe { ffi_av_pix_fmt_desc_get(format) };
+    if desc.is_null() {
+        return false;
+    }
+    // SAFETY: `desc` is non-null (checked) and points into the static table;
+    //         `flags` is a plain field.
+    let flags = unsafe { (*desc).flags };
+    flags & u64::from(crate::AV_PIX_FMT_FLAG_ALPHA) != 0
+}
+
 /// Returns the pixel height of video plane `plane` for `format`, or `None` if
 /// the format has no pixel descriptor.
 ///
@@ -586,6 +602,17 @@ unsafe impl Send for Frame {}
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn pix_fmt_has_alpha_should_read_the_descriptor() {
+        assert!(pix_fmt_has_alpha(crate::AVPixelFormat_AV_PIX_FMT_RGBA));
+        assert!(pix_fmt_has_alpha(
+            crate::AVPixelFormat_AV_PIX_FMT_YUVA444P12LE
+        ));
+        assert!(!pix_fmt_has_alpha(crate::AVPixelFormat_AV_PIX_FMT_YUV420P));
+        // No descriptor: not a format at all.
+        assert!(!pix_fmt_has_alpha(crate::AVPixelFormat_AV_PIX_FMT_NONE));
+    }
     use super::*;
 
     #[test]

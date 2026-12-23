@@ -224,6 +224,11 @@ pub const AV_DISPOSITION_ATTACHED_PIC: u32 = 0x0400;
 pub const AV_INPUT_BUFFER_PADDING_SIZE: u32 = 64;
 pub const AV_PKT_FLAG_KEY: u32 = 1;
 
+#[must_use]
+pub fn pix_fmt_has_alpha(_format: AVPixelFormat) -> bool {
+    false
+}
+
 pub const AVChannelOrder_AV_CHANNEL_ORDER_UNSPEC: AVChannelOrder = 0;
 pub const AVChannelOrder_AV_CHANNEL_ORDER_NATIVE: AVChannelOrder = 1;
 
