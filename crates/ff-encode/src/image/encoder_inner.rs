@@ -69,6 +69,8 @@ struct ImageEncoderInner {
     dst_width: u32,
     dst_height: u32,
     pix_fmt: AVPixelFormat,
+    /// Whether the stream is tagged full range, which the conversion has to write.
+    full_range: bool,
 }
 
 impl ImageEncoderInner {
@@ -134,6 +136,7 @@ impl ImageEncoderInner {
             dst_width,
             dst_height,
             pix_fmt,
+            full_range: codec_id == AVCodecID_AV_CODEC_ID_MJPEG,
         };
 
         let stream_idx = inner
@@ -150,7 +153,7 @@ impl ImageEncoderInner {
         // "deprecated pixel format used" warnings that appear when using the
         // deprecated YUVJ420P format. Using YUV420P + AVCOL_RANGE_JPEG is the
         // recommended replacement since FFmpeg 5.x.
-        if codec_id == AVCodecID_AV_CODEC_ID_MJPEG {
+        if inner.full_range {
             inner
                 .codec_ctx
                 .set_color_range(AVColorRange_AVCOL_RANGE_JPEG);
@@ -220,6 +223,21 @@ impl ImageEncoderInner {
                 )
                 .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?,
             );
+            // The codec context is tagged full range for MJPEG, so the conversion has
+            // to write full-range values; left at its limited default, a JPEG's
+            // levels were squeezed while the file said full range (#2009). A YUV
+            // input is read in the range it is tagged with, or a full-range frame
+            // would be expanded a second time. Neither call changes an RGB side.
+            if let Some(ctx) = self.sws_ctx.as_mut() {
+                if src.color_range() == ff_format::ColorRange::Full {
+                    ctx.set_input_range(true)
+                        .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
+                }
+                if self.full_range {
+                    ctx.set_output_range(true)
+                        .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?;
+                }
+            }
 
             let src_planes: Vec<&[u8]> = src.planes().iter().map(|p| p.data()).collect();
             let src_strides: Vec<i32> = src.strides().iter().map(|&s| s as i32).collect();
@@ -626,6 +644,7 @@ mod tests {
             dst_width: 0,
             dst_height: 0,
             pix_fmt: ff_sys::AVPixelFormat_AV_PIX_FMT_NONE,
+            full_range: false,
         };
         drop(inner);
     }

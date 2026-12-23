@@ -494,3 +494,66 @@ fn encoder_drop_without_encode_should_not_panic() {
         Err(e) => println!("Skipping: {e}"),
     }
 }
+
+#[test]
+fn encode_jpeg_should_keep_the_levels_it_was_given() {
+    // A JPEG is tagged full range, so a grey frame has to decode to its own level.
+    // Mutation: leaving the conversion's output range at limited writes 224 as
+    // 208 (#2009). The decoder reads the file as full range on both sides.
+    for level in [16u8, 224] {
+        let path = test_output_path(&format!("test_image_level_{level}.jpg"));
+        let _guard = FileGuard::new(path.clone());
+        let grey: Vec<u8> = (0..64 * 64)
+            .flat_map(|_| [level, level, level, 255])
+            .collect();
+        let frame = ff_format::VideoFrame::from_rgba(64, 64, grey).unwrap();
+        if let Err(e) = ImageEncoder::create(&path)
+            .build()
+            .and_then(|encoder| encoder.encode(&frame))
+        {
+            println!("Skipping: {e}");
+            return;
+        }
+        let decoded = ff_decode::VideoDecoder::open(&path)
+            .output_format(PixelFormat::Rgba)
+            .build()
+            .unwrap()
+            .decode_one()
+            .unwrap()
+            .unwrap();
+        let got = decoded.plane(0).unwrap()[(32 * 64 + 32) * 4];
+        assert!(got.abs_diff(level) <= 2, "level {level} decoded as {got}");
+    }
+}
+
+#[test]
+fn encode_jpeg_should_read_a_full_range_yuv_frame_as_full_range() {
+    // A full-range yuv444p frame converts to the JPEG's yuv420p. Mutation: reading
+    // the input at swscale's limited default expands it a second time, so 224
+    // comes out about 242 and 16 as 0.
+    for level in [16u8, 224] {
+        let path = test_output_path(&format!("test_image_full_yuv_{level}.jpg"));
+        let _guard = FileGuard::new(path.clone());
+        let mut frame = ff_format::VideoFrame::empty(64, 64, PixelFormat::Yuv444p).unwrap();
+        for (plane, value) in [(0, level), (1, 128), (2, 128)] {
+            frame.plane_mut(plane).unwrap().fill(value);
+        }
+        frame.set_color_range(ff_format::ColorRange::Full);
+        if let Err(e) = ImageEncoder::create(&path)
+            .build()
+            .and_then(|encoder| encoder.encode(&frame))
+        {
+            println!("Skipping: {e}");
+            return;
+        }
+        let decoded = ff_decode::VideoDecoder::open(&path)
+            .output_format(PixelFormat::Rgba)
+            .build()
+            .unwrap()
+            .decode_one()
+            .unwrap()
+            .unwrap();
+        let got = decoded.plane(0).unwrap()[(32 * 64 + 32) * 4];
+        assert!(got.abs_diff(level) <= 2, "level {level} decoded as {got}");
+    }
+}

@@ -66,6 +66,26 @@ impl ScaleContext {
     /// Returns an [`AvError`] when libswscale rejects the change: the formats are
     /// unsupported, or an intermediate context could not be set up.
     pub fn set_input_range(&mut self, full: bool) -> Result<(), AvError> {
+        self.set_ranges(Some(full), None)
+    }
+
+    /// Tells the context which range to write a YUV output in: full (`pc`, 0-255)
+    /// or limited (`tv`, 16-235). Without this a context writes a plain YUV output
+    /// limited, which an encoder that tags its stream full range then mislabels.
+    /// The matrix, the input range and the picture adjustments are kept as they
+    /// are. A context whose output is not YUV has no output range: the call
+    /// succeeds and changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`AvError`] when libswscale rejects the change: the formats are
+    /// unsupported, or an intermediate context could not be set up.
+    pub fn set_output_range(&mut self, full: bool) -> Result<(), AvError> {
+        self.set_ranges(None, Some(full))
+    }
+
+    /// Sets the input and/or output range, keeping every other colourspace detail.
+    fn set_ranges(&mut self, input: Option<bool>, output: Option<bool>) -> Result<(), AvError> {
         let mut inv_table: *mut c_int = std::ptr::null_mut();
         let mut table: *mut c_int = std::ptr::null_mut();
         let (mut src_range, mut dst_range) = (0, 0);
@@ -92,9 +112,9 @@ impl ScaleContext {
             crate::sws_setColorspaceDetails(
                 ctx,
                 inv_table,
-                c_int::from(full),
+                input.map_or(src_range, c_int::from),
                 table,
-                dst_range,
+                output.map_or(dst_range, c_int::from),
                 brightness,
                 contrast,
                 saturation,
@@ -352,6 +372,69 @@ mod tests {
         // SAFETY: both frames are get_buffer'd RGB24 at the context geometry.
         let out_h = unsafe { ctx.scale_frames(&src, &mut dst) }.expect("scaling should succeed");
         assert_eq!(out_h, 32, "should process all 32 output rows");
+    }
+
+    #[test]
+    fn each_range_setter_should_keep_the_other_range() {
+        // Full in and full out leaves a luma of 235 as it is; if either setter reset
+        // the other side to limited, it would come out 255 or 218. The output is
+        // yuv444p because a same-format context copies and ignores both ranges.
+        let luma_through = |input_first: bool| {
+            let (w, h) = (16i32, 16i32);
+            let yuv = |format, fill: bool| {
+                let mut f = Frame::new().expect("frame allocation should succeed");
+                f.set_format(format);
+                f.set_width(w);
+                f.set_height(h);
+                f.get_buffer(0).expect("buffer alloc should succeed");
+                if fill {
+                    // SAFETY: `f` has get_buffer'd yuv420p planes of `linesize * rows`
+                    // bytes, the chroma planes at half the height.
+                    unsafe {
+                        let p = f.as_mut_ptr();
+                        for (plane, val, rows) in [(0, 235u8, h), (1, 128, h / 2), (2, 128, h / 2)]
+                        {
+                            let size = (*p).linesize[plane] as usize * rows as usize;
+                            std::ptr::write_bytes((*p).data[plane], val, size);
+                        }
+                    }
+                }
+                f
+            };
+            let src = yuv(crate::AVPixelFormat_AV_PIX_FMT_YUV420P, true);
+            let mut dst = yuv(crate::AVPixelFormat_AV_PIX_FMT_YUV444P, false);
+            let mut ctx = ScaleContext::new(
+                w,
+                h,
+                crate::AVPixelFormat_AV_PIX_FMT_YUV420P,
+                w,
+                h,
+                crate::AVPixelFormat_AV_PIX_FMT_YUV444P,
+                crate::swscale::scale_flags::BILINEAR,
+            )
+            .expect("context creation should succeed");
+            if input_first {
+                ctx.set_input_range(true).expect("input range");
+                ctx.set_output_range(true).expect("output range");
+            } else {
+                ctx.set_output_range(true).expect("output range");
+                ctx.set_input_range(true).expect("input range");
+            }
+            // SAFETY: both frames are get_buffer'd at the context's formats and geometry.
+            unsafe { ctx.scale_frames(&src, &mut dst) }.expect("scaling should succeed");
+            // SAFETY: `dst` is a get_buffer'd yuv444p frame; row 8 is inside plane 0.
+            unsafe {
+                let p = dst.as_ptr();
+                *(*p).data[0].add(8 * (*p).linesize[0] as usize + 8)
+            }
+        };
+        for input_first in [true, false] {
+            let luma = luma_through(input_first);
+            assert!(
+                luma.abs_diff(235) <= 1,
+                "luma {luma}, input set first: {input_first}"
+            );
+        }
     }
 
     #[test]
