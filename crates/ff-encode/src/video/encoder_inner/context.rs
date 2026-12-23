@@ -236,6 +236,29 @@ impl VideoEncoderInner {
             codec_ctx.set_pix_fmt(pixel_format_to_av(*fmt));
         }
 
+        // The format has to be one the encoder accepts, or `avcodec_open2` fails with a
+        // bare EINVAL (#1808). A format the caller asked for is refused by name; with
+        // none asked for, an encoder that cannot take the yuv420p default gets its own
+        // first choice, which is how ProRes gets 10-bit 4:2:2 without being told.
+        if let Some(supported) = selected_codec.supported_pixel_formats()
+            && !supported.contains(&codec_ctx.pix_fmt())
+        {
+            if let (None, Some(&first)) = (pixel_format, supported.first()) {
+                codec_ctx.set_pix_fmt(first);
+            } else {
+                let name = |f: ff_sys::AVPixelFormat| format!("{:?}", from_av_pixel_format(f));
+                return Err(EncodeError::PixelFormatUnsupported {
+                    encoder: encoder_name.clone(),
+                    format: name(codec_ctx.pix_fmt()),
+                    supported: supported
+                        .iter()
+                        .map(|&f| name(f))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                });
+            }
+        }
+
         if self.hdr10_metadata.is_some() {
             codec_ctx.set_color_primaries(ff_sys::AVColorPrimaries_AVCOL_PRI_BT2020);
             codec_ctx.set_color_trc(ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_SMPTEST2084);

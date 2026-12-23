@@ -39,6 +39,18 @@ pub enum EncodeError {
         reason: String,
     },
 
+    /// The encoder does not accept the pixel format asked for (#1808), refused
+    /// before the encoder is opened rather than as a bare `EINVAL` from `FFmpeg`.
+    #[error("encoder {encoder} does not accept pixel format {format}; it accepts {supported}")]
+    PixelFormatUnsupported {
+        /// The encoder that refused it.
+        encoder: String,
+        /// The pixel format asked for.
+        format: String,
+        /// The formats the encoder accepts, comma-separated.
+        supported: String,
+    },
+
     /// Invalid configuration
     #[error("Invalid configuration: {reason}")]
     InvalidConfig {
@@ -177,6 +189,7 @@ impl MediaError for EncodeError {
             | Self::NoSuitableEncoder { .. }
             | Self::EncodingFailed { .. }
             | Self::InvalidConfig { .. }
+            | Self::PixelFormatUnsupported { .. }
             | Self::HwEncoderUnavailable { .. }
             | Self::EncoderUnavailable { .. }
             | Self::MuxingFailed { .. }
