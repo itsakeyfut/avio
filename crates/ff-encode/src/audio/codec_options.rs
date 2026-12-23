@@ -13,6 +13,7 @@
 /// `AudioEncoderBuilder::audio_codec()`.  A mismatch is silently ignored
 /// (the options are not applied).
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum AudioCodecOptions {
     /// Opus (libopus) encoding options.
     Opus(OpusOptions),
@@ -49,6 +50,7 @@ impl Default for OpusOptions {
 
 /// Opus encoder application mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum OpusApplication {
     /// Optimised for general audio (music, speech mix). Default.
     #[default]
@@ -98,6 +100,7 @@ impl Default for AacOptions {
 
 /// AAC encoding profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum AacProfile {
     /// AAC-LC (Low Complexity) — widest compatibility. Default.
     #[default]

@@ -7,6 +7,7 @@ use thiserror::Error;
 
 /// Errors that can occur during preview and proxy operations.
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum PreviewError {
     /// The media file was not found at the specified path.
     #[error("file not found: path={path}")]

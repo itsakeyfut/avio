@@ -6,6 +6,7 @@ use thiserror::Error;
 /// Errors that can occur during stream-copy remuxing (trim, audio replace /
 /// extract / add).
 #[derive(Error, Debug)]
+#[non_exhaustive]
 pub enum RemuxError {
     /// A configuration value is missing or invalid.
     #[error("invalid configuration: {reason}")]

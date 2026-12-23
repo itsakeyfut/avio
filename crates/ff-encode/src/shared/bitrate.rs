@@ -5,6 +5,7 @@ pub const CRF_MAX: u32 = 51;
 ///
 /// Passed to [`crate::VideoEncoderBuilder::bitrate_mode`].
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum BitrateMode {
     /// Constant bitrate in bits per second.
     Cbr(u64),

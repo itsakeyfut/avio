@@ -419,6 +419,7 @@ impl fmt::Display for AudioCodec {
 ///
 /// Note: No `Copy` or `Default` derive because `Other(String)` is not `Copy`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum SubtitleCodec {
     /// `SubRip` / SRT — text-based timed subtitles
     Srt,

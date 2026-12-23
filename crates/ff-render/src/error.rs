@@ -1,6 +1,7 @@
 use ff_format::{ErrorSeverity, MediaError};
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum RenderError {
     #[error("GPU device creation failed: {message}")]
     DeviceCreation { message: String },

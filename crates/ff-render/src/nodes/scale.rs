@@ -2,6 +2,7 @@ use super::RenderNodeCpu;
 
 /// Resampling algorithm for [`ScaleNode`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ScaleAlgorithm {
     /// Bilinear — fast, good quality for moderate scaling (default).
     #[default]

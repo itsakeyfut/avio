@@ -26,6 +26,7 @@ use crate::error::PreviewError;
 /// | `Quarter` | 4       | 480×270     |
 /// | `Eighth`  | 8       | 240×136     |
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ProxyResolution {
     /// 1/2 of the original dimensions (e.g. 1920×1080 → 960×540).
     Half,

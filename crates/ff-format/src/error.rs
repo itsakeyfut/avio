@@ -61,6 +61,7 @@ use crate::{PixelFormat, Rational, SampleFormat};
 /// assert!(error.to_string().contains("out of bounds"));
 /// ```
 #[derive(Error, Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum FormatError {
     /// Invalid or unrecognized pixel format string.
     ///
@@ -262,6 +263,7 @@ impl FormatError {
 
 /// Error type for frame operations.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FrameError {
     /// The number of planes does not match the number of strides.
     MismatchedPlaneStride {
@@ -396,6 +398,7 @@ pub enum TimecodeError {
 
 /// Error type for subtitle parsing operations.
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum SubtitleError {
     /// I/O error reading a subtitle file.
     #[error("io error: {0}")]

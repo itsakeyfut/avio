@@ -49,6 +49,7 @@ use crate::nodes::RenderNodeCpu;
 /// for how those map onto `FFmpeg`'s `A` and `B`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(u32)]
+#[non_exhaustive]
 pub enum BlendMode {
     /// Overlay replaces base.
     #[default]

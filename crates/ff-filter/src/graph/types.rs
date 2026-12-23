@@ -144,6 +144,7 @@ pub enum YadifMode {
 /// [`super::FilterGraph::time_stretch_rubberband`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum PitchAlgo {
     /// Signal-processing path: `asetrate` + `atempo` (pitch) or `atempo`
     /// (time-stretch). Always available, but shifts formants.

@@ -18,6 +18,7 @@ use ff_format::{ErrorSeverity, MediaError};
 /// - **Configuration errors**: [`InvalidConfig`](Self::InvalidConfig) — missing or
 ///   invalid builder options, or not-yet-implemented stubs
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum StreamError {
     /// An encoding operation in the underlying `ff-encode` crate failed.
     ///

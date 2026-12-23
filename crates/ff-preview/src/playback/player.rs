@@ -31,6 +31,7 @@ pub(crate) const DECODED_SAMPLE_RATE: u32 = 48_000;
 
 /// Commands sent from [`PlayerHandle`] to [`PlayerRunner`] via a
 /// bounded sync channel (capacity 64).
+#[non_exhaustive]
 pub enum PlayerCommand {
     /// Resume playback (clear the paused flag).
     Play,

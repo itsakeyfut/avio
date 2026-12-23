@@ -43,6 +43,7 @@ pub enum FrameResult {
 /// Obtain the receiver via [`DecodeBuffer::seek_events`] and poll it with
 /// `try_recv()` (non-blocking) or `recv()` (blocking).
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum SeekEvent {
     /// The seek initiated by `seek_async` has completed.
     ///

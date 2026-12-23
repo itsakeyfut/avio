@@ -7,6 +7,7 @@ use thiserror::Error;
 /// Errors that can occur during media analysis (scene / silence / BPM /
 /// histogram / keyframe / black-frame / waveform).
 #[derive(Error, Debug)]
+#[non_exhaustive]
 pub enum AnalysisError {
     /// An analysis operation failed for a structural reason (e.g. a zero
     /// interval, a missing stream, or an unsupported format).

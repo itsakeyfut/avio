@@ -89,7 +89,7 @@ fn main() {
     let quality_str = match &bmode {
         BitrateMode::Cbr(bps) => format!("bitrate={bps}"),
         BitrateMode::Crf(q) => format!("crf={q}"),
-        BitrateMode::Vbr { .. } => "custom".to_string(),
+        _ => "custom".to_string(),
     };
 
     println!("Input:   {in_name}  {width}×{height}  {fps:.2} fps  {in_codec}");

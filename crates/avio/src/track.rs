@@ -17,6 +17,7 @@ use crate::ids::TrackId;
 
 /// A video-layer property that a [`TrackAutomation`] can animate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum VideoProperty {
     /// Horizontal position.
     X,
@@ -34,6 +35,7 @@ pub enum VideoProperty {
 
 /// An audio-track property that a [`TrackAutomation`] can animate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AudioProperty {
     /// Volume in dB.
     Volume,

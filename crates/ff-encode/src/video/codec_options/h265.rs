@@ -40,6 +40,7 @@ impl Default for H265Options {
 
 /// H.265 encoding profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum H265Profile {
     /// Main profile (8-bit, 4:2:0).
     #[default]

@@ -21,6 +21,7 @@ use ff_format::{Color, TextSpec};
 /// `ff-filter`'s `SolidSource` / `TextSource` (the same `color` / `drawtext`
 /// filters the export path uses), so preview matches export.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SceneSource {
     /// A decoded media file at this path.
     File(PathBuf),

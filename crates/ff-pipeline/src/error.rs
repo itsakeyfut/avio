@@ -18,6 +18,7 @@ use ff_format::{ErrorSeverity, MediaError};
 ///   [`Pipeline::run`](crate::Pipeline::run) when the progress callback returns `false`
 /// - **Availability**: [`FrameNotAvailable`](Self::FrameNotAvailable) — no frame at position
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum PipelineError {
     /// A decoding step failed.
     ///

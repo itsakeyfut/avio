@@ -26,6 +26,7 @@ use crate::HardwareAccel;
 /// - **Configuration errors**: [`InvalidOutputDimensions`](Self::InvalidOutputDimensions)
 /// - **Internal errors**: [`Ffmpeg`](Self::Ffmpeg), [`Io`](Self::Io)
 #[derive(Error, Debug)]
+#[non_exhaustive]
 pub enum DecodeError {
     /// File was not found at the specified path.
     ///

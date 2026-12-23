@@ -47,6 +47,7 @@ use crate::ids::{ClipId, GroupId, TrackKind};
 /// [`out_point`](Clip::out_point) to bound their duration.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum ClipSource {
     /// A media file on disk (video, audio, or image), decoded at render time.
     File(PathBuf),
@@ -91,6 +92,7 @@ impl ClipSource {
 /// leave `scale` at `1.0` when `fit` is set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum FitMode {
     /// Scale to *cover* the canvas (preserving aspect), cropping the overflow.
     Fill,

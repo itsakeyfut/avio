@@ -19,6 +19,7 @@ use crate::graph::types::Rgb;
 /// **generated** inline via the `color` filter source (and `drawtext` for text), so
 /// they render without any file or the lavfi demuxer.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum LayerSource {
     /// A media file opened via `movie=filename=<path>`.
     File(PathBuf),
