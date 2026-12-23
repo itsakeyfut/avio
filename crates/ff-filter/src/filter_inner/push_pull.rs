@@ -749,7 +749,7 @@ impl Drop for FilterGraphInner {
 /// the stream are `false`; a real error stays an error. Mapping it to "no frame"
 /// made a render that failed part-way end as if the programme had finished, and
 /// report success with a short file (#2014).
-fn sink_has_frame(
+pub(super) fn sink_has_frame(
     outcome: Result<ff_sys::BufferSinkOutcome, ff_sys::AvError>,
 ) -> Result<bool, FilterError> {
     match outcome {

@@ -21,6 +21,20 @@ pub(crate) fn linear_to_db(linear: f32) -> f32 {
     }
 }
 
+/// Whether a raw `av_buffersink_get_frame` code that is not a frame ends a drain
+/// cleanly. Waiting for input and the end of the stream do; any other code is an
+/// error, so a gain is never measured from part of the signal (#2018).
+fn drain_ended(ret: std::ffi::c_int) -> Result<(), FilterError> {
+    if ret == ff_sys::error_codes::EAGAIN || ret == ff_sys::error_codes::EOF {
+        Ok(())
+    } else {
+        Err(FilterError::Ffmpeg {
+            code: ret,
+            message: ff_sys::av_error_string(ret),
+        })
+    }
+}
+
 /// What pass 1 of the two-pass loudness step measured.
 ///
 /// Each value comes from the last output frame of the `ebur128` graph, which
@@ -196,12 +210,14 @@ pub(super) unsafe fn run_ebur128_graph(
     loop {
         let raw_frame = ff_sys::av_frame_alloc();
         if raw_frame.is_null() {
-            break;
+            // Ending here would measure from part of the signal.
+            return Err(FilterError::ProcessFailed);
         }
         let ret = ff_sys::av_buffersink_get_frame(sink_ctx, raw_frame);
         if ret < 0 {
             let mut ptr = raw_frame;
             ff_sys::av_frame_free(std::ptr::addr_of_mut!(ptr));
+            drain_ended(ret)?;
             break;
         }
         // SAFETY: `raw_frame` is a frame `av_buffersink_get_frame` just filled, and
@@ -372,16 +388,14 @@ pub(super) unsafe fn run_volume_graph(
     ff_sys::av_buffersrc_close(src_ctx, ff_sys::AV_NOPTS_VALUE, 0u32);
 
     // Drain all corrected output frames. The owned frame frees itself each
-    // iteration; NeedMore / Drained / Err all end the drain.
+    // iteration; waiting for input and the end of the stream end the drain, and a
+    // real error is returned rather than read as the end of the signal (#2018).
     let mut output = Vec::new();
     loop {
         let Ok(mut frame) = ff_sys::Frame::new() else {
-            break;
+            return Err(FilterError::ProcessFailed);
         };
-        if !matches!(
-            ff_sys::buffersink_get_frame(sink_ctx, &mut frame),
-            Ok(ff_sys::BufferSinkOutcome::Frame)
-        ) {
+        if !super::push_pull::sink_has_frame(ff_sys::buffersink_get_frame(sink_ctx, &mut frame))? {
             break;
         }
         if let Ok(af) = convert::av_frame_to_audio_frame(&frame) {
@@ -521,12 +535,14 @@ pub(super) unsafe fn run_astats_graph(
     loop {
         let raw_frame = ff_sys::av_frame_alloc();
         if raw_frame.is_null() {
-            break;
+            // Ending here would measure from part of the signal.
+            return Err(FilterError::ProcessFailed);
         }
         let ret = ff_sys::av_buffersink_get_frame(sink_ctx, raw_frame);
         if ret < 0 {
             let mut ptr = raw_frame;
             ff_sys::av_frame_free(std::ptr::addr_of_mut!(ptr));
+            drain_ended(ret)?;
             break;
         }
         // SAFETY: `(*raw_frame).metadata` is a valid `AVDictionary*` (may be null);
@@ -610,5 +626,22 @@ mod tests {
             f32::NEG_INFINITY,
             "a negative amplitude is not meaningful here and must not yield NaN"
         );
+    }
+}
+
+#[cfg(test)]
+mod drain_tests {
+    use super::*;
+
+    #[test]
+    fn drain_ended_should_keep_a_real_error() {
+        // Mutation: ending the drain on any negative code measures a gain from part
+        // of the signal and applies it to all of it.
+        assert!(drain_ended(ff_sys::error_codes::EAGAIN).is_ok());
+        assert!(drain_ended(ff_sys::error_codes::EOF).is_ok());
+        assert!(matches!(
+            drain_ended(-12),
+            Err(FilterError::Ffmpeg { code: -12, .. })
+        ));
     }
 }
