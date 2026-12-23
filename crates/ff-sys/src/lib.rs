@@ -95,7 +95,7 @@ pub use format_context::{
     ChapterRef, ChapterSpec, CodecParameters, InputFormatContext, OutputFormatContext, StreamRef,
 };
 #[cfg(not(docsrs))]
-pub use frame::Frame;
+pub use frame::{Frame, pix_fmt_has_alpha};
 #[cfg(not(docsrs))]
 pub use hwdevice::HwDeviceContext;
 pub use io_traits::{IoSink, IoSource};
