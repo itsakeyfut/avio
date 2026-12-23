@@ -175,6 +175,41 @@ impl EncoderConfig {
         }
     }
 
+    /// Refuses codec options built for another codec than
+    /// [`video_codec`](Self::video_codec).
+    ///
+    /// The encoder applies options by their variant, not by the codec it opens, so
+    /// H.265 options on an H.264 export set H.265's profile on libx264 and the export
+    /// reports success with a profile nobody asked for (#1888).
+    ///
+    /// # Errors
+    ///
+    /// [`EncodeError::InvalidConfig`] naming both.
+    pub fn check_codec_options(&self) -> Result<(), EncodeError> {
+        let Some(options) = &self.video_codec_options else {
+            return Ok(());
+        };
+        let matches = matches!(
+            (options, self.video_codec),
+            (VideoCodecOptions::H264(_), VideoCodec::H264)
+                | (VideoCodecOptions::H265(_), VideoCodec::H265)
+                | (VideoCodecOptions::Av1(_), VideoCodec::Av1)
+                | (VideoCodecOptions::Av1Svt(_), VideoCodec::Av1Svt)
+                | (VideoCodecOptions::Vp9(_), VideoCodec::Vp9)
+                | (VideoCodecOptions::ProRes(_), VideoCodec::ProRes)
+                | (VideoCodecOptions::Dnxhd(_), VideoCodec::DnxHd)
+        );
+        if matches {
+            return Ok(());
+        }
+        Err(EncodeError::InvalidConfig {
+            reason: format!(
+                "codec options {options:?} do not belong to the video codec {:?}",
+                self.video_codec
+            ),
+        })
+    }
+
     /// Returns an [`EncoderConfigBuilder`] with sensible defaults:
     /// H.264 video, AAC audio, CRF 23, no resolution/framerate override, software encoding.
     #[must_use]

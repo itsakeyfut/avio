@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use avio::{Clip, EncoderConfig, Timeline, TimelineError};
-use ff_encode::{H264Options, VideoCodecOptions};
+use ff_encode::{H264Options, H264Profile, H265Options, VideoCodecOptions};
 use ff_filter::FilterError;
 use ff_format::{ColorPrimaries, ColorRange, ColorSpace, ColorTransfer};
 use fixtures::{FileGuard, make_source_file, test_output_path, write_tone_wav};
@@ -81,34 +81,51 @@ fn timeline(src: &Path, sound: Option<&Path>) -> Timeline {
     b.build().unwrap()
 }
 
-/// Renders `t` with `config`, `None` where this build cannot.
+/// Renders `t` with `config`, or `None` where this build cannot run the export at
+/// all. Whether it can is decided by a render with the default config; once that
+/// one succeeds, the configured render has to succeed too, so a setting that breaks
+/// the encode fails the test rather than skipping it.
 fn render(t: &Timeline, config: EncoderConfig, tag: &str) -> Option<(PathBuf, FileGuard)> {
-    let out = test_output_path(&format!("export_settings_{tag}.mp4"));
-    let guard = FileGuard::new(out.clone());
-    match t.clone().render_forcing_cpu(&out, config) {
-        Ok(()) => Some((out, guard)),
+    let baseline = test_output_path(&format!("export_settings_{tag}_baseline.mp4"));
+    let _gb = FileGuard::new(baseline.clone());
+    match t
+        .clone()
+        .render_forcing_cpu(&baseline, EncoderConfig::builder().build())
+    {
+        Ok(()) => {}
         Err(TimelineError::Filter(FilterError::BuildFailed)) => {
             println!("Skipping {tag}: the graph could not be built here");
-            None
+            return None;
         }
         Err(TimelineError::Encode(e)) => {
-            println!("Skipping {tag}: this build cannot encode it: {e}");
-            None
+            println!("Skipping {tag}: this build cannot encode the default export: {e}");
+            return None;
         }
-        Err(e) => panic!("{tag}: render failed: {e}"),
+        Err(e) => panic!("{tag}: the default render failed: {e}"),
     }
+    let out = test_output_path(&format!("export_settings_{tag}.mp4"));
+    let guard = FileGuard::new(out.clone());
+    t.clone()
+        .render_forcing_cpu(&out, config)
+        .unwrap_or_else(|e| panic!("{tag}: the configured render failed: {e}"));
+    Some((out, guard))
+}
+
+/// Where the first `atom` starts in `file`.
+fn atom_at(file: &[u8], atom: &[u8; 4]) -> Option<usize> {
+    file.windows(4).position(|w| w == atom)
 }
 
 #[test]
 fn colour_tags_should_be_written_to_the_video_stream() {
-    // Mutation: not passing a tag to the encoder leaves the stream unspecified.
+    // Mutation: not passing a tag to the encoder leaves it unspecified.
     let Some((src, _g)) = source("colour") else {
         return;
     };
     let config = EncoderConfig::builder()
         .color(
             ColorPrimaries::Bt709,
-            ColorTransfer::Bt709,
+            ColorTransfer::Smpte170m,
             ColorSpace::Bt709,
             ColorRange::Limited,
         )
@@ -121,11 +138,12 @@ fn colour_tags_should_be_written_to_the_video_stream() {
     assert_eq!(video.color_primaries(), ColorPrimaries::Bt709);
     assert_eq!(video.color_space(), ColorSpace::Bt709);
     assert_eq!(video.color_range(), ColorRange::Limited);
-}
-
-/// Where the first `atom` starts in `file`.
-fn atom_at(file: &[u8], atom: &[u8; 4]) -> Option<usize> {
-    file.windows(4).position(|w| w == atom)
+    // The probe reads no transfer, so it is read off the MP4 `colr` atom: `nclx`, then
+    // primaries, transfer and matrix as big-endian codes (1 = BT.709, 6 = SMPTE 170M).
+    // A transfer that differs from the others also shows a swapped argument.
+    let bytes = std::fs::read(&out).unwrap();
+    let colr = atom_at(&bytes, b"colr").expect("a colr atom");
+    assert_eq!(&bytes[colr + 4..colr + 14], b"nclx\x00\x01\x00\x06\x00\x01");
 }
 
 #[test]
@@ -167,6 +185,7 @@ fn codec_options_should_reach_the_encoder() {
     // between them, so a group of one frame makes the file several times larger.
     // Mutation: not passing the options keeps the default group of 250.
     let Some((src, _g)) = textured_source("gop") else {
+        println!("Skipping: this build cannot write the lossless source");
         return;
     };
     let t = timeline(&src, None);
@@ -211,6 +230,7 @@ fn audio_bitrate_should_reach_the_encoder() {
         measured
     };
     let (Some(low), Some(high)) = (rate(48_000, "abr_low"), rate(256_000, "abr_high")) else {
+        println!("Skipping: the export or its bitrate could not be read here");
         return;
     };
     assert!(
@@ -257,4 +277,56 @@ fn a_range_tag_should_replace_the_encoders_own() {
     };
     let info = ff_probe::open(&out).unwrap();
     assert_eq!(info.video_streams()[0].color_range(), ColorRange::Full);
+}
+
+#[test]
+fn a_profile_and_level_should_be_written_to_the_stream() {
+    // Read off the `avcC` record: profile at +5, level at +7 from the atom's name.
+    // Mutation: not passing the options writes the default High profile.
+    let Some((src, _g)) = source("profile") else {
+        return;
+    };
+    let options = VideoCodecOptions::H264(H264Options {
+        profile: H264Profile::Baseline,
+        level: Some(30),
+        bframes: 0,
+        ..H264Options::default()
+    });
+    let config = EncoderConfig::builder()
+        .video_codec_options(options)
+        .build();
+    let Some((out, _go)) = render(&timeline(&src, None), config, "profile") else {
+        return;
+    };
+    let bytes = std::fs::read(&out).unwrap();
+    let avcc = atom_at(&bytes, b"avcC").expect("an avcC record");
+    assert_eq!(
+        (bytes[avcc + 5], bytes[avcc + 7]),
+        (66, 30),
+        "Baseline at level 3.0"
+    );
+}
+
+#[test]
+fn codec_options_of_another_codec_should_be_refused() {
+    // H.265 options on an H.264 export would set H.265's profile on libx264 and
+    // report success. Mutation: no check renders it.
+    let Some((src, _g)) = source("mismatch") else {
+        return;
+    };
+    let config = EncoderConfig::builder()
+        .video_codec_options(VideoCodecOptions::H265(H265Options::default()))
+        .build();
+    let out = test_output_path("export_settings_mismatch.mp4");
+    let _go = FileGuard::new(out.clone());
+    let result = timeline(&src, None).render_forcing_cpu(&out, config);
+    assert!(
+        matches!(
+            result,
+            Err(TimelineError::Encode(
+                ff_encode::EncodeError::InvalidConfig { .. }
+            ))
+        ),
+        "{result:?}"
+    );
 }

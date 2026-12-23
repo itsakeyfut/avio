@@ -661,3 +661,53 @@ fn pipeline_requested_audio_rate_should_reach_the_file() {
     };
     assert_eq!(audio.sample_rate(), 32_000);
 }
+
+#[test]
+fn transcode_should_carry_the_configs_output_settings() {
+    // The pipeline builds its own encoder. Mutation: not handing it the config's
+    // output settings writes neither the tag nor the front-loaded index.
+    let input = test_video_path();
+    if !input.exists() {
+        println!("Skipping: test asset not found at {input:?}");
+        return;
+    }
+    let output = test_output_path("pipeline_run_output_settings.mp4");
+    let _guard = FileGuard::new(output.clone());
+    let config = EncoderConfig::builder()
+        .video_codec(VideoCodec::Mpeg4)
+        .audio_codec(AudioCodec::Aac)
+        .bitrate_mode(BitrateMode::Cbr(1_000_000))
+        .resolution(320, 240)
+        .framerate(24.0)
+        .faststart()
+        .metadata("title", "From The Config")
+        .build();
+    let pipeline = match Pipeline::builder()
+        .input(input.to_str().unwrap())
+        .output(output.to_str().unwrap(), config)
+        .build()
+    {
+        Ok(p) => p,
+        Err(e) => {
+            println!("Skipping: build failed: {e}");
+            return;
+        }
+    };
+    match pipeline.run() {
+        Ok(()) => {}
+        Err(PipelineError::Encode(e)) => {
+            println!("Skipping: encoder unavailable: {e}");
+            return;
+        }
+        Err(PipelineError::Decode(e)) => {
+            println!("Skipping: decoder unavailable: {e}");
+            return;
+        }
+        Err(e) => panic!("unexpected error: {e}"),
+    }
+    let bytes = std::fs::read(&output).unwrap();
+    let at = |atom: &[u8; 4]| bytes.windows(4).position(|w| w == atom).unwrap();
+    assert!(at(b"moov") < at(b"mdat"), "faststart puts the index first");
+    let info = ff_probe::open(&output).unwrap();
+    assert_eq!(info.metadata_value("title"), Some("From The Config"));
+}

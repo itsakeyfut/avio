@@ -1012,6 +1012,9 @@ impl Timeline {
             None
         };
 
+        config
+            .check_codec_options()
+            .map_err(TimelineError::Encode)?;
         let hw = hwaccel_to_hardware_encoder(config.hardware);
         // The pass-through settings first: they borrow `config`, and the bitrate mode
         // is moved out of it after.

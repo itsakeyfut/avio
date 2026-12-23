@@ -116,6 +116,7 @@ impl Pipeline {
 
         // Build encoder, adding audio track only when the first input has audio.
         enc_config.check_audio_layout()?;
+        enc_config.check_codec_options()?;
         let hw = hwaccel_to_hardware_encoder(enc_config.hardware);
         // The pass-through settings first: they borrow `enc_config`, and the bitrate
         // mode is moved out of it after.
