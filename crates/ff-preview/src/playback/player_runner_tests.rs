@@ -561,7 +561,7 @@ fn seek_should_deliver_seek_completed_event_via_poll_event() {
             Some(PlayerEvent::SeekCompleted(pts)) => break Ok(pts),
             Some(PlayerEvent::Eof) => break Err("Eof"),
             Some(PlayerEvent::Error(_)) => break Err("Error"),
-            Some(PlayerEvent::PositionUpdate(_)) => {} // skip pre-seek updates
+            Some(PlayerEvent::PositionUpdate(_) | PlayerEvent::LayoutRejected { .. }) => {} // skip pre-seek updates
             None => {}
         }
         if Instant::now() > deadline {

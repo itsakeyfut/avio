@@ -43,6 +43,10 @@ pub struct SceneRunner {
     /// Dedicated audio-only clips (from A1, A2, … tracks). Each is started and
     /// stopped as the playhead crosses its timeline window.
     pub(super) audio_only_tracks: Vec<AudioOnlyTrack>,
+    /// Every audio placement's source at open, per track, including the ones skipped
+    /// for having no sound, so a live update can tell a reorder or a mute from a
+    /// change of timing (#2021).
+    pub(super) audio_layout: Vec<Vec<std::path::PathBuf>>,
     /// Index of the clip currently being decoded and presented.
     pub(super) active: usize,
     /// Non-`None` while a crossfade transition is in progress.
@@ -462,7 +466,12 @@ impl SceneRunner {
                     PlayerCommand::SetAvOffset(_) => {} // audio timing is system-clock driven
                     PlayerCommand::UpdateLayout(scene) => {
                         if let Err(e) = self.update_layout_in_place(&scene, self.resume_pts) {
+                            // The host is told, not just the log: an update it believes
+                            // applied would leave the preview playing the old layout.
                             log::warn!("timeline layout update ignored: {e}");
+                            let _ = self.event_tx.try_send(PlayerEvent::LayoutRejected {
+                                reason: e.to_string(),
+                            });
                         }
                     }
                 }

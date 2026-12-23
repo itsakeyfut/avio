@@ -753,6 +753,11 @@ impl ScenePlayer {
             clips: clip_states,
             overlay_layers,
             audio_only_tracks,
+            audio_layout: scene
+                .audio_tracks
+                .iter()
+                .map(|t| t.placements.iter().map(|p| p.source.clone()).collect())
+                .collect(),
             active: 0,
             transition: None,
             cmd_rx,

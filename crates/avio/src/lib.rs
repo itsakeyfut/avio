@@ -188,9 +188,9 @@ pub use ff_pipeline::{EncoderConfig, EncoderConfigBuilder, Progress};
 mod player;
 #[cfg(feature = "preview")]
 pub use ff_preview::{
-    FrameSink, Pacing, PlayerHandle, PreviewCompositor, PreviewError, RgbaFrame, RgbaSink, Scene,
-    SceneAudioPlacement, SceneAudioTrack, ScenePlacement, SceneRunner, SceneSource,
-    SceneVideoTrack,
+    FrameSink, Pacing, PlayerEvent, PlayerHandle, PreviewCompositor, PreviewError, RgbaFrame,
+    RgbaSink, Scene, SceneAudioPlacement, SceneAudioTrack, ScenePlacement, SceneRunner,
+    SceneSource, SceneVideoTrack,
 };
 #[cfg(feature = "preview")]
 pub use player::TimelinePlayer;

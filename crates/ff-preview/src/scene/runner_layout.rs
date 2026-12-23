@@ -109,30 +109,54 @@ impl SceneRunner {
             }
         }
 
-        // Overlay and audio clips placed by frame index had their decoders and
-        // stretches set up for that rate; a change of it is refused here, before any
-        // state changes, like a change on V1.
-        if v_tracks.len().saturating_sub(1) == self.overlay_layers.len() {
-            for (layer, v_track) in self.overlay_layers.iter().zip(v_tracks.iter().skip(1)) {
-                if v_track.placements.len() == layer.clips.len()
-                    && let Some(j) =
-                        v_track
-                            .placements
-                            .iter()
-                            .zip(&layer.clips)
-                            .position(|(p, c)| {
-                                p.frame_index_rate != c.frame_index_rate
-                                    || p.channel_route != c.channel_route
-                            })
-                {
-                    return Err(PreviewError::Ffmpeg {
-                        code: -1,
-                        message: format!(
-                            "overlay clip[{j}] frame timing or channel route mismatch"
-                        ),
-                    });
-                }
+        // A structural change is refused before any state changes (#2021). Overlay
+        // layers and audio tracks are matched by position below, so a reorder, a
+        // track emptied by a mute or a disable, or a clip swapped for another, would
+        // otherwise hand one layer another's timing and report success.
+        let structure = |what: String| PreviewError::Ffmpeg {
+            code: -1,
+            message: what,
+        };
+        let overlays = v_tracks.iter().skip(1);
+        if overlays.len() != self.overlay_layers.len() {
+            return Err(structure(format!(
+                "overlay track count changed: playing={} update={}",
+                self.overlay_layers.len(),
+                overlays.len()
+            )));
+        }
+        for (t, (layer, v_track)) in self.overlay_layers.iter().zip(overlays).enumerate() {
+            if v_track.placements.len() != layer.clips.len() {
+                return Err(structure(format!(
+                    "overlay track {t} clip count changed: playing={} update={}",
+                    layer.clips.len(),
+                    v_track.placements.len()
+                )));
             }
+            // Frame-index placement and channel routes set up the decoders, so a change
+            // of them is structural too.
+            if let Some(j) = v_track
+                .placements
+                .iter()
+                .zip(&layer.clips)
+                .position(|(p, c)| {
+                    p.source != c.source
+                        || p.frame_index_rate != c.frame_index_rate
+                        || p.channel_route != c.channel_route
+                })
+            {
+                return Err(structure(format!(
+                    "overlay track {t} clip {j} source, frame timing or channel route changed"
+                )));
+            }
+        }
+        let audio_layout: Vec<Vec<std::path::PathBuf>> = scene
+            .audio_tracks
+            .iter()
+            .map(|t| t.placements.iter().map(|p| p.source.clone()).collect())
+            .collect();
+        if audio_layout != self.audio_layout {
+            return Err(structure("audio tracks or their clips changed".to_string()));
         }
         let new_a_rates: Vec<LiveTiming> = scene
             .audio_tracks
@@ -147,10 +171,9 @@ impl SceneRunner {
                 },
             )
         {
-            return Err(PreviewError::Ffmpeg {
-                code: -1,
-                message: format!("audio clip[{i}] frame timing or channel route mismatch"),
-            });
+            return Err(structure(format!(
+                "audio clip[{i}] frame timing or channel route mismatch"
+            )));
         }
 
         // Canvas size for rebuilding generated held frames on a live resize.
