@@ -37,7 +37,7 @@ now a v1.0.0 prerequisite rather than something already done.
 
 ## v0.19.0 (superseded) — SMPTE Timecode & Advanced Metadata
 
-> Superseded. v0.19.0 became editing depth, delivery parity and the cost of an edit:
+> Superseded. v0.19.0 became editing depth, delivery parity and correct output:
 > see [`v0-19-0/ROADMAP.md`](v0-19-0/ROADMAP.md). Timecode did survive into it as
 > frame-exact addressing (#1827); the rest of this section is unscheduled.
 
@@ -228,7 +228,7 @@ so the crate remains usable without any ML runtime.
 ## Summary Timeline
 
 ```
-v0.19  Editing depth, delivery, edit cost     ← scoped: see v0-19-0/ROADMAP.md
+v0.19  Editing depth, delivery, correctness   ← scoped: see v0-19-0/ROADMAP.md
 v0.20  Alpha, canvas, and v0.19's remainder   ← scoped: see the v0.20.0 milestone
 v0.21  Multi-camera sync                      ← professional editing ③
 v0.22  WebRTC & ultra-low latency             ← distribution services ①
