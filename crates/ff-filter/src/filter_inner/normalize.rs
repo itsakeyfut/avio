@@ -210,7 +210,8 @@ pub(super) unsafe fn run_ebur128_graph(
     loop {
         let raw_frame = ff_sys::av_frame_alloc();
         if raw_frame.is_null() {
-            break;
+            // Ending here would measure from part of the signal.
+            return Err(FilterError::ProcessFailed);
         }
         let ret = ff_sys::av_buffersink_get_frame(sink_ctx, raw_frame);
         if ret < 0 {
@@ -392,7 +393,7 @@ pub(super) unsafe fn run_volume_graph(
     let mut output = Vec::new();
     loop {
         let Ok(mut frame) = ff_sys::Frame::new() else {
-            break;
+            return Err(FilterError::ProcessFailed);
         };
         if !super::push_pull::sink_has_frame(ff_sys::buffersink_get_frame(sink_ctx, &mut frame))? {
             break;
@@ -534,7 +535,8 @@ pub(super) unsafe fn run_astats_graph(
     loop {
         let raw_frame = ff_sys::av_frame_alloc();
         if raw_frame.is_null() {
-            break;
+            // Ending here would measure from part of the signal.
+            return Err(FilterError::ProcessFailed);
         }
         let ret = ff_sys::av_buffersink_get_frame(sink_ctx, raw_frame);
         if ret < 0 {

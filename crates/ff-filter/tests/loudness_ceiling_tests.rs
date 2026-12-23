@@ -77,10 +77,12 @@ fn peak_at_ceiling(true_peak_db: f32) -> Option<f32> {
                 }
             }
             Ok(None) => break,
-            Err(e) => {
+            // Only a build without the analysis filters is a skip.
+            Err(e @ ff_filter::FilterError::BuildFailed) => {
                 println!("Skipping: this build cannot run the analysis: {e}");
                 return None;
             }
+            Err(e) => panic!("the two-pass drain failed: {e}"),
         }
     }
 

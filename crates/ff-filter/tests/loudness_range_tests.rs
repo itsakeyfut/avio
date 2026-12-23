@@ -125,10 +125,12 @@ fn log_of_wide_range_run(target_lra: f32) -> Option<Vec<String>> {
         match graph.pull_audio() {
             Ok(Some(_)) => frames += 1,
             Ok(None) => break,
-            Err(e) => {
+            // Only a build without the analysis filters is a skip.
+            Err(e @ ff_filter::FilterError::BuildFailed) => {
                 println!("Skipping: pull_audio failed here: {e}");
                 return None;
             }
+            Err(e) => panic!("the two-pass drain failed: {e}"),
         }
     }
     if frames == 0 {
