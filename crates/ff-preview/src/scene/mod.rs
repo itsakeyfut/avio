@@ -244,7 +244,7 @@ impl ScenePlayer {
     /// # Errors
     ///
     /// Returns [`PreviewError`] when:
-    /// - the scene has no video tracks or the base track is empty,
+    /// - the scene has no video tracks, or nothing on any track to play,
     /// - a placement source file cannot be found or opened,
     /// - a placement cannot be probed for duration.
     #[allow(clippy::too_many_lines)]
@@ -273,6 +273,21 @@ impl ScenePlayer {
             source_range: Option<ff_format::ColorRange>,
         }
 
+        // An empty base track (muted, disabled, or shadowed by a solo) is played as
+        // a black base the length of the programme, with the other tracks over it,
+        // as the export shows it (#2022). Refusing it made a timeline the export
+        // renders impossible to preview.
+        let filled;
+        let scene = if scene
+            .video_tracks
+            .first()
+            .is_some_and(|t| t.placements.is_empty())
+        {
+            filled = with_black_base(scene)?;
+            &filled
+        } else {
+            scene
+        };
         let v_tracks = &scene.video_tracks;
         if v_tracks.is_empty() || v_tracks[0].placements.is_empty() {
             return Err(PreviewError::Ffmpeg {
@@ -795,6 +810,55 @@ impl ScenePlayer {
 mod tests {
     use super::*;
 
+    /// A solid placement at `offset`, `out` seconds long at `speed`.
+    fn solid(offset: f64, out: f64, speed: f64) -> ScenePlacement {
+        ScenePlacement {
+            offset: Duration::from_secs_f64(offset),
+            out_point: Some(Duration::from_secs_f64(out)),
+            speed,
+            ..black_placement(Duration::from_secs(1))
+        }
+    }
+
+    fn scene(base: Vec<ScenePlacement>, top: Vec<ScenePlacement>) -> Scene {
+        Scene {
+            fps: 30.0,
+            canvas: Some((16, 16)),
+            lavfi_overlay: None,
+            video_tracks: vec![
+                SceneVideoTrack { placements: base },
+                SceneVideoTrack { placements: top },
+            ],
+            audio_tracks: vec![],
+        }
+    }
+
+    #[test]
+    fn with_black_base_should_span_the_furthest_placement() {
+        // The furthest end is the one starting at 2 s and running 1 s at double speed
+        // after a 2 s trim, at 3 s, past one that starts at 0 and runs 2.5 s. Mutation:
+        // a base shorter than the overlay ends playback before it does, and ignoring
+        // the offset or the speed picks the wrong end.
+        let filled = with_black_base(&scene(
+            vec![],
+            vec![solid(2.0, 2.0, 2.0), solid(0.0, 2.5, 1.0)],
+        ))
+        .unwrap();
+        let base = &filled.video_tracks[0].placements;
+        assert_eq!(base.len(), 1);
+        assert_eq!(
+            base[0].out_point,
+            Some(Duration::from_secs(3)),
+            "the furthest end"
+        );
+        assert!(matches!(base[0].source, SceneSource::Solid(_)));
+    }
+
+    #[test]
+    fn with_black_base_should_refuse_a_scene_with_nothing_to_play() {
+        assert!(with_black_base(&scene(vec![], vec![])).is_err());
+    }
+
     #[test]
     fn resolve_canvas_dims_should_prefer_explicit_canvas_then_fall_back() {
         let scene = |canvas| Scene {
@@ -868,5 +932,98 @@ mod tests {
         let _ = PreviewError::SeekOutOfRange {
             pts: Duration::from_secs(1),
         };
+    }
+}
+
+/// `scene` with a black solid on its empty base track, spanning every placement on
+/// the other tracks. An error when no track holds anything to play.
+pub(super) fn with_black_base(scene: &Scene) -> Result<Scene, PreviewError> {
+    // A placement's length as the runner measures it: by frame index when it is
+    // placed by index (#1988), else the probed duration.
+    let span = |offset: Duration,
+                in_point: Duration,
+                out_point: Option<Duration>,
+                speed: f64,
+                path: Option<&Path>,
+                index_rate: Option<f64>|
+     -> Result<Duration, PreviewError> {
+        let out = match (out_point, path) {
+            (Some(out), _) => out,
+            (None, Some(path)) => match frame_index(path, index_rate)? {
+                Some(index) => index_length(&index),
+                None => ff_probe::open(path)?.duration(),
+            },
+            (None, None) => in_point,
+        };
+        Ok(offset
+            + out
+                .saturating_sub(in_point)
+                .div_f64(speed.max(f64::MIN_POSITIVE)))
+    };
+    let mut end = Duration::ZERO;
+    for p in scene.video_tracks.iter().flat_map(|t| &t.placements) {
+        let file = p.source.as_file();
+        end = end.max(span(
+            p.offset,
+            p.in_point,
+            p.out_point,
+            p.speed,
+            file,
+            p.frame_index_rate,
+        )?);
+    }
+    for p in scene.audio_tracks.iter().flat_map(|t| &t.placements) {
+        let file = Some(p.source.as_path());
+        end = end.max(span(
+            p.offset,
+            p.in_point,
+            p.out_point,
+            p.speed,
+            file,
+            p.frame_index_rate,
+        )?);
+    }
+    if end.is_zero() {
+        return Err(PreviewError::Ffmpeg {
+            code: 0,
+            message: "timeline has nothing to play on any track".into(),
+        });
+    }
+    let mut filled = scene.clone();
+    filled.video_tracks[0].placements.push(black_placement(end));
+    Ok(filled)
+}
+
+/// A black solid from the start of the timeline to `end`, placed neutrally.
+fn black_placement(end: Duration) -> ScenePlacement {
+    ScenePlacement {
+        source: SceneSource::Solid(ff_format::Color::BLACK),
+        offset: Duration::ZERO,
+        in_point: Duration::ZERO,
+        out_point: Some(end),
+        speed: 1.0,
+        xfade_dur: Duration::ZERO,
+        xfade_kind: None,
+        video_handle: Duration::ZERO,
+        opacity: 1.0,
+        layer: ff_filter::RealtimeLayerDescriptor {
+            effects: Vec::new(),
+            opacity: AnimatedValue::Static(1.0),
+            x: AnimatedValue::Static(0.0),
+            y: AnimatedValue::Static(0.0),
+            scale_x: AnimatedValue::Static(1.0),
+            scale_y: AnimatedValue::Static(1.0),
+            rotation: AnimatedValue::Static(0.0),
+            blend_mode: ff_filter::BlendMode::Normal,
+            composite_op: ff_filter::CompositeOp::Over,
+        },
+        fade_in: Duration::ZERO,
+        fade_out: Duration::ZERO,
+        volume: AnimatedValue::Static(0.0),
+        pitch: 0.0,
+        pan: AnimatedValue::Static(0.0),
+        source_range: None,
+        frame_index_rate: None,
+        channel_route: None,
     }
 }

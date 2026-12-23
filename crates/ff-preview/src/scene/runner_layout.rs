@@ -54,6 +54,20 @@ impl SceneRunner {
         scene: &Scene,
         resume_pts: Duration,
     ) -> Result<(), PreviewError> {
+        // A scene with an empty base track was opened with a black base standing in
+        // (#2022), so an update is compared against the same stand-in; compared as it
+        // is, every update was refused as a base-track mismatch.
+        let filled;
+        let scene = if scene
+            .video_tracks
+            .first()
+            .is_some_and(|t| t.placements.is_empty())
+        {
+            filled = super::with_black_base(scene)?;
+            &filled
+        } else {
+            scene
+        };
         let v_tracks = &scene.video_tracks;
 
         let new_v1_len = v_tracks.first().map_or(0, |t| t.placements.len());
