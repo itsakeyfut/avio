@@ -1843,11 +1843,18 @@ unsafe fn build_audio_mix_unsafe(
             );
         }
 
-        if track.channel_layout != channel_layout {
-            let af_args_str = match channel_layout {
-                ChannelLayout::Other(_) => format!("sample_rates={sample_rate}"),
-                _ => format!("channel_layouts={}", channel_layout.name()),
-            };
+        // Every input is converted to the mix's layout, whatever it declares: the
+        // declaration is not read from the file, and `amix` takes its layout from its
+        // first input, so a stereo clip ahead of a 5.1 one collapsed the mix to two
+        // channels (#1823). A layout already in place makes the conversion a no-op.
+        // A channel route is the exception: it picks from the source's own channels
+        // and yields stereo itself, so converting first would hand it a downmix.
+        let routed = track
+            .effects
+            .iter()
+            .any(|e| matches!(e, crate::FilterStep::RouteChannels { .. }));
+        if !matches!(channel_layout, ChannelLayout::Other(_)) && !routed {
+            let af_args_str = format!("channel_layouts={}", channel_layout.name());
             let aformat_filter = ff_sys::avfilter_get_by_name(c"aformat".as_ptr());
             if aformat_filter.is_null() {
                 bail!(graph, "filter not found: aformat");
