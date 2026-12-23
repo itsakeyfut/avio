@@ -990,6 +990,9 @@ impl Timeline {
         if config.allow_codec_substitution {
             enc_builder = enc_builder.allow_codec_substitution();
         }
+        if let Some(format) = config.pixel_format {
+            enc_builder = enc_builder.pixel_format(format);
+        }
         if has_audio {
             enc_builder = enc_builder.audio(48_000, 2).audio_codec(config.audio_codec);
         }
