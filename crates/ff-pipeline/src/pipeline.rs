@@ -117,7 +117,10 @@ impl Pipeline {
         // Build encoder, adding audio track only when the first input has audio.
         enc_config.check_audio_layout()?;
         let hw = hwaccel_to_hardware_encoder(enc_config.hardware);
-        let mut enc_builder = VideoEncoder::create(&out_path)
+        // The pass-through settings first: they borrow `enc_config`, and the bitrate
+        // mode is moved out of it after.
+        let mut enc_builder = enc_config
+            .apply_output_settings(VideoEncoder::create(&out_path))
             .video(out_width, out_height, fps)
             .video_codec(enc_config.video_codec)
             .bitrate_mode(enc_config.bitrate_mode)
