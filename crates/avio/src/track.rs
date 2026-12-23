@@ -35,6 +35,7 @@ pub enum VideoProperty {
 
 /// An audio-track property that a [`TrackAutomation`] can animate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AudioProperty {
     /// Volume in dB.
     Volume,

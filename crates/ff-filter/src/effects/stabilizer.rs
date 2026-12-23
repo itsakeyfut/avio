@@ -27,6 +27,7 @@ impl Default for AnalyzeOptions {
 
 /// Interpolation algorithm used by [`Stabilizer::transform`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Interpolation {
     /// Bilinear interpolation (faster, default).
     Bilinear,

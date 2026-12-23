@@ -166,9 +166,6 @@ struct Envelope<'a> {
 /// [`EditError`](crate::EditError) is: a failure to read a file is a different domain
 /// from a failure to render, and a caller that handles one has no use for the other's
 /// variants.
-/// `#[non_exhaustive]` because this enum is new here. Adding a variant to one of the
-/// crate's older error types breaks a downstream exhaustive match (#1887); doing it now,
-/// before anyone matches on this one, costs nothing and keeps the next variant additive.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum ProjectError {

@@ -148,6 +148,7 @@ fn main() {
         BitrateMode::Cbr(bps) => format!("cbr={bps}"),
         BitrateMode::Crf(q) => format!("crf={q}"),
         BitrateMode::Vbr { target, max } => format!("vbr target={target} max={max}"),
+        _ => "other".to_string(),
     };
     println!("Output: {out_name}  {width}×{height}  preset={preset_str}  {quality_str}");
     println!();

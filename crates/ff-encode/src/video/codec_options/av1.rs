@@ -26,6 +26,7 @@ impl Default for Av1Options {
 
 /// AV1 encoding usage mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum Av1Usage {
     /// Video-on-demand: maximise quality at the cost of speed.
     #[default]
