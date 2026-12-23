@@ -2444,3 +2444,31 @@ fn a_pixel_format_with_no_ffmpeg_counterpart_should_be_refused() {
         Err(other) => panic!("expected PixelFormatUnsupported, got {other:?}"),
     }
 }
+
+#[test]
+fn audio_channel_count_and_rate_should_be_bounded() {
+    // Mutation: dropping the checks lets nine channels reach the frame conversion,
+    // which indexes a fixed array of eight planes.
+    let output_path = test_output_path("bounded_audio.mkv");
+    let _guard = FileGuard::new(output_path.clone());
+    let build = |rate, channels| {
+        VideoEncoder::create(&output_path)
+            .video(64, 64, 25.0)
+            .video_codec(VideoCodec::Ffv1)
+            .audio(rate, channels)
+            .audio_codec(ff_format::AudioCodec::Flac)
+            .build()
+    };
+    assert!(matches!(
+        build(48_000, 9),
+        Err(EncodeError::InvalidChannelCount { count: 9 })
+    ));
+    assert!(matches!(
+        build(48_000, 0),
+        Err(EncodeError::InvalidChannelCount { count: 0 })
+    ));
+    assert!(matches!(
+        build(4_000, 2),
+        Err(EncodeError::InvalidSampleRate { rate: 4_000 })
+    ));
+}
