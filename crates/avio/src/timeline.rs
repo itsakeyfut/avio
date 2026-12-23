@@ -2860,6 +2860,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "preview")]
     #[test]
     fn to_scene_should_carry_lavfi_overlay() {
         let timeline = Timeline::builder()
