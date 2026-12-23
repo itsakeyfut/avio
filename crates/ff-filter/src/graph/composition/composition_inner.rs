@@ -480,8 +480,9 @@ unsafe fn build_video_composition_unsafe(
         let sx = layer.scale_x.value_at(Duration::ZERO);
         let sy = layer.scale_y.value_at(Duration::ZERO);
         if (sx - 1.0).abs() > f64::EPSILON || (sy - 1.0).abs() > f64::EPSILON {
-            let sw = (f64::from(canvas_width) * sx).round() as u32;
-            let sh = (f64::from(canvas_height) * sy).round() as u32;
+            // Relative to the layer's own frame, so 1.0 is its native size and 0.5
+            // half of it on each axis; relative to the canvas, a frame of another
+            // aspect was stretched and the rule jumped at exactly 1.0 (#1790).
             let scale_filter = ff_sys::avfilter_get_by_name(c"scale".as_ptr());
             if scale_filter.is_null() {
                 bail!(graph, "filter not found: scale");
@@ -489,7 +490,9 @@ unsafe fn build_video_composition_unsafe(
             let Ok(sc_name) = CString::new(format!("scale{idx}")) else {
                 bail!(graph, "CString::new failed for scale name");
             };
-            let Ok(sc_args) = CString::new(format!("{sw}:{sh}")) else {
+            let Ok(sc_args) = CString::new(format!(
+                "w='max(1,round(iw*{sx}))':h='max(1,round(ih*{sy}))'"
+            )) else {
                 bail!(graph, "CString::new failed for scale args");
             };
             let mut sc_ctx: *mut ff_sys::AVFilterContext = std::ptr::null_mut();
@@ -1548,10 +1551,11 @@ unsafe fn build_realtime_composition_unsafe(
 
         let mut base_steps: Vec<FilterStep> = Vec::with_capacity(base.effects.len() + 2);
         if (base_sx - 1.0).abs() > f64::EPSILON || (base_sy - 1.0).abs() > f64::EPSILON {
+            // Relative to the layer's own frame, as on the export path (#1790).
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let sw = ((f64::from(canvas_w) * base_sx).round() as u32).max(1);
+            let sw = ((f64::from(base.width) * base_sx).round() as u32).max(1);
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let sh = ((f64::from(canvas_h) * base_sy).round() as u32).max(1);
+            let sh = ((f64::from(base.height) * base_sy).round() as u32).max(1);
             base_steps.push(FilterStep::Scale {
                 width: sw,
                 height: sh,
@@ -1603,25 +1607,19 @@ unsafe fn build_realtime_composition_unsafe(
         let Some(top_src) = src_ctxs[idx] else {
             bail!(graph, format!("missing buffersrc for layer={idx}"));
         };
-        // Scale the top layer to the canvas size first, then apply the engine-derived
-        // static transform (scale multiplier + rotation, evaluated at t=0 to match the
-        // export path — animated scale/rotate are not honoured on either side), then
-        // its per-clip effects.
-        let mut top_steps: Vec<FilterStep> = Vec::with_capacity(layer.effects.len() + 3);
-        top_steps.push(FilterStep::Scale {
-            width: canvas_w,
-            height: canvas_h,
-            algorithm: ScaleAlgorithm::Fast,
-        });
+        // Apply the engine-derived static transform (scale multiplier + rotation,
+        // evaluated at t=0 to match the export path), then its per-clip effects. The
+        // layer keeps its own size at 1.0, as on the export path: force-scaling it to
+        // the canvas first made an overlay fill the canvas in the preview only
+        // (#1790).
+        let mut top_steps: Vec<FilterStep> = Vec::with_capacity(layer.effects.len() + 2);
         let sx = layer.scale_x.value_at(Duration::ZERO);
         let sy = layer.scale_y.value_at(Duration::ZERO);
         if (sx - 1.0).abs() > f64::EPSILON || (sy - 1.0).abs() > f64::EPSILON {
-            // Force-scaled to the canvas above, so the multiplier maps to
-            // `canvas * scale` — the same target dimensions the export path uses.
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let sw = ((f64::from(canvas_w) * sx).round() as u32).max(1);
+            let sw = ((f64::from(layer.width) * sx).round() as u32).max(1);
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let sh = ((f64::from(canvas_h) * sy).round() as u32).max(1);
+            let sh = ((f64::from(layer.height) * sy).round() as u32).max(1);
             top_steps.push(FilterStep::Scale {
                 width: sw,
                 height: sh,
