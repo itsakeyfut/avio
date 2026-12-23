@@ -175,11 +175,19 @@ impl VideoDecoderInner {
         let src_height = self.frame.height() as u32;
         let src_format = self.frame.format();
 
-        // Determine output format
+        // Determine output format. A frame in a format no `PixelFormat` names is
+        // converted rather than handed out as it is: labelled with the fallback, its
+        // planes were read as if in that format, so a ProRes 4444 frame (12-bit
+        // 4:4:4 with alpha) came out as 8-bit 4:2:0 of the wrong colour (#2005). A
+        // format with alpha keeps it in RGBA.
         let dst_format = if let Some(fmt) = self.output_format {
             Self::pixel_format_to_av(fmt)
-        } else {
+        } else if Self::known_pixel_format(src_format).is_some() {
             src_format
+        } else if ff_sys::pix_fmt_has_alpha(src_format) {
+            ff_sys::AVPixelFormat_AV_PIX_FMT_RGBA
+        } else {
+            ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P
         };
 
         let (dst_width, dst_height) = self.resolve_output_dims(src_width, src_height);

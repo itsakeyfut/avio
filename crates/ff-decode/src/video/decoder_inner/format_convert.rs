@@ -6,42 +6,60 @@ use super::{
 impl VideoDecoderInner {
     /// Converts FFmpeg pixel format to our PixelFormat enum.
     pub(super) fn convert_pixel_format(fmt: AVPixelFormat) -> PixelFormat {
-        if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P {
-            PixelFormat::Yuv420p
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV422P {
-            PixelFormat::Yuv422p
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV444P {
-            PixelFormat::Yuv444p
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_RGB24 {
-            PixelFormat::Rgb24
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_BGR24 {
-            PixelFormat::Bgr24
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_RGBA {
-            PixelFormat::Rgba
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_BGRA {
-            PixelFormat::Bgra
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_GRAY8 {
-            PixelFormat::Gray8
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_NV12 {
-            PixelFormat::Nv12
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_NV21 {
-            PixelFormat::Nv21
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P10LE {
-            PixelFormat::Yuv420p10le
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV422P10LE {
-            PixelFormat::Yuv422p10le
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV444P10LE {
-            PixelFormat::Yuv444p10le
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_P010LE {
-            PixelFormat::P010le
-        } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_GBRPF32LE {
-            PixelFormat::Gbrpf32le
-        } else {
+        Self::known_pixel_format(fmt).unwrap_or_else(|| {
             log::warn!(
                 "pixel_format unsupported, falling back to Yuv420p requested={fmt} fallback=Yuv420p"
             );
             PixelFormat::Yuv420p
-        }
+        })
+    }
+
+    /// The [`PixelFormat`] that names `fmt`, or `None` when none does.
+    pub(super) fn known_pixel_format(fmt: AVPixelFormat) -> Option<PixelFormat> {
+        // The JPEG formats have the planes of their plain counterparts and differ
+        // only in range, which `source_range` reports; named here, they pass through
+        // untouched rather than being converted and squeezed to limited range.
+        Some(
+            if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P
+                || fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ420P
+            {
+                PixelFormat::Yuv420p
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV422P
+                || fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ422P
+            {
+                PixelFormat::Yuv422p
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV444P
+                || fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ444P
+            {
+                PixelFormat::Yuv444p
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_RGB24 {
+                PixelFormat::Rgb24
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_BGR24 {
+                PixelFormat::Bgr24
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_RGBA {
+                PixelFormat::Rgba
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_BGRA {
+                PixelFormat::Bgra
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_GRAY8 {
+                PixelFormat::Gray8
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_NV12 {
+                PixelFormat::Nv12
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_NV21 {
+                PixelFormat::Nv21
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P10LE {
+                PixelFormat::Yuv420p10le
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV422P10LE {
+                PixelFormat::Yuv422p10le
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUV444P10LE {
+                PixelFormat::Yuv444p10le
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_P010LE {
+                PixelFormat::P010le
+            } else if fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_GBRPF32LE {
+                PixelFormat::Gbrpf32le
+            } else {
+                return None;
+            },
+        )
     }
 
     /// Converts FFmpeg color space to our ColorSpace enum.
@@ -171,6 +189,8 @@ impl VideoDecoderInner {
             .unwrap_or_else(|| match self.frame.color_range() {
                 ff_sys::AVColorRange_AVCOL_RANGE_JPEG => ColorRange::Full,
                 ff_sys::AVColorRange_AVCOL_RANGE_MPEG => ColorRange::Limited,
+                // A JPEG format is full range by definition, tagged or not.
+                _ if is_jpeg_format(self.frame.format()) => ColorRange::Full,
                 _ => ColorRange::Unknown,
             })
     }
@@ -274,4 +294,11 @@ impl VideoDecoderInner {
             Ok(video_frame)
         }
     }
+}
+
+/// Whether `fmt` is one of the full-range JPEG YUV formats.
+fn is_jpeg_format(fmt: AVPixelFormat) -> bool {
+    fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ420P
+        || fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ422P
+        || fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ444P
 }
