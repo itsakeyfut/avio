@@ -190,6 +190,24 @@ fn an_alpha_override_should_change_the_composite_on_both_export_routes() {
     }
 }
 
+#[test]
+fn a_frame_in_a_format_no_pixel_format_names_should_decode_to_its_colour() {
+    // ProRes 4444 decodes to 12-bit 4:4:4 with alpha, which no `PixelFormat`
+    // names. Asked for no particular format, the decoder converts it, to RGBA since
+    // it has alpha (#2005). Mutation: handing the frame out labelled as 8-bit 4:2:0
+    // reads its 12-bit planes as such and returns the wrong colour.
+    let Some(s) = sources("decode") else {
+        return;
+    };
+    let mut decoder = ff_decode::VideoDecoder::open(&s.graphic).build().unwrap();
+    let frame = decoder.decode_one().unwrap().unwrap();
+    assert_eq!(frame.format(), ff_format::PixelFormat::Rgba);
+    let px = &frame.plane(0).unwrap()[(32 * 64 + 32) * 4..(32 * 64 + 32) * 4 + 4];
+    for (got, want) in px.iter().zip([64u8, 0, 0, 128]) {
+        assert!(got.abs_diff(want) <= 2, "{px:?}");
+    }
+}
+
 #[cfg(feature = "preview")]
 mod preview {
     use super::*;
@@ -215,10 +233,12 @@ mod preview {
 
     #[test]
     fn an_alpha_override_should_change_the_preview() {
-        // A PNG still stands in for the moving graphic: the preview converts a
-        // ProRes 4444 frame's colour wrongly whatever its alpha (#2005).
-        // Mutation: building the preview layer without the head steps the export
-        // uses composites the overridden graphic as if straight.
+        // The moving graphic and a PNG still of the same pixels, which the preview
+        // decodes by different paths. Mutations: building the preview layer without
+        // the head steps the export uses composites the overridden graphic as if
+        // straight; decoding a ProRes 4444 frame without converting it from a
+        // format no `PixelFormat` names reads its planes as 8-bit 4:2:0 and gets
+        // the colour wrong (#2005).
         let Some(mut s) = sources("preview") else {
             return;
         };
@@ -229,20 +249,22 @@ mod preview {
             *p = image::Rgba([64, 0, 0, 128]);
         }
         img.save(&png).unwrap();
-        s.graphic = png;
-        let mut red = Vec::new();
-        for (alpha, opacity) in CASES {
-            let slot = Arc::new(Mutex::new(None));
-            let (mut runner, handle) =
-                TimelinePlayer::open(&timeline(&s, alpha, opacity)).expect("opens");
-            runner.set_pacing(avio::Pacing::Unpaced);
-            runner.set_sink(Box::new(Centre {
-                red: Arc::clone(&slot),
-                handle,
-            }));
-            runner.run().expect("runs");
-            red.push(slot.lock().unwrap().expect("the preview rendered a frame"));
+        for (graphic, name) in [(s.graphic.clone(), "ProRes 4444"), (png, "PNG still")] {
+            s.graphic = graphic;
+            let mut red = Vec::new();
+            for (alpha, opacity) in CASES {
+                let slot = Arc::new(Mutex::new(None));
+                let (mut runner, handle) =
+                    TimelinePlayer::open(&timeline(&s, alpha, opacity)).expect("opens");
+                runner.set_pacing(avio::Pacing::Unpaced);
+                runner.set_sink(Box::new(Centre {
+                    red: Arc::clone(&slot),
+                    handle,
+                }));
+                runner.run().expect("runs");
+                red.push(slot.lock().unwrap().expect("the preview rendered a frame"));
+            }
+            assert_levels(&red, &format!("preview, {name}"));
         }
-        assert_levels(&red, "preview");
     }
 }
