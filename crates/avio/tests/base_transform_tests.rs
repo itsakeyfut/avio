@@ -145,12 +145,25 @@ impl FrameSink for SampleSink {
 /// Plays `timeline` on one preview route, unpaced, and returns its sample frame, or
 /// `Err(reason)` when the environment cannot run that route (skip).
 fn preview_sample(timeline: &Timeline, cpu: bool, sample: usize) -> Result<Sample, String> {
+    preview_sample_updated(timeline, None, cpu, sample)
+}
+
+/// [`preview_sample`], with `update` sent as a live layout update before playback.
+fn preview_sample_updated(
+    timeline: &Timeline,
+    update: Option<&Timeline>,
+    cpu: bool,
+    sample: usize,
+) -> Result<Sample, String> {
     let opened = if cpu {
         TimelinePlayer::open_forcing_cpu(timeline)
     } else {
         TimelinePlayer::open(timeline)
     };
     let (mut runner, handle) = opened.map_err(|e| format!("preview unavailable: {e}"))?;
+    if let Some(update) = update {
+        handle.update_scene(update.to_scene());
+    }
     let out = Arc::new(Mutex::new(None));
     runner.set_pacing(Pacing::Unpaced);
     runner.set_sink(Box::new(SampleSink {
@@ -492,15 +505,56 @@ fn a_timeline_whose_base_track_is_off_should_preview_its_overlay_over_black() {
             exported, want,
             "{label}: the export shows the overlay over black"
         );
-        match preview_sample(&timeline, true, SAMPLE) {
-            Ok(previewed) => assert_eq!(
+        // The export ran, so the preview can too: any failure is the change's.
+        for cpu in [true, false] {
+            let previewed = preview_sample(&timeline, cpu, SAMPLE)
+                .unwrap_or_else(|r| panic!("{label}, cpu: {cpu}: {r}"));
+            assert_eq!(
                 previewed, exported,
-                "{label}: the preview matches the export"
-            ),
-            Err(reason) if !reason.contains("no video clips") => {
-                println!("Skipping {label}: {reason}");
-            }
-            Err(reason) => panic!("{label}: the preview refused the timeline: {reason}"),
+                "{label}, cpu: {cpu}: the preview matches the export"
+            );
         }
     }
+}
+
+#[test]
+fn a_live_update_should_move_an_overlay_over_an_empty_base() {
+    // A player opened on a timeline whose base track is off follows a layout update
+    // that starts its overlay a second later, so the sampled frame is the black base.
+    // (A layout update carries timing, not position.) Mutation: comparing the update
+    // without the black base the player was opened with refuses every update as a
+    // base-track mismatch, and the overlay stays.
+    let Some((full, _gf)) = source("live_base", CANVAS, CANVAS) else {
+        return;
+    };
+    let Some((top_src, _gs)) = source("live_overlay", CANVAS, CANVAS) else {
+        return;
+    };
+    let build = |start: f64| {
+        build_or_skip(
+            "live",
+            Timeline::builder()
+                .frame_rate(FPS)
+                .canvas(CANVAS, CANVAS)
+                .video_track_with(Track::new(vec![Clip::new(&full)]).muted(true))
+                .video_track(vec![
+                    Clip::new(&top_src)
+                        .with_position(10.0, 4.0)
+                        .offset(Duration::from_secs_f64(start)),
+                ]),
+        )
+    };
+    let (Some(before), Some(after)) = (build(0.0), build(1.0)) else {
+        return;
+    };
+    let _routes = ROUTES.lock().unwrap_or_else(|e| e.into_inner());
+    let Ok(moved) = preview_sample_updated(&before, Some(&after), true, SAMPLE) else {
+        println!("Skipping: the preview cannot run here");
+        return;
+    };
+    assert_eq!(
+        moved,
+        (CANVAS, CANVAS, None),
+        "the update moved the overlay later"
+    );
 }

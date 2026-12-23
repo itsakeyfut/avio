@@ -810,6 +810,55 @@ impl ScenePlayer {
 mod tests {
     use super::*;
 
+    /// A solid placement at `offset`, `out` seconds long at `speed`.
+    fn solid(offset: f64, out: f64, speed: f64) -> ScenePlacement {
+        ScenePlacement {
+            offset: Duration::from_secs_f64(offset),
+            out_point: Some(Duration::from_secs_f64(out)),
+            speed,
+            ..black_placement(Duration::from_secs(1))
+        }
+    }
+
+    fn scene(base: Vec<ScenePlacement>, top: Vec<ScenePlacement>) -> Scene {
+        Scene {
+            fps: 30.0,
+            canvas: Some((16, 16)),
+            lavfi_overlay: None,
+            video_tracks: vec![
+                SceneVideoTrack { placements: base },
+                SceneVideoTrack { placements: top },
+            ],
+            audio_tracks: vec![],
+        }
+    }
+
+    #[test]
+    fn with_black_base_should_span_the_furthest_placement() {
+        // The furthest end is the one starting at 2 s and running 1 s at double speed
+        // after a 2 s trim, at 3 s, past one that starts at 0 and runs 2.5 s. Mutation:
+        // a base shorter than the overlay ends playback before it does, and ignoring
+        // the offset or the speed picks the wrong end.
+        let filled = with_black_base(&scene(
+            vec![],
+            vec![solid(2.0, 2.0, 2.0), solid(0.0, 2.5, 1.0)],
+        ))
+        .unwrap();
+        let base = &filled.video_tracks[0].placements;
+        assert_eq!(base.len(), 1);
+        assert_eq!(
+            base[0].out_point,
+            Some(Duration::from_secs(3)),
+            "the furthest end"
+        );
+        assert!(matches!(base[0].source, SceneSource::Solid(_)));
+    }
+
+    #[test]
+    fn with_black_base_should_refuse_a_scene_with_nothing_to_play() {
+        assert!(with_black_base(&scene(vec![], vec![])).is_err());
+    }
+
     #[test]
     fn resolve_canvas_dims_should_prefer_explicit_canvas_then_fall_back() {
         let scene = |canvas| Scene {
@@ -888,16 +937,22 @@ mod tests {
 
 /// `scene` with a black solid on its empty base track, spanning every placement on
 /// the other tracks. An error when no track holds anything to play.
-fn with_black_base(scene: &Scene) -> Result<Scene, PreviewError> {
+pub(super) fn with_black_base(scene: &Scene) -> Result<Scene, PreviewError> {
+    // A placement's length as the runner measures it: by frame index when it is
+    // placed by index (#1988), else the probed duration.
     let span = |offset: Duration,
                 in_point: Duration,
                 out_point: Option<Duration>,
                 speed: f64,
-                path: Option<&Path>|
+                path: Option<&Path>,
+                index_rate: Option<f64>|
      -> Result<Duration, PreviewError> {
         let out = match (out_point, path) {
             (Some(out), _) => out,
-            (None, Some(path)) => ff_probe::open(path)?.duration(),
+            (None, Some(path)) => match frame_index(path, index_rate)? {
+                Some(index) => index_length(&index),
+                None => ff_probe::open(path)?.duration(),
+            },
             (None, None) => in_point,
         };
         Ok(offset
@@ -907,21 +962,25 @@ fn with_black_base(scene: &Scene) -> Result<Scene, PreviewError> {
     };
     let mut end = Duration::ZERO;
     for p in scene.video_tracks.iter().flat_map(|t| &t.placements) {
+        let file = p.source.as_file();
         end = end.max(span(
             p.offset,
             p.in_point,
             p.out_point,
             p.speed,
-            p.source.as_file(),
+            file,
+            p.frame_index_rate,
         )?);
     }
     for p in scene.audio_tracks.iter().flat_map(|t| &t.placements) {
+        let file = Some(p.source.as_path());
         end = end.max(span(
             p.offset,
             p.in_point,
             p.out_point,
             p.speed,
-            Some(&p.source),
+            file,
+            p.frame_index_rate,
         )?);
     }
     if end.is_zero() {
@@ -931,7 +990,13 @@ fn with_black_base(scene: &Scene) -> Result<Scene, PreviewError> {
         });
     }
     let mut filled = scene.clone();
-    filled.video_tracks[0].placements.push(ScenePlacement {
+    filled.video_tracks[0].placements.push(black_placement(end));
+    Ok(filled)
+}
+
+/// A black solid from the start of the timeline to `end`, placed neutrally.
+fn black_placement(end: Duration) -> ScenePlacement {
+    ScenePlacement {
         source: SceneSource::Solid(ff_format::Color::BLACK),
         offset: Duration::ZERO,
         in_point: Duration::ZERO,
@@ -960,6 +1025,5 @@ fn with_black_base(scene: &Scene) -> Result<Scene, PreviewError> {
         source_range: None,
         frame_index_rate: None,
         channel_route: None,
-    });
-    Ok(filled)
+    }
 }
