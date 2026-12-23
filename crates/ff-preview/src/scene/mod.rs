@@ -575,7 +575,6 @@ impl ScenePlayer {
                         in_point: in_pt,
                         source_start: start,
                         stretch,
-                        frame_index_rate: p.frame_index_rate,
                         channel_route: p.channel_route,
                         fade_in: p.fade_in,
                         fade_out: p.fade_out,
@@ -681,7 +680,6 @@ impl ScenePlayer {
                     in_point: in_pt,
                     source_start,
                     stretch,
-                    frame_index_rate: p.frame_index_rate,
                     channel_route: p.channel_route,
                     fade_in: p.fade_in,
                     fade_out: p.fade_out,
@@ -749,10 +747,13 @@ impl ScenePlayer {
         let (initial_last_w, initial_last_h) =
             probes.first().map_or((0, 0), |p| (p.video_w, p.video_h));
 
+        let layout_rejected = Arc::new(Mutex::new(None));
         let runner = SceneRunner {
             clips: clip_states,
             overlay_layers,
             audio_only_tracks,
+            layout: runner_layout::Layout::of(scene),
+            layout_rejected: Arc::clone(&layout_rejected),
             active: 0,
             transition: None,
             cmd_rx,
@@ -801,6 +802,11 @@ impl ScenePlayer {
             duration_millis,
             mixer_arc,
         );
+        // The runner writes a refused update here and the handle reads it (#2021).
+        let handle = PlayerHandle {
+            layout_rejected,
+            ..handle
+        };
 
         Ok((runner, handle))
     }

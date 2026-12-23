@@ -37,6 +37,10 @@ pub struct PlayerHandle {
     pub(crate) duration_millis: u64,
     /// Multi-track mixer — present when the runner was created by `ScenePlayer`.
     pub(crate) audio_mixer: Option<Arc<Mutex<AudioMixer>>>,
+    /// A refused layout update's reason, kept apart from the event queue: position
+    /// updates fill that queue once per frame, and a refusal a full queue dropped
+    /// would leave the host believing the update applied (#2021).
+    pub(crate) layout_rejected: Arc<Mutex<Option<String>>>,
 }
 
 impl PlayerHandle {
@@ -254,6 +258,9 @@ impl PlayerHandle {
     /// Returns `None` when no events are pending.
     #[must_use]
     pub fn poll_event(&self) -> Option<PlayerEvent> {
+        if let Some(reason) = self.layout_rejected.lock().ok().and_then(|mut r| r.take()) {
+            return Some(PlayerEvent::LayoutRejected { reason });
+        }
         self.event_rx.lock().ok()?.try_recv().ok()
     }
 
@@ -290,6 +297,7 @@ impl PlayerHandle {
             paused,
             stopped,
             duration_millis,
+            layout_rejected: Arc::new(Mutex::new(None)),
         }
     }
 }

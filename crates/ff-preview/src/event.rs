@@ -23,6 +23,16 @@ pub enum PlayerEvent {
     /// is being returned) — only for fully decoded frames.
     PositionUpdate(Duration),
 
+    /// A live layout update ([`PlayerHandle::update_scene`](crate::playback::player_handle::PlayerHandle::update_scene))
+    /// was refused, and the preview still plays the layout it had. An update that
+    /// changes the structure of the scene (the tracks, their order, which clips they
+    /// hold) is refused rather than applied in place: the host reopens the player to
+    /// show it (#2021). `reason` says what differed.
+    LayoutRejected {
+        /// What differed between the playing layout and the update.
+        reason: String,
+    },
+
     /// A non-fatal decode error encountered by the background decode thread.
     ///
     /// Playback continues until EOF; [`PlayerEvent::Eof`] follows shortly after.
