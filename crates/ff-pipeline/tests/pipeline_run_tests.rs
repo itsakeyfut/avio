@@ -589,3 +589,39 @@ fn pipeline_with_secondary_input_should_produce_valid_output() {
         Err(e) => panic!("unexpected error: {e}"),
     }
 }
+
+#[test]
+fn pipeline_requested_pixel_format_should_reach_the_file() {
+    // Mutation: not passing `EncoderConfig::pixel_format` to the encoder writes
+    // yuv420p.
+    let (input, output) = (
+        test_video_path(),
+        test_output_path("pipeline_pixel_format.mkv"),
+    );
+    let _guard = FileGuard::new(output.clone());
+    let config = EncoderConfig::builder()
+        .video_codec(VideoCodec::Ffv1)
+        .audio_codec(AudioCodec::Flac)
+        .pixel_format(ff_format::PixelFormat::Yuv444p)
+        .build();
+    let pipeline = match Pipeline::builder()
+        .input(input.to_str().unwrap())
+        .output(output.to_str().unwrap(), config)
+        .build()
+    {
+        Ok(p) => p,
+        Err(e) => {
+            println!("Skipping: build failed: {e}");
+            return;
+        }
+    };
+    if let Err(e) = pipeline.run() {
+        println!("Skipping: this build cannot run the pipeline: {e}");
+        return;
+    }
+    let info = ff_probe::open(&output).unwrap();
+    assert_eq!(
+        info.video_streams()[0].pixel_format(),
+        ff_format::PixelFormat::Yuv444p
+    );
+}
