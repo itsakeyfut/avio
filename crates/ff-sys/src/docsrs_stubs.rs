@@ -2193,6 +2193,12 @@ impl ScaleContext {
 
     /// # Errors
     /// Stub; never executed on docs.rs.
+    pub fn set_output_range(&mut self, _full: bool) -> Result<(), crate::AvError> {
+        Err(crate::AvError::new(-1))
+    }
+
+    /// # Errors
+    /// Stub; never executed on docs.rs.
     pub fn new(
         _src_w: c_int,
         _src_h: c_int,
