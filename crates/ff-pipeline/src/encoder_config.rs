@@ -2,7 +2,7 @@
 
 use ff_encode::BitrateMode;
 use ff_filter::HwAccel;
-use ff_format::{AudioCodec, VideoCodec};
+use ff_format::{AudioCodec, PixelFormat, VideoCodec};
 
 /// Codec and quality configuration for the pipeline output.
 ///
@@ -49,6 +49,13 @@ pub struct EncoderConfig {
     /// Defaults to `false`, which makes an encode that cannot honour
     /// `video_codec` fail rather than quietly produce another codec.
     pub allow_codec_substitution: bool,
+
+    /// Pixel format the video is encoded in (#1808).
+    ///
+    /// `None` uses `yuv420p` where the encoder accepts it, and otherwise the
+    /// encoder's own first choice (`yuv422p10le` for [`VideoCodec::ProRes`]). A format the encoder
+    /// does not accept fails the encode with an error naming it.
+    pub pixel_format: Option<PixelFormat>,
 }
 
 impl EncoderConfig {
@@ -71,6 +78,7 @@ pub struct EncoderConfigBuilder {
     framerate: Option<f64>,
     hardware: Option<HwAccel>,
     allow_codec_substitution: bool,
+    pixel_format: Option<PixelFormat>,
 }
 
 impl EncoderConfigBuilder {
@@ -83,6 +91,7 @@ impl EncoderConfigBuilder {
             framerate: None,
             hardware: None,
             allow_codec_substitution: false,
+            pixel_format: None,
         }
     }
 
@@ -146,6 +155,14 @@ impl EncoderConfigBuilder {
         self
     }
 
+    /// Sets the pixel format the video is encoded in; see
+    /// [`EncoderConfig::pixel_format`].
+    #[must_use]
+    pub fn pixel_format(mut self, format: PixelFormat) -> Self {
+        self.pixel_format = Some(format);
+        self
+    }
+
     /// Builds the [`EncoderConfig`]. Never fails; returns the config directly.
     #[must_use]
     pub fn build(self) -> EncoderConfig {
@@ -157,6 +174,7 @@ impl EncoderConfigBuilder {
             framerate: self.framerate,
             hardware: self.hardware,
             allow_codec_substitution: self.allow_codec_substitution,
+            pixel_format: self.pixel_format,
         }
     }
 }

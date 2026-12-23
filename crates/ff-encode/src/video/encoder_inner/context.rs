@@ -233,7 +233,56 @@ impl VideoEncoderInner {
 
         // Apply explicit pixel format override (takes priority over codec-option auto-select).
         if let Some(fmt) = pixel_format {
+            // A format with no FFmpeg counterpart here maps to yuv420p, which would
+            // encode a format nobody asked for and report success.
+            if from_av_pixel_format(pixel_format_to_av(*fmt)) != *fmt {
+                return Err(EncodeError::PixelFormatUnsupported {
+                    encoder: encoder_name.clone(),
+                    format: format!("{fmt:?}"),
+                    supported: "formats with an FFmpeg counterpart".to_string(),
+                });
+            }
             codec_ctx.set_pix_fmt(pixel_format_to_av(*fmt));
+        }
+
+        // The format has to be one the encoder accepts, or `avcodec_open2` fails with a
+        // bare EINVAL (#1808). A format the caller asked for is refused by name; with
+        // none asked for, an encoder that cannot take the yuv420p default gets its own
+        // first choice, which is how ProRes gets 10-bit 4:2:2 without being told.
+        if let Some(supported) = selected_codec.supported_pixel_formats()
+            && !supported.contains(&codec_ctx.pix_fmt())
+        {
+            // Only the untouched yuv420p default is replaced: a format the codec
+            // options chose (H.265 Main10's 10-bit) is refused rather than swapped
+            // for another depth.
+            let defaulted =
+                pixel_format.is_none() && codec_ctx.pix_fmt() == AVPixelFormat_AV_PIX_FMT_YUV420P;
+            if let (true, Some(&first)) = (defaulted, supported.first()) {
+                codec_ctx.set_pix_fmt(first);
+            } else {
+                let name = |f: ff_sys::AVPixelFormat| format!("{:?}", from_av_pixel_format(f));
+                return Err(EncodeError::PixelFormatUnsupported {
+                    encoder: encoder_name.clone(),
+                    format: name(codec_ctx.pix_fmt()),
+                    supported: supported
+                        .iter()
+                        .map(|&f| name(f))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                });
+            }
+        }
+
+        // Two-pass encoding buffers pass 1's frames as yuv420p for pass 2, so any
+        // other format would be read back with the wrong plane layout. Refused at
+        // `build`, before a pass is run.
+        if two_pass && codec_ctx.pix_fmt() != AVPixelFormat_AV_PIX_FMT_YUV420P {
+            return Err(EncodeError::InvalidConfig {
+                reason: format!(
+                    "two-pass encoding supports only yuv420p, not {:?}",
+                    from_av_pixel_format(codec_ctx.pix_fmt())
+                ),
+            });
         }
 
         if self.hdr10_metadata.is_some() {

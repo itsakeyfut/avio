@@ -2396,3 +2396,51 @@ fn mov_with_incompatible_audio_codec_should_return_error() {
         Err(EncodeError::UnsupportedContainerCodecCombination { .. })
     ));
 }
+
+#[test]
+fn two_pass_should_refuse_a_format_other_than_yuv420p() {
+    // Pass 2 re-encodes frames buffered as yuv420p, so an encoder opened in another
+    // format would read them with the wrong plane layout. Mutation: dropping the
+    // check lets the build succeed.
+    let output_path = test_output_path("two_pass_444.mkv");
+    let _guard = FileGuard::new(output_path.clone());
+    let result = VideoEncoder::create(&output_path)
+        .video(64, 64, 25.0)
+        .video_codec(VideoCodec::Ffv1)
+        .pixel_format(ff_format::PixelFormat::Yuv444p)
+        .two_pass()
+        .build();
+    match result {
+        Err(EncodeError::InvalidConfig { reason }) => {
+            assert!(reason.contains("yuv420p"), "{reason}");
+        }
+        Err(EncodeError::NoSuitableEncoder { .. }) => {
+            println!("Skipping: this build has no FFV1 encoder");
+        }
+        Ok(_) => panic!("two-pass in yuv444p must be refused"),
+        Err(other) => panic!("expected InvalidConfig, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_pixel_format_with_no_ffmpeg_counterpart_should_be_refused() {
+    // `Gbrpf32le` maps to nothing here and used to fall back to yuv420p, encoding a
+    // format nobody asked for. Mutation: dropping the check returns Ok.
+    let output_path = test_output_path("unmapped_pixel_format.mkv");
+    let _guard = FileGuard::new(output_path.clone());
+    let result = VideoEncoder::create(&output_path)
+        .video(64, 64, 25.0)
+        .video_codec(VideoCodec::Ffv1)
+        .pixel_format(ff_format::PixelFormat::Gbrpf32le)
+        .build();
+    match result {
+        Err(EncodeError::PixelFormatUnsupported { format, .. }) => {
+            assert!(format.contains("Gbrpf32le"), "{format}");
+        }
+        Err(EncodeError::NoSuitableEncoder { .. }) => {
+            println!("Skipping: this build has no FFV1 encoder");
+        }
+        Ok(_) => panic!("an unmapped pixel format must be refused"),
+        Err(other) => panic!("expected PixelFormatUnsupported, got {other:?}"),
+    }
+}

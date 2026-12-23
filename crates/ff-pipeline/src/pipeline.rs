@@ -125,6 +125,9 @@ impl Pipeline {
         if enc_config.allow_codec_substitution {
             enc_builder = enc_builder.allow_codec_substitution();
         }
+        if let Some(format) = enc_config.pixel_format {
+            enc_builder = enc_builder.pixel_format(format);
+        }
 
         if run_audio && let Some((sample_rate, channels)) = audio_config {
             enc_builder = enc_builder
