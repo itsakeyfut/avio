@@ -124,8 +124,9 @@ pub struct Track {
     /// When set, [`apply`](crate::apply) refuses every command that would change this
     /// track or a clip on it, including a grouped edit that reaches one of its clips,
     /// and returns [`EditError::TrackLocked`](crate::EditError::TrackLocked).
-    /// [`Command::SetTrackLock`](crate::Command::SetTrackLock) is the exception,
-    /// because it is how the lock is released.
+    /// [`Command::SetTrackLock`](crate::Command::SetTrackLock) is accepted, because it
+    /// is how the lock is released, and so are the commands that leave the track's
+    /// contents alone: its mute, solo and enabled flags, its name and its position.
     ///
     /// The derivation does not read it: a locked track renders and previews exactly as
     /// an unlocked one.

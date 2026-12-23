@@ -439,6 +439,52 @@ pub enum Command {
         /// The new flag value.
         lock: bool,
     },
+    /// Set the [`mute`](crate::Track::mute) flag of the track with id `track`.
+    ///
+    /// A locked track accepts it: the lock protects a track's contents, and muting a
+    /// locked track is the ordinary way to audition a mix.
+    SetTrackMute {
+        /// Track to mute or unmute.
+        track: TrackId,
+        /// The new flag value.
+        mute: bool,
+    },
+    /// Set the [`solo`](crate::Track::solo) flag of the track with id `track`. A locked
+    /// track accepts it, as it does [`SetTrackMute`](Self::SetTrackMute).
+    SetTrackSolo {
+        /// Track to solo or unsolo.
+        track: TrackId,
+        /// The new flag value.
+        solo: bool,
+    },
+    /// Set the [`enabled`](crate::Track::enabled) flag of the track with id `track`. A
+    /// locked track accepts it, as it does [`SetTrackMute`](Self::SetTrackMute).
+    SetTrackEnabled {
+        /// Track to enable or disable.
+        track: TrackId,
+        /// The new flag value.
+        enabled: bool,
+    },
+    /// Rename the track with id `track`. A locked track accepts it, as it does
+    /// [`SetTrackMute`](Self::SetTrackMute).
+    RenameTrack {
+        /// Track to rename.
+        track: TrackId,
+        /// The new name.
+        name: String,
+    },
+    /// Move the track with id `track` to position `index` in its own list (video or
+    /// audio), shifting the tracks between. An index past the end moves it to the
+    /// last position. Moving a video track to or from position 0 changes which track
+    /// is the base. The track's id is unchanged, so commands that name it still
+    /// reach it. A locked track accepts it, as it does
+    /// [`SetTrackMute`](Self::SetTrackMute).
+    MoveTrack {
+        /// Track to move.
+        track: TrackId,
+        /// Its new position in its list, from 0.
+        index: usize,
+    },
     /// Apply several commands as one atomic edit (and, through [`Editor`](crate::Editor),
     /// one undo step).
     ///
@@ -492,8 +538,9 @@ pub enum EditError {
     /// The edit would change a track whose [`lock`](crate::Track::lock) flag is set,
     /// or a clip on one.
     ///
-    /// Release the lock with [`Command::SetTrackLock`], which is the one command a
-    /// locked track still accepts.
+    /// Release the lock with [`Command::SetTrackLock`]. A locked track also accepts
+    /// the commands that leave its contents alone: its mute, solo and enabled flags,
+    /// its name and its position.
     #[error("track {id:?} is locked; release it with Command::SetTrackLock")]
     TrackLocked {
         /// The locked track the edit would have changed.
@@ -625,7 +672,10 @@ impl EditError {
 ///
 /// Returns [`EditError::TrackLocked`] when the edit would change a track whose
 /// [`lock`](crate::Track::lock) flag is set, or a clip on one, or a clip grouped with
-/// one. [`Command::SetTrackLock`] is the exception, because it releases the lock.
+/// one. [`Command::SetTrackLock`] is accepted, because it releases the lock, and so
+/// are the commands that leave a track's contents alone ([`Command::SetTrackMute`],
+/// [`Command::SetTrackSolo`], [`Command::SetTrackEnabled`], [`Command::RenameTrack`]
+/// and [`Command::MoveTrack`]).
 pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditError> {
     // A locked track refuses the edit before anything is cloned or changed.
     // `Command::Batch` re-enters here per sub-command, so a batch is covered by this
@@ -1067,6 +1117,41 @@ pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditErr
                 .ok_or(EditError::TrackNotFound { id: *track })?
                 .lock = *lock;
         }
+        Command::SetTrackMute { track, mute } => {
+            find_track_mut(&mut next, *track)
+                .ok_or(EditError::TrackNotFound { id: *track })?
+                .mute = *mute;
+        }
+        Command::SetTrackSolo { track, solo } => {
+            find_track_mut(&mut next, *track)
+                .ok_or(EditError::TrackNotFound { id: *track })?
+                .solo = *solo;
+        }
+        Command::SetTrackEnabled { track, enabled } => {
+            find_track_mut(&mut next, *track)
+                .ok_or(EditError::TrackNotFound { id: *track })?
+                .enabled = *enabled;
+        }
+        Command::RenameTrack { track, name } => {
+            find_track_mut(&mut next, *track)
+                .ok_or(EditError::TrackNotFound { id: *track })?
+                .name
+                .clone_from(name);
+        }
+        Command::MoveTrack { track, index } => {
+            let list = if next.video_tracks.iter().any(|t| t.id == *track) {
+                &mut next.video_tracks
+            } else {
+                &mut next.audio_tracks
+            };
+            let from = list
+                .iter()
+                .position(|t| t.id == *track)
+                .ok_or(EditError::TrackNotFound { id: *track })?;
+            let moved = list.remove(from);
+            let to = (*index).min(list.len());
+            list.insert(to, moved);
+        }
         Command::Batch(commands) => {
             // Apply each sub-command to the accumulating timeline. On failure `?`
             // returns and `next` is dropped, so the input timeline is unchanged
@@ -1130,9 +1215,10 @@ fn tracks_mut(timeline: &mut Timeline, kind: TrackKind) -> &mut Vec<Track> {
 
 /// The locked track this command would change, if any.
 ///
-/// `None` when the command changes no track, changes only unlocked ones, or is
-/// [`Command::SetTrackLock`], which a locked track still accepts because it is how
-/// the lock is released.
+/// `None` when the command changes no track, changes only unlocked ones, or is one a
+/// locked track still accepts: [`Command::SetTrackLock`], which is how the lock is
+/// released, and the track-level flags, name and order, which leave its contents
+/// alone.
 ///
 /// A clip-addressed command resolves the clip's own track. The commands that carry a
 /// grouped edit to the rest of the group resolve the members' tracks too:
@@ -1185,6 +1271,13 @@ fn locked_target(timeline: &Timeline, command: &Command) -> Option<TrackId> {
         // track, the markers, the canvas and the frame rate. `Batch` is covered by the
         // guard re-entering `apply` for each sub-command.
         Command::SetTrackLock { .. }
+        // Track-level flags, the name and the order leave the track's contents as
+        // they are, which is what the lock protects.
+        | Command::SetTrackMute { .. }
+        | Command::SetTrackSolo { .. }
+        | Command::SetTrackEnabled { .. }
+        | Command::RenameTrack { .. }
+        | Command::MoveTrack { .. }
         | Command::AddTrack { .. }
         | Command::AddMarker { .. }
         | Command::RemoveMarker { .. }
@@ -4238,6 +4331,174 @@ mod tests {
         let free_clip = t.audio_tracks()[0].clips[0].id;
         let locked_track = t.video_tracks()[0].id;
         (t, locked_clip, free_clip, locked_track)
+    }
+
+    /// Three video tracks, the first locked, and one audio track.
+    fn three_tracks() -> (Timeline, [TrackId; 3], TrackId) {
+        let t = Timeline::builder()
+            .canvas(320, 240)
+            .frame_rate(30.into())
+            .video_track_with(Track::new(vec![Clip::new("a.mp4")]).locked(true))
+            .video_track(vec![Clip::new("b.mp4")])
+            .video_track(vec![Clip::new("c.mp4")])
+            .audio_track(vec![Clip::new("d.wav")])
+            .audio_track(vec![Clip::new("e.wav")])
+            .audio_track(vec![Clip::new("f.wav")])
+            .build()
+            .unwrap();
+        let v = [
+            t.video_tracks()[0].id,
+            t.video_tracks()[1].id,
+            t.video_tracks()[2].id,
+        ];
+        let audio = t.audio_tracks()[0].id;
+        (t, v, audio)
+    }
+
+    #[test]
+    fn track_flag_commands_should_set_their_flag_and_undo() {
+        // Mutation: any of the arms left a no-op.
+        let (t, [locked, ..], _) = three_tracks();
+        let mut editor = crate::Editor::new(t.clone());
+        let cases: [(Command, fn(&Track) -> bool); 4] = [
+            (
+                Command::SetTrackMute {
+                    track: locked,
+                    mute: true,
+                },
+                |tr| tr.mute,
+            ),
+            (
+                Command::SetTrackSolo {
+                    track: locked,
+                    solo: true,
+                },
+                |tr| tr.solo,
+            ),
+            (
+                Command::SetTrackEnabled {
+                    track: locked,
+                    enabled: false,
+                },
+                |tr| !tr.enabled,
+            ),
+            (
+                Command::RenameTrack {
+                    track: locked,
+                    name: "Titles".to_string(),
+                },
+                |tr| tr.name == "Titles",
+            ),
+        ];
+        for (command, changed) in cases {
+            // The track is locked: these leave its contents alone, so it accepts them.
+            let after = editor.apply(&command).unwrap().clone();
+            assert!(changed(&after.video_tracks()[0]), "{command:?}");
+            let undone = editor.undo().unwrap();
+            assert!(!changed(&undone.video_tracks()[0]), "undo of {command:?}");
+        }
+    }
+
+    #[test]
+    fn muting_or_disabling_a_track_should_take_it_out_of_the_scene() {
+        let (t, [_, b, _], _) = three_tracks();
+        for command in [
+            Command::SetTrackMute {
+                track: b,
+                mute: true,
+            },
+            Command::SetTrackEnabled {
+                track: b,
+                enabled: false,
+            },
+        ] {
+            let scene = apply(&t, &command).unwrap().to_scene();
+            assert!(scene.video_tracks[1].placements.is_empty(), "{command:?}");
+        }
+        assert_eq!(t.to_scene().video_tracks[1].placements.len(), 1);
+    }
+
+    #[test]
+    fn move_track_should_reorder_within_its_list_and_keep_its_id() {
+        // Mutation: inserting at the index before removing the track shifts it one
+        // place too far.
+        let (t, [a, b, c], audio) = three_tracks();
+        let ids = |t: &Timeline| t.video_tracks().iter().map(|tr| tr.id).collect::<Vec<_>>();
+        let moved = apply(&t, &Command::MoveTrack { track: c, index: 0 }).unwrap();
+        assert_eq!(ids(&moved), vec![c, a, b]);
+        let moved = apply(&t, &Command::MoveTrack { track: a, index: 1 }).unwrap();
+        assert_eq!(ids(&moved), vec![b, a, c]);
+        let moved = apply(
+            &t,
+            &Command::MoveTrack {
+                track: a,
+                index: 99,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            ids(&moved),
+            vec![b, c, a],
+            "past the end is the last position"
+        );
+        let audio_ids = |t: &Timeline| t.audio_tracks().iter().map(|tr| tr.id).collect::<Vec<_>>();
+        let [d, e, f] = [
+            t.audio_tracks()[0].id,
+            t.audio_tracks()[1].id,
+            t.audio_tracks()[2].id,
+        ];
+        assert_eq!(audio, d);
+        let moved = apply(&t, &Command::MoveTrack { track: f, index: 0 }).unwrap();
+        assert_eq!(
+            audio_ids(&moved),
+            vec![f, d, e],
+            "an audio track moves in its own list"
+        );
+        assert_eq!(
+            ids(&moved),
+            vec![a, b, c],
+            "and the video list is untouched"
+        );
+
+        // Undone through the editor, the order is the original one.
+        let mut editor = crate::Editor::new(t.clone());
+        editor
+            .apply(&Command::MoveTrack { track: c, index: 0 })
+            .unwrap();
+        assert_eq!(ids(editor.undo().unwrap()), vec![a, b, c]);
+    }
+
+    #[test]
+    fn track_commands_should_refuse_an_unknown_track() {
+        let (t, _, _) = three_tracks();
+        let ghost = TrackId::from_raw(9_999);
+        for command in [
+            Command::SetTrackMute {
+                track: ghost,
+                mute: true,
+            },
+            Command::SetTrackSolo {
+                track: ghost,
+                solo: true,
+            },
+            Command::SetTrackEnabled {
+                track: ghost,
+                enabled: false,
+            },
+            Command::RenameTrack {
+                track: ghost,
+                name: String::new(),
+            },
+            Command::MoveTrack {
+                track: ghost,
+                index: 0,
+            },
+        ] {
+            assert!(
+                matches!(apply(&t, &command), Err(EditError::TrackNotFound { id }) if id == ghost),
+                "{command:?}"
+            );
+        }
     }
 
     #[test]
