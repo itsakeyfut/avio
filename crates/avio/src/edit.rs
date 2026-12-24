@@ -250,7 +250,9 @@ pub enum Command {
     /// one preset to several clips as one undo step, put one command per clip in a
     /// [`Command::Batch`]. The command reads no file; a preset loaded from one is
     /// checked for the files it needs by
-    /// [`EffectPreset::load`](crate::EffectPreset::load).
+    /// [`EffectPreset::load`](crate::EffectPreset::load), and a host holding one it
+    /// did not load checks [`EffectPreset::files`](crate::EffectPreset::files)
+    /// itself.
     ApplyPreset {
         /// Clip to apply it to.
         clip: ClipId,

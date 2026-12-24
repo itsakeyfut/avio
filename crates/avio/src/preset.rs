@@ -10,7 +10,8 @@
 //! Automation is on timeline time, so a preset stores its keyframes relative to the
 //! start of the clip it was captured from and re-anchors them at the start of each
 //! clip it is applied to. A one-second zoom stays one second on a clip of any length;
-//! a keyframe past the target's end stays in its track and never plays.
+//! a keyframe past the target's end stays in its track and never plays. The tracks
+//! inside a raw filter step are opaque and keep the times they were captured with.
 
 use std::time::Duration;
 
@@ -96,7 +97,10 @@ impl EffectPreset {
         }
     }
 
-    /// The files the preset's effects read, which have to exist where it is applied.
+    /// The files the preset's LUT effects read, which have to exist where it is
+    /// applied. A raw filter step is opaque: what it reads is not listed, and
+    /// [`load`](Self::load) refuses it. A host holding a preset it did not load
+    /// checks these itself, since applying one reads no file.
     #[must_use]
     pub fn files(&self) -> Vec<&str> {
         self.effects
@@ -155,29 +159,57 @@ impl EffectPreset {
         std::fs::write(path, text).map_err(PresetError::Io)
     }
 
-    /// Reads a preset from `path`, refusing one whose effects read a file that does
-    /// not exist here, since applying it would apply only part of the look.
+    /// Reads a preset from `path`, which may have come from another machine.
+    ///
+    /// Refused: a preset with a raw filter step ([`EffectKind::Raw`] or
+    /// [`EffectKind::AudioRaw`]), whose description can make the render read any file
+    /// or device; a file reference on a network share or a device path, which only
+    /// checking would already reach out to; and a file that does not exist here,
+    /// since applying the preset would apply only part of the look. A preset the host
+    /// made or trusts may be read with [`load_trusted`](Self::load_trusted).
     ///
     /// # Errors
     ///
     /// [`PresetError::Io`] when the file cannot be read, [`PresetError::Malformed`]
-    /// when it is not a preset, and [`PresetError::MissingFile`] naming a file the
-    /// preset needs.
+    /// when it is not a preset, [`PresetError::RawStep`] for a raw filter step,
+    /// [`PresetError::UnsafePath`] for a network or device path, and
+    /// [`PresetError::MissingFile`] naming a file the preset needs.
     pub fn load(path: impl AsRef<std::path::Path>) -> Result<Self, PresetError> {
-        let text = std::fs::read_to_string(path).map_err(PresetError::Io)?;
-        let preset: Self = serde_json::from_str(&text).map_err(|e| PresetError::Malformed {
-            reason: e.to_string(),
-        })?;
-        if let Some(missing) = preset
-            .files()
-            .into_iter()
-            .find(|f| !std::path::Path::new(f).exists())
+        let preset = Self::load_trusted(path)?;
+        if let Some(index) = preset
+            .effects
+            .iter()
+            .position(|e| matches!(e.kind, EffectKind::Raw { .. } | EffectKind::AudioRaw { .. }))
         {
-            return Err(PresetError::MissingFile {
-                path: missing.to_string(),
-            });
+            return Err(PresetError::RawStep { index });
+        }
+        for file in preset.files() {
+            if is_remote_or_device(file) {
+                return Err(PresetError::UnsafePath {
+                    path: file.to_string(),
+                });
+            }
+            if !std::path::Path::new(file).exists() {
+                return Err(PresetError::MissingFile {
+                    path: file.to_string(),
+                });
+            }
         }
         Ok(preset)
+    }
+
+    /// Reads a preset from `path` without [`load`](Self::load)'s checks, for a file
+    /// the host made or trusts.
+    ///
+    /// # Errors
+    ///
+    /// [`PresetError::Io`] when the file cannot be read and
+    /// [`PresetError::Malformed`] when it is not a preset.
+    pub fn load_trusted(path: impl AsRef<std::path::Path>) -> Result<Self, PresetError> {
+        let text = std::fs::read_to_string(path).map_err(PresetError::Io)?;
+        serde_json::from_str(&text).map_err(|e| PresetError::Malformed {
+            reason: e.to_string(),
+        })
     }
 }
 
@@ -194,6 +226,22 @@ pub enum PresetError {
         /// What did not parse.
         reason: String,
     },
+    /// The effect at `index` is a raw filter step, which can read any file or device
+    /// its description names, so a preset from elsewhere is not run.
+    #[error(
+        "effect {index} of the preset is a raw filter step; load it with load_trusted if it is trusted"
+    )]
+    RawStep {
+        /// Position of the effect in the preset.
+        index: usize,
+    },
+    /// An effect names a file on a network share or a device, which checking for it
+    /// would already reach out to.
+    #[error("the preset names {path}, a network or device path")]
+    UnsafePath {
+        /// The path as the preset gives it.
+        path: String,
+    },
     /// An effect reads a file that does not exist here.
     #[error("the preset needs {path}, which does not exist here")]
     MissingFile {
@@ -202,19 +250,58 @@ pub enum PresetError {
     },
 }
 
-/// `track` with every keyframe moved by `by`, later when `later`, else earlier and
-/// held at zero.
+/// Whether `path` is on a network share or names a device: `\\host\share`,
+/// `//host/share`, a verbatim UNC path or a device namespace path.
+#[cfg(feature = "serde")]
+fn is_remote_or_device(path: &str) -> bool {
+    use std::path::{Component, Prefix};
+    if path.starts_with(r"\\") || path.starts_with("//") {
+        return true;
+    }
+    matches!(
+        std::path::Path::new(path).components().next(),
+        Some(Component::Prefix(p)) if matches!(
+            p.kind(),
+            Prefix::UNC(..) | Prefix::VerbatimUNC(..) | Prefix::DeviceNS(..)
+        )
+    )
+}
+
+/// `track` with every keyframe moved by `by`, later when `later`, else earlier.
+///
+/// Moving earlier cuts the track at `by`: what came before it is replaced by one
+/// keyframe at zero holding the value the curve has at `by`, with the easing of the
+/// segment that crosses it, so the clip's start sees what it saw. That is exact for
+/// a linear or held segment and close for an eased one. Keyframes before a clip's
+/// start are ordinary: a split or a move leaves them there.
 fn moved(track: &AnimationTrack<f64>, by: Duration, later: bool) -> AnimationTrack<f64> {
-    track
-        .keyframes()
+    let keyframes = track.keyframes();
+    if later {
+        return keyframes.iter().fold(AnimationTrack::new(), |t, kf| {
+            t.push(Keyframe::new(
+                kf.timestamp.saturating_add(by),
+                kf.value,
+                kf.easing.clone(),
+            ))
+        });
+    }
+    let mut out = AnimationTrack::new();
+    if let Some(crossing) = keyframes.iter().rev().find(|kf| kf.timestamp < by) {
+        out = out.push(Keyframe::new(
+            Duration::ZERO,
+            track.value_at(by),
+            crossing.easing.clone(),
+        ));
+    }
+    keyframes
         .iter()
-        .fold(AnimationTrack::new(), |t, kf| {
-            let timestamp = if later {
-                kf.timestamp + by
-            } else {
-                kf.timestamp.saturating_sub(by)
-            };
-            t.push(Keyframe::new(timestamp, kf.value, kf.easing.clone()))
+        .filter(|kf| kf.timestamp >= by)
+        .fold(out, |t, kf| {
+            t.push(Keyframe::new(
+                kf.timestamp.saturating_sub(by),
+                kf.value,
+                kf.easing.clone(),
+            ))
         })
 }
 
@@ -429,6 +516,125 @@ mod tests {
             EffectPreset::load(&path),
             Err(PresetError::MissingFile { .. })
         ));
+        // A network path is refused before anything touches it.
+        let mut remote = preset.clone();
+        remote.effects.push(ClipEffect::new(EffectKind::Lut {
+            path: r"\\host\share\look.cube".to_string(),
+        }));
+        remote.save(&path).unwrap();
+        assert!(matches!(
+            EffectPreset::load(&path),
+            Err(PresetError::UnsafePath { .. })
+        ));
+        // A raw filter step is refused unless the host trusts the file.
+        let mut raw = preset.clone();
+        raw.effects.push(ClipEffect::new(EffectKind::Raw {
+            step: ff_filter::FilterStep::Raw {
+                filter: "movie".to_string(),
+                args: "filename=elsewhere.mp4".to_string(),
+            },
+        }));
+        raw.save(&path).unwrap();
+        assert!(matches!(
+            EffectPreset::load(&path),
+            Err(PresetError::RawStep { index: 1 })
+        ));
+        assert!(EffectPreset::load_trusted(&path).is_ok());
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn capturing_a_split_clip_should_keep_the_value_at_each_instant() {
+        // A split leaves the whole ramp on the right half, whose start is mid-ramp.
+        // Mutation: folding the keyframes before the start onto zero keeps only the
+        // last of them and changes every value after it.
+        let ramp = AnimationTrack::new()
+            .push(Keyframe::new(secs(0.0), 0.0, Easing::Linear))
+            .push(Keyframe::new(secs(2.0), 0.2, Easing::Linear))
+            .push(Keyframe::new(secs(10.0), 1.0, Easing::Linear));
+        let clip = Clip::new("a.mp4")
+            .trim(Duration::ZERO, secs(4.0))
+            .offset(secs(5.0))
+            .with_opacity_track(ramp.clone());
+        let preset = EffectPreset::from_clip("ramp", &clip);
+        let captured = preset.automation.opacity.as_ref().unwrap();
+        for d in [0.0, 1.0, 2.0, 4.0] {
+            let (want, got) = (ramp.value_at(secs(5.0 + d)), captured.value_at(secs(d)));
+            assert!(
+                (want - got).abs() < 1e-9,
+                "+{d} s: clip {want}, preset {got}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_batch_should_give_every_effect_its_own_id_and_carry_each_track() {
+        // Mutation: not advancing the id counter gives two clips' effects one id;
+        // dropping a property from the slots, or the enabled flag, loses it.
+        let mut source = Clip::new("a.mp4").trim(Duration::ZERO, secs(2.0));
+        for track in [
+            &mut source.volume_track,
+            &mut source.pitch_track,
+            &mut source.opacity_track,
+            &mut source.x_track,
+            &mut source.y_track,
+            &mut source.scale_track,
+            &mut source.rotation_track,
+        ] {
+            *track = Some(fade());
+        }
+        let mut off = ClipEffect::new(EffectKind::Blur {
+            radius: Param::Const(2.0),
+        });
+        off.enabled = false;
+        source.effects = vec![
+            ClipEffect::new(EffectKind::Blur {
+                radius: Param::Const(1.0),
+            }),
+            off,
+        ];
+        let preset = EffectPreset::from_clip("all", &source);
+        let t = Timeline::builder()
+            .canvas(64, 64)
+            .frame_rate(30.into())
+            .video_track(vec![
+                Clip::new("b.mp4").trim(Duration::ZERO, secs(1.0)),
+                Clip::new("c.mp4")
+                    .trim(Duration::ZERO, secs(1.0))
+                    .offset(secs(1.0)),
+            ])
+            .build()
+            .unwrap();
+        let ids: Vec<_> = t.video_tracks()[0].clips.iter().map(|c| c.id).collect();
+        let out = apply(
+            &t,
+            &Command::Batch(ids.iter().map(|&c| apply_to(c, &preset)).collect()),
+        )
+        .unwrap();
+        let clips = &out.video_tracks()[0].clips;
+        let mut seen: Vec<_> = clips
+            .iter()
+            .flat_map(|c| c.effects.iter().map(|e| e.id))
+            .collect();
+        seen.sort_by_key(|id| format!("{id:?}"));
+        seen.dedup();
+        assert_eq!(seen.len(), 4, "four effects, four ids");
+        for c in clips {
+            assert_eq!(
+                c.effects.iter().map(|e| e.enabled).collect::<Vec<_>>(),
+                [true, false]
+            );
+            for track in [
+                &c.volume_track,
+                &c.pitch_track,
+                &c.opacity_track,
+                &c.x_track,
+                &c.y_track,
+                &c.scale_track,
+                &c.rotation_track,
+            ] {
+                assert!(track.is_some(), "every property travels");
+            }
+        }
     }
 }
