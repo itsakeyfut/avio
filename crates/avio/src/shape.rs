@@ -1,12 +1,12 @@
 //! A shape clip rendered as a still image (#1906).
 //!
-//! A shape is rasterised once, at canvas resolution, and written as an RGBA TIFF at a
-//! path
-//! fixed by its content and the canvas size, in a directory of this process's own. TIFF rather than PNG: this workspace's
-//! image encoder does not write PNG (#2053). Every route then composites that file
-//! as it does any still, so the CPU export, the GPU export and the preview agree pixel
-//! for pixel. The derivation maps a shape to the path alone and reads nothing; the
-//! render and the preview write the file before they derive.
+//! The export rasterises a shape once, at canvas resolution, and writes it as an RGBA
+//! TIFF named by its content and the canvas size, in a directory of this process's
+//! own. TIFF rather than PNG: this workspace's image encoder does not write PNG
+//! (#2053). Both export routes then composite that file as a still. The preview holds
+//! the same raster in memory (`SceneSource::Shape`), so all three agree. The
+//! derivation maps a shape to the path alone and reads nothing; the render writes the
+//! file before it derives.
 
 use std::hash::{BuildHasher, Hash, Hasher};
 use std::path::PathBuf;

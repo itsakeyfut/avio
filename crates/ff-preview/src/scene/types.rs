@@ -20,7 +20,8 @@ use ff_format::{Color, TextSpec};
 /// counterpart of the engine's `ClipSource`. Generated sources are produced by
 /// `ff-filter`'s `SolidSource` / `TextSource` (the same `color` / `drawtext`
 /// filters the export path uses), so preview matches export.
-#[derive(Debug, Clone, PartialEq, Eq)]
+// PartialEq only: a shape's coordinates are floats.
+#[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum SceneSource {
     /// A decoded media file at this path.
@@ -29,6 +30,9 @@ pub enum SceneSource {
     Solid(Color),
     /// A text/title overlay rendered by `drawtext`.
     Text(TextSpec),
+    /// A vector shape, drawn by [`ShapeSpec::rasterize`](ff_format::ShapeSpec::rasterize) at canvas size: the raster
+    /// the export composites, so the two agree (#1906).
+    Shape(ff_format::ShapeSpec),
 }
 
 impl SceneSource {
@@ -38,7 +42,7 @@ impl SceneSource {
     pub fn as_file(&self) -> Option<&Path> {
         match self {
             Self::File(path) => Some(path.as_path()),
-            Self::Solid(_) | Self::Text(_) => None,
+            Self::Solid(_) | Self::Text(_) | Self::Shape(_) => None,
         }
     }
 }

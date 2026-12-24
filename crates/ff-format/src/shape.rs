@@ -139,9 +139,18 @@ impl ShapeSpec {
                 outside + q.0.max(q.1).min(0.0) - r
             }
             ShapeKind::Ellipse { cx, cy, rx, ry } => {
+                // The implicit function over its gradient's length: a distance that holds
+                // along both axes, so a stroke is as wide at the ends of the long axis as
+                // at the ends of the short one.
                 let (rx, ry) = (rx.max(f32::MIN_POSITIVE), ry.max(f32::MIN_POSITIVE));
-                let k = ((p.0 - cx) / rx).powi(2) + ((p.1 - cy) / ry).powi(2);
-                (k.sqrt() - 1.0) * rx.min(ry)
+                let q = ((p.0 - cx) / rx, (p.1 - cy) / ry);
+                let k = q.0.hypot(q.1);
+                let g = (q.0 / rx).hypot(q.1 / ry);
+                if g > 0.0 {
+                    k * (k - 1.0) / g
+                } else {
+                    -rx.min(ry)
+                }
             }
             ShapeKind::Line { from, to } => segment_distance(p, *from, *to),
             ShapeKind::Polygon { points } => {
@@ -248,6 +257,28 @@ mod tests {
         assert_eq!(at(&img, 32, 16, 16), [0, 0, 255, 128]);
         assert_eq!(at(&img, 32, 16, 4)[3], 0, "outside the shorter radius");
         assert_eq!(at(&img, 32, 24, 16)[3], 128, "inside the longer one");
+    }
+
+    #[test]
+    fn an_ellipse_stroke_should_be_as_wide_on_both_axes() {
+        // Mutation: a distance scaled by the short radius alone widens the stroke at
+        // the ends of the long axis by rx / ry.
+        let spec = ShapeSpec {
+            kind: ShapeKind::Ellipse {
+                cx: 64.0,
+                cy: 32.0,
+                rx: 50.0,
+                ry: 10.0,
+            },
+            fill: None,
+            stroke: Some((Color::WHITE, 4.0)),
+        };
+        let img = spec.rasterize(128, 64);
+        let solid = |pixels: Vec<u8>| pixels.iter().filter(|&&a| a == 255).count();
+        let across_long = solid((90..128).map(|x| at(&img, 128, x, 32)[3]).collect());
+        let across_short = solid((0..32).map(|y| at(&img, 128, 64, y)[3]).collect());
+        assert_eq!(across_short, 4);
+        assert_eq!(across_long, 4);
     }
 
     #[test]

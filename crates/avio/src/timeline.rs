@@ -2435,10 +2435,8 @@ fn video_placement(
             crate::clip::ClipSource::File(path) => ff_preview::SceneSource::File(path.clone()),
             crate::clip::ClipSource::Text(spec) => ff_preview::SceneSource::Text(spec.clone()),
             crate::clip::ClipSource::Solid(color) => ff_preview::SceneSource::Solid(*color),
-            // The still the player writes when it opens (#1906).
-            crate::clip::ClipSource::Shape(spec) => ff_preview::SceneSource::File(
-                crate::shape::still_path(spec, canvas_width, canvas_height),
-            ),
+            // Held like Solid and Text, from the raster the export's still holds (#1906).
+            crate::clip::ClipSource::Shape(spec) => ff_preview::SceneSource::Shape(spec.clone()),
         },
         offset: clip.offset,
         in_point: clip.in_point.unwrap_or(Duration::ZERO),

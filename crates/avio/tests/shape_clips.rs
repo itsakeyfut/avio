@@ -189,3 +189,76 @@ fn every_route_should_draw_the_shape_alike() {
         );
     }
 }
+
+struct Collect {
+    frames: Arc<Mutex<Vec<Vec<u8>>>>,
+}
+
+impl FrameSink for Collect {
+    fn push_frame(&mut self, rgba: &[u8], _w: u32, _h: u32, _pts: Duration) {
+        self.frames.lock().unwrap().push(rgba.to_vec());
+    }
+}
+
+/// Every frame the preview delivers for `t`, played to its end.
+fn previewed(t: &Timeline) -> Vec<Vec<u8>> {
+    let (mut runner, _handle) = TimelinePlayer::open(t).expect("the preview opens");
+    let frames = Arc::new(Mutex::new(Vec::new()));
+    runner.set_pacing(Pacing::Unpaced);
+    runner.set_sink(Box::new(Collect {
+        frames: Arc::clone(&frames),
+    }));
+    runner.run().expect("the preview runs");
+    let out = frames.lock().unwrap().clone();
+    out
+}
+
+#[test]
+fn a_trimmed_shape_should_show_in_every_preview_frame() {
+    // The right half of a split starts past zero. A shape played as a one-frame file
+    // seeks past its only frame and shows nothing. Mutation: projecting the shape as
+    // its still file shows the bare base on every frame.
+    let src = test_output_path("shape_clips_base_trimmed.mp4");
+    let _g = FileGuard::new(src.clone());
+    if make_source_file(&src, 64, 64, 30.0, 30, 126, 128, 128).is_none() {
+        return;
+    }
+    let t = Timeline::builder()
+        .canvas(64, 64)
+        .frame_rate(30.into())
+        .video_track(vec![Clip::new(&src).trim(Duration::ZERO, HALF)])
+        .video_track(vec![
+            Clip::shape(plate()).trim(Duration::from_millis(200), Duration::from_millis(700)),
+        ])
+        .build()
+        .unwrap();
+    let frames = previewed(&t);
+    assert!(frames.len() >= 10, "{} frames", frames.len());
+    for (i, f) in frames.iter().enumerate() {
+        let inside = pixel(f, 64, 32, 32);
+        assert!(inside[0] > 160, "frame {i} shows the plate: {inside:?}");
+    }
+}
+
+#[test]
+fn a_shape_alone_should_last_its_clip_in_the_preview() {
+    // A shape on the only track is held for the clip's length, as the export writes
+    // it. Mutation: projecting it as its still file delivers one frame.
+    let t = Timeline::builder()
+        .canvas(64, 64)
+        .frame_rate(30.into())
+        .video_track(vec![Clip::shape(plate()).trim(Duration::ZERO, HALF)])
+        .build()
+        .unwrap();
+    let frames = previewed(&t);
+    assert!(
+        frames.len() >= 14,
+        "{} frames for half a second",
+        frames.len()
+    );
+    let inside = pixel(frames.last().unwrap(), 64, 32, 32);
+    assert!(
+        inside[0] > 60 && inside[1] < 40,
+        "the plate on the last frame: {inside:?}"
+    );
+}
