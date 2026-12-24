@@ -146,28 +146,44 @@ impl PlayerHandle {
     /// ```
     #[must_use]
     pub fn audio_sample_rate(&self) -> Option<u32> {
+        if let Some(mixer) = &self.audio_mixer {
+            return Some(
+                mixer
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .sample_rate,
+            );
+        }
         self.audio_buf.as_ref().map(|_| DECODED_SAMPLE_RATE)
     }
 
-    /// Pull up to `n` interleaved stereo `f32` PCM samples at 48 kHz.
+    /// Pull `n` interleaved `f32` PCM samples, in the rate and channels the player
+    /// was opened with ([`audio_sample_rate`](Self::audio_sample_rate); 48 kHz stereo
+    /// unless a scene was opened with `ScenePlayer::open_with_audio`).
     ///
-    /// Returns an empty `Vec` when:
-    /// - playback is paused or stopped,
-    /// - `n` is 0,
-    /// - there is no audio track, or
-    /// - the ring buffer is empty (underrun — caller should output silence).
-    ///
-    /// Advances the audio master clock by `samples.len() / 2` stereo frames.
-    #[allow(clippy::cast_precision_loss)]
+    /// Always returns `n` values, as an audio callback needs: what has not been
+    /// decoded yet, everything while paused or stopped, and everything for a player
+    /// with no sound, is silence (#1917). On a single-file player only the samples
+    /// actually taken advance its audio master clock.
+    #[must_use]
     pub fn pop_audio_samples(&self, n: usize) -> Vec<f32> {
-        if self.paused.load(Ordering::Relaxed) || self.stopped.load(Ordering::Relaxed) {
-            return Vec::new();
-        }
+        let mut out = if self.paused.load(Ordering::Relaxed) || self.stopped.load(Ordering::Relaxed)
+        {
+            Vec::new()
+        } else {
+            self.pull_audio(n)
+        };
+        out.resize(n, 0.0);
+        out
+    }
+
+    /// The sound there is to hand out, at most `n` values, counted for the clock.
+    fn pull_audio(&self, n: usize) -> Vec<f32> {
         if n == 0 {
             return Vec::new();
         }
-        // Mixer path — used when the handle was created by ScenePlayer.
-        // The timeline clock is System-based so samples_consumed is not advanced here.
+        // Mixer path — used when the handle was created by ScenePlayer. Its
+        // playback runs on the wall clock, so nothing is counted here.
         if let Some(mixer) = &self.audio_mixer {
             return mixer
                 .lock()

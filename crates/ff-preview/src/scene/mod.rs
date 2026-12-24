@@ -34,7 +34,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use crate::audio::{AudioMixer, AudioTrackHandle};
+use crate::audio::{AudioMixer, AudioTrackHandle, OutputChannels};
 use crate::error::PreviewError;
 use crate::event::PlayerEvent;
 use crate::playback::SwsRgbaConverter;
@@ -257,8 +257,24 @@ impl ScenePlayer {
     /// - the scene has no video tracks, or nothing on any track to play,
     /// - a placement source file cannot be found or opened,
     /// - a placement cannot be probed for duration.
-    #[allow(clippy::too_many_lines)]
     pub fn open(scene: &Scene) -> Result<(SceneRunner, PlayerHandle), PreviewError> {
+        Self::open_with_audio(scene, 48_000, OutputChannels::Stereo)
+    }
+
+    /// As [`open`](Self::open), with the sound delivered at `sample_rate` in
+    /// `channels`, which is what the host's audio device asks for (#1917).
+    /// [`PlayerHandle::pop_audio_samples`] then yields that rate and layout.
+    ///
+    /// # Errors
+    ///
+    /// As [`open`](Self::open), and [`PreviewError::Ffmpeg`] for a `sample_rate` of
+    /// zero, which no device plays.
+    #[allow(clippy::too_many_lines)]
+    pub fn open_with_audio(
+        scene: &Scene,
+        sample_rate: u32,
+        channels: OutputChannels,
+    ) -> Result<(SceneRunner, PlayerHandle), PreviewError> {
         struct ProbeResult {
             source: SceneSource,
             in_pt: Duration,
@@ -288,6 +304,12 @@ impl ScenePlayer {
         // a black base the length of the programme, with the other tracks over it,
         // as the export shows it (#2022). Refusing it made a timeline the export
         // renders impossible to preview.
+        if sample_rate == 0 {
+            return Err(PreviewError::Ffmpeg {
+                code: -1,
+                message: "the sound's sample rate is zero".to_string(),
+            });
+        }
         let filled;
         let scene = if scene
             .video_tracks
@@ -408,7 +430,7 @@ impl ScenePlayer {
             Option<Arc<Mutex<AudioMixer>>>,
             Vec<Option<AudioTrackHandle>>,
         ) = if has_any_audio {
-            let mut mixer = AudioMixer::new(48_000);
+            let mut mixer = AudioMixer::with_channels(sample_rate, channels);
             let handles: Vec<Option<AudioTrackHandle>> = probes
                 .iter()
                 .map(|p| {
@@ -567,8 +589,9 @@ impl ScenePlayer {
                     index,
                 )?;
                 if has_audio {
-                    let mixer_ref = mixer_arc
-                        .get_or_insert_with(|| Arc::new(Mutex::new(AudioMixer::new(48_000))));
+                    let mixer_ref = mixer_arc.get_or_insert_with(|| {
+                        Arc::new(Mutex::new(AudioMixer::with_channels(sample_rate, channels)))
+                    });
                     let handle = mixer_ref
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -670,8 +693,9 @@ impl ScenePlayer {
                 let timeline_start = p.offset;
                 let timeline_end = timeline_start + clip_dur;
                 // Lazily create the mixer if no V1 clip had audio.
-                let mixer_ref =
-                    mixer_arc.get_or_insert_with(|| Arc::new(Mutex::new(AudioMixer::new(48_000))));
+                let mixer_ref = mixer_arc.get_or_insert_with(|| {
+                    Arc::new(Mutex::new(AudioMixer::with_channels(sample_rate, channels)))
+                });
                 let handle = mixer_ref
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)

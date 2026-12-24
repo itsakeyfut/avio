@@ -23,8 +23,6 @@ use super::state::AudioFadeConfig;
 
 /// Back-pressure limit for the audio decode thread (mono samples).
 const AUDIO_MAX_BUF: usize = 96_000;
-/// Sample rate used for all audio decode threads.
-const AUDIO_SAMPLE_RATE: f64 = 48_000.0;
 
 /// Linear-interpolation resample of a mono `f32` slice.
 ///
@@ -213,6 +211,8 @@ struct FadeEnvelope {
     /// Output time already elapsed at the thread's start, from a seek past the
     /// in-point.
     seek_offset: f64,
+    /// The output rate, which turns a sample count into seconds.
+    rate: f64,
     fade_in: f64,
     fade_out: f64,
     total: f64,
@@ -226,7 +226,7 @@ impl FadeEnvelope {
             // u64→f64 loses precision for very large sample counts
             // (>2^52 samples ≈ 1.9M years at 48 kHz); acceptable here.
             #[allow(clippy::cast_precision_loss)]
-            let pos_secs = self.seek_offset + (pushed + i as u64) as f64 / AUDIO_SAMPLE_RATE;
+            let pos_secs = self.seek_offset + (pushed + i as u64) as f64 / self.rate;
             // f64→f32: gain values are in [0.0, 1.0]; truncation is inaudible.
             #[allow(clippy::cast_possible_truncation)]
             let gain_in = if self.fade_in > 0.0 && pos_secs < self.fade_in {
@@ -261,9 +261,10 @@ pub(super) fn spawn_audio_track_thread(
     // A clip placed by frame index gives its times on its own clock (#1988).
     let (start_pts, fades) = fades.on_file_clock(start_pts);
     thread::spawn(move || {
+        // The mixer's rate, which the host chose when it opened the player (#1917).
         let builder = AudioDecoder::open(&path)
             .output_format(SampleFormat::F32)
-            .output_sample_rate(48_000);
+            .output_sample_rate(track.sample_rate());
         // Mono, which the mixer pans, unless two channels are routed: those are
         // picked from every channel the file has (#2004).
         let builder = if fades.route.is_some() {
@@ -299,7 +300,7 @@ pub(super) fn spawn_audio_track_thread(
             .collect();
 
         // All fade/total timings are expressed in TIMELINE time (= source time / speed)
-        // so that `samples_pushed / AUDIO_SAMPLE_RATE` (output time) lines up correctly.
+        // so that `samples_pushed / rate` (output time) lines up correctly.
         let inv_speed = 1.0 / speed;
         let fade_in_secs = fades.fade_in.as_secs_f64() * inv_speed;
         let fade_out_secs = fades.fade_out.as_secs_f64() * inv_speed;
@@ -309,6 +310,7 @@ pub(super) fn spawn_audio_track_thread(
         let apply_fades = fade_in_secs > 0.0 || fade_out_secs > 0.0;
         let envelope = FadeEnvelope {
             seek_offset: seek_offset_secs,
+            rate: f64::from(track.sample_rate()),
             fade_in: fade_in_secs,
             fade_out: fade_out_secs,
             total: total_secs,
@@ -399,6 +401,7 @@ mod tests {
         // second 0.5. Mutation: fading only the first channel leaves the right loud.
         let envelope = FadeEnvelope {
             seek_offset: 0.5,
+            rate: 48_000.0,
             fade_in: 1.0,
             fade_out: 0.0,
             total: 10.0,

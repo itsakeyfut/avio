@@ -25,9 +25,17 @@ pub struct AudioTrackHandle {
     buf: Arc<Mutex<VecDeque<f32>>>,
     volume: Arc<AtomicU32>,
     pan: Arc<AtomicU32>,
+    /// The mixer's output rate, which whatever feeds the track resamples to.
+    sample_rate: u32,
 }
 
 impl AudioTrackHandle {
+    /// The rate the track's samples are to be pushed at: its mixer's output rate.
+    #[must_use]
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
     /// Set per-track volume.
     ///
     /// `1.0` = unity gain. Values above `1.0` amplify; values below reduce.
@@ -113,18 +121,47 @@ pub struct AudioMixer {
     tracks: Vec<AudioTrack>,
     /// Output sample rate in Hz.
     pub sample_rate: u32,
-    /// Number of output channels — always 2 (stereo).
+    /// Number of output channels: 1 for mono, 2 for stereo (#1917).
     pub channels: u16,
+}
+
+/// The channels a preview's sound is delivered in (#1917).
+///
+/// The mix is made in stereo; mono is its left and right averaged.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputChannels {
+    /// One channel.
+    Mono,
+    /// Left and right, interleaved.
+    Stereo,
+}
+
+impl OutputChannels {
+    /// How many interleaved values make one sample frame.
+    #[must_use]
+    pub const fn count(self) -> u16 {
+        match self {
+            Self::Mono => 1,
+            Self::Stereo => 2,
+        }
+    }
 }
 
 impl AudioMixer {
     /// Create a new mixer with no tracks.
     #[must_use]
     pub fn new(sample_rate: u32) -> Self {
+        Self::with_channels(sample_rate, OutputChannels::Stereo)
+    }
+
+    /// Create a new mixer with no tracks that delivers `channels`.
+    #[must_use]
+    pub fn with_channels(sample_rate: u32, channels: OutputChannels) -> Self {
         Self {
             tracks: Vec::new(),
             sample_rate,
-            channels: 2,
+            channels: channels.count(),
         }
     }
 
@@ -160,6 +197,7 @@ impl AudioMixer {
             buf: Arc::clone(&buf),
             volume: Arc::clone(&volume),
             pan: Arc::clone(&pan),
+            sample_rate: self.sample_rate,
         };
         self.tracks.push(AudioTrack {
             buf,
@@ -170,14 +208,29 @@ impl AudioMixer {
         handle
     }
 
-    /// Mix `n_samples` interleaved stereo `f32` values from all tracks.
+    /// Mix `n_samples` interleaved `f32` values from all tracks, in the mixer's
+    /// [`channels`](Self::channels).
     ///
-    /// `n_samples` is the total number of `f32` elements to produce (L + R
-    /// interleaved). Tracks with insufficient buffered data are zero-padded.
-    /// The output is clipped to `[-1.0, 1.0]`.
-    #[allow(clippy::cast_precision_loss)]
+    /// `n_samples` is the total number of `f32` elements to produce. Tracks with
+    /// insufficient buffered data are zero-padded, so the result is always
+    /// `n_samples` long, rounded down to whole frames. The output is clipped to
+    /// `[-1.0, 1.0]`.
     pub fn mix(&mut self, n_samples: usize) -> Vec<f32> {
-        let n_frames = n_samples / 2;
+        if self.channels == 1 {
+            let stereo = self.mix_stereo(n_samples);
+            return stereo
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[l, r]| f32::midpoint(*l, *r))
+                .collect();
+        }
+        self.mix_stereo(n_samples / 2)
+    }
+
+    /// Mixes `n_frames` stereo frames, `2 * n_frames` interleaved values.
+    #[allow(clippy::cast_precision_loss)]
+    fn mix_stereo(&mut self, n_frames: usize) -> Vec<f32> {
         let mut out = vec![0.0_f32; n_frames * 2];
 
         for track in &self.tracks {
@@ -233,6 +286,22 @@ impl AudioMixer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mono_mixer_should_average_left_and_right_into_the_length_asked_for() {
+        // Mutation: handing out the stereo mix returns twice the values, interleaved.
+        let mut mixer = AudioMixer::with_channels(44_100, OutputChannels::Mono);
+        let track = mixer.add_stereo_track();
+        track.push_samples(&[0.2, 0.6, 0.4, 0.0]);
+        let mixed = mixer.mix(3);
+        assert_eq!(mixed.len(), 3, "{mixed:?}");
+        assert!(
+            (mixed[0] - 0.4).abs() < 1e-6 && (mixed[1] - 0.2).abs() < 1e-6,
+            "{mixed:?}"
+        );
+        assert_eq!(mixed[2], 0.0, "the undecoded tail is silent");
+        assert_eq!(track.sample_rate(), 44_100);
+    }
 
     #[test]
     fn stereo_track_pan_should_attenuate_only_the_far_side() {

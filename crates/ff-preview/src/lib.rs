@@ -38,7 +38,7 @@ pub mod proxy;
 #[cfg(feature = "timeline")]
 pub mod scene;
 
-pub use audio::{AudioMixer, AudioTrackHandle};
+pub use audio::{AudioMixer, AudioTrackHandle, OutputChannels};
 pub use error::PreviewError;
 pub use event::PlayerEvent;
 pub use ff_decode::HardwareAccel;
