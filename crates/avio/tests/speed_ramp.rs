@@ -214,3 +214,38 @@ fn a_ramp_with_sound_should_be_refused_outside_the_range_atempo_follows() {
         "{err}"
     );
 }
+
+#[test]
+fn a_short_spike_between_samples_should_still_be_refused() {
+    // A curve over ten seconds with a 20 ms excursion to 3x. Mutation: sampling the
+    // whole curve at 257 even points steps over it.
+    let wav = test_output_path("speed_ramp_spike_tone.wav");
+    let _w = FileGuard::new(wav.clone());
+    write_tone_wav(&wav, 48_000, 2, 16, 2.0);
+    let ms = Duration::from_millis;
+    let spike = AnimationTrack::new()
+        .push(Keyframe::new(Duration::ZERO, 1.0, Easing::Linear))
+        .push(Keyframe::new(ms(5_010), 1.0, Easing::Linear))
+        .push(Keyframe::new(ms(5_020), 3.0, Easing::Linear))
+        .push(Keyframe::new(ms(5_030), 1.0, Easing::Linear))
+        .push(Keyframe::new(Duration::from_secs(10), 1.0, Easing::Linear));
+    let t = Timeline::builder()
+        .canvas(64, 64)
+        .frame_rate(30.into())
+        .audio_track(vec![
+            Clip::new(&wav)
+                .trim(Duration::ZERO, Duration::from_secs(2))
+                .with_speed_track(spike),
+        ])
+        .build()
+        .unwrap();
+    let out = test_output_path("speed_ramp_spike_out.mp4");
+    let _o = FileGuard::new(out.clone());
+    let err = t
+        .render(&out, EncoderConfig::builder().build())
+        .unwrap_err();
+    assert!(
+        matches!(err, TimelineError::SpeedRampOutOfRange { .. }),
+        "{err}"
+    );
+}

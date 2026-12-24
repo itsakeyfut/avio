@@ -782,15 +782,19 @@ fn retime_points(clip: &Clip) -> Option<Vec<(f64, f64)>> {
 fn tempo_track(clip: &Clip) -> Option<AnimationTrack<f64>> {
     let track = clip.speed_track.as_ref().filter(|t| !t.is_empty())?;
     let factor = clip.interpretation.frame_rate.map_or(1.0, |o| o.factor());
+    // Clamped as well as checked by the render (`check_speed_ramp`): `atempo` is not
+    // safe above 2.0, so the value that reaches it is bounded here too.
     let scaled = track
         .keyframes()
         .iter()
         .fold(AnimationTrack::new(), |t, kf| {
-            t.push(ff_filter::Keyframe::new(
-                kf.timestamp,
-                kf.value * factor,
-                kf.easing.clone(),
-            ))
+            let v = kf.value * factor;
+            let v = if v.is_finite() {
+                v.clamp(0.5, 2.0)
+            } else {
+                1.0
+            };
+            t.push(ff_filter::Keyframe::new(kf.timestamp, v, kf.easing.clone()))
         });
     Some(crate::preset::moved(&scaled, clip.offset, true))
 }

@@ -1384,22 +1384,26 @@ pub(crate) fn with_resolved_gamut(timeline: &Timeline) -> Timeline {
 /// Refuses primaries or a transfer the render cannot convert to BT.709 (#2015):
 /// a name `colorspace` does not take, and PQ or HLG, which need tone mapping.
 /// Refuses a clip with sound whose speed curve leaves the range `atempo` can follow
-/// safely (#1874). The curve is sampled, not only its keyframes, because an eased
-/// segment can overshoot the values it joins.
+/// safely (#1874). Every keyframe is checked, and each segment between two is
+/// sampled on its own, because an eased segment can overshoot the values it joins
+/// and a sampling across the whole curve could step over a short segment.
 fn check_speed_ramp(track: &str, clip_index: usize, clip: &Clip) -> Result<(), TimelineError> {
+    const SAMPLES_PER_SEGMENT: u32 = 64;
     let Some(curve) = clip.speed_track.as_ref().filter(|t| !t.is_empty()) else {
         return Ok(());
     };
     let factor = clip.interpretation.frame_rate.map_or(1.0, |o| o.factor());
-    let last = curve
-        .keyframes()
-        .last()
-        .map_or(0.0, |kf| kf.timestamp.as_secs_f64());
-    let worst = (0..=256)
-        .map(|i| {
-            let t = Duration::from_secs_f64(last * f64::from(i) / 256.0);
-            curve.value_at(t) * factor
+    let keyframes = curve.keyframes();
+    let at_keyframes = keyframes.iter().map(|kf| kf.value * factor);
+    let inside = keyframes.windows(2).flat_map(|pair| {
+        let (a, b) = (pair[0].timestamp, pair[1].timestamp);
+        let span = b.saturating_sub(a);
+        (1..SAMPLES_PER_SEGMENT).map(move |i| {
+            curve.value_at(a + span.mul_f64(f64::from(i) / f64::from(SAMPLES_PER_SEGMENT))) * factor
         })
+    });
+    let worst = at_keyframes
+        .chain(inside)
         .find(|r| !(0.5..=2.0).contains(r));
     match worst {
         Some(rate) => Err(TimelineError::SpeedRampOutOfRange {
