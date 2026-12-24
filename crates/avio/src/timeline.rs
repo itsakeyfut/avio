@@ -671,7 +671,10 @@ impl Timeline {
             if !track.is_active(any_solo) {
                 continue;
             }
-            for clip in &track.clips {
+            for (clip_index, clip) in track.clips.iter().enumerate() {
+                if kind == TrackKind::Audio {
+                    check_speed_ramp(&track.name, clip_index, clip)?;
+                }
                 if let Some(path) = clip.source_path() {
                     if !path.exists() {
                         return Err(TimelineError::ClipNotFound {
@@ -1380,6 +1383,34 @@ pub(crate) fn with_resolved_gamut(timeline: &Timeline) -> Timeline {
 
 /// Refuses primaries or a transfer the render cannot convert to BT.709 (#2015):
 /// a name `colorspace` does not take, and PQ or HLG, which need tone mapping.
+/// Refuses a clip with sound whose speed curve leaves the range `atempo` can follow
+/// safely (#1874). The curve is sampled, not only its keyframes, because an eased
+/// segment can overshoot the values it joins.
+fn check_speed_ramp(track: &str, clip_index: usize, clip: &Clip) -> Result<(), TimelineError> {
+    let Some(curve) = clip.speed_track.as_ref().filter(|t| !t.is_empty()) else {
+        return Ok(());
+    };
+    let factor = clip.interpretation.frame_rate.map_or(1.0, |o| o.factor());
+    let last = curve
+        .keyframes()
+        .last()
+        .map_or(0.0, |kf| kf.timestamp.as_secs_f64());
+    let worst = (0..=256)
+        .map(|i| {
+            let t = Duration::from_secs_f64(last * f64::from(i) / 256.0);
+            curve.value_at(t) * factor
+        })
+        .find(|r| !(0.5..=2.0).contains(r));
+    match worst {
+        Some(rate) => Err(TimelineError::SpeedRampOutOfRange {
+            track: track.to_string(),
+            clip_index,
+            rate,
+        }),
+        None => Ok(()),
+    }
+}
+
 fn check_gamut(path: &Path, clip: &Clip) -> Result<(), TimelineError> {
     use ff_format::{ColorPrimaries, ColorTransfer};
     let unusable = |reason: String| TimelineError::SourceUnusable {

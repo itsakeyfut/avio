@@ -321,6 +321,20 @@ pub struct Clip {
     /// [`MIN_SPEED`] on the edit path, and floored by the derivation, so it cannot
     /// reach a filter (#1816).
     pub speed: f64,
+    /// Optional keyframe track of the speed multiplier, a speed ramp (#1874).
+    ///
+    /// Unlike the other automation tracks its keyframes are in the clip's own
+    /// timeline time, zero at the clip's start: the clip's length is the time the
+    /// curve takes to consume the source between the in- and out-points, so a curve
+    /// read at absolute positions would change that length whenever the clip moved.
+    /// The in- and out-points stay where they are and the length follows the curve.
+    ///
+    /// Takes the place of [`speed`](Self::speed) when set. A ramp's sound keeps its
+    /// pitch (`atempo`), where a constant speed moves it, and its rate must stay
+    /// within 0.5 to 2.0 on a clip with sound. The GPU export takes the CPU path, and
+    /// the preview plays the clip at its mean rate, so its frames inside the ramp are
+    /// not the export's (#2055).
+    pub speed_track: Option<AnimationTrack<f64>>,
     /// Optional low-resolution proxy file to decode from instead of `source`.
     ///
     /// When `Some`, `Timeline::render()` decodes video frames from this proxy and
@@ -480,6 +494,7 @@ impl Clip {
             scale_track: None,
             rotation: 0.0,
             rotation_track: None,
+            speed_track: None,
             fit: FitMode::None,
             blend_mode: BlendMode::Normal,
             composite_op: CompositeOp::Over,
@@ -1154,6 +1169,16 @@ impl Clip {
         }
     }
 
+    /// Ramps this clip's speed with a keyframe track in the clip's own timeline time
+    /// (#1874); see [`speed_track`](Self::speed_track).
+    #[must_use]
+    pub fn with_speed_track(self, track: AnimationTrack<f64>) -> Self {
+        Self {
+            speed_track: Some(track),
+            ..self
+        }
+    }
+
     /// Sets how this clip's source frame is framed against the project canvas
     /// (cover, contain, stretch, or native) and returns the updated clip.
     #[must_use]
@@ -1238,10 +1263,51 @@ impl Clip {
     /// length, the preview) floor the rate they divide by, so a product below the floor
     /// that reached the filter graph raw would render a length they do not count. A NaN
     /// from a degenerate override also lands on the floor.
+    ///
+    /// A clip with a [`speed_track`](Self::speed_track) reports its mean rate, its
+    /// source span over the time the curve takes to consume it, so a count of its
+    /// length reads the curve's length; without a span, the curve's rate at its start.
     #[must_use]
     pub fn playback_rate(&self) -> f64 {
         let factor = self.interpretation.frame_rate.map_or(1.0, |o| o.factor());
+        if let Some(map) = self.rate_map() {
+            let source = self.duration().map(|d| d.as_secs_f64());
+            let mean = match source {
+                Some(s) if s > 0.0 => s / map.timeline_at(s),
+                _ => map.source_at(1e-6) / 1e-6,
+            };
+            return if mean.is_finite() {
+                mean.max(MIN_SPEED)
+            } else {
+                MIN_SPEED
+            };
+        }
         (self.speed * factor).max(MIN_SPEED)
+    }
+
+    /// The integral of the speed curve, when the clip has one (#1874).
+    pub(crate) fn rate_map(&self) -> Option<crate::time_remap::RateMap> {
+        let track = self.speed_track.as_ref().filter(|t| !t.is_empty())?;
+        let factor = self.interpretation.frame_rate.map_or(1.0, |o| o.factor());
+        Some(crate::time_remap::RateMap::new(track, factor))
+    }
+
+    /// Source seconds the clip consumes in its first `timeline` seconds: through the
+    /// speed curve when it has one, else at its constant rate.
+    pub(crate) fn source_elapsed(&self, timeline: f64) -> f64 {
+        match self.rate_map() {
+            Some(map) => map.source_at(timeline),
+            None => timeline * self.playback_rate(),
+        }
+    }
+
+    /// Timeline seconds the clip takes to consume its first `source` seconds, the
+    /// inverse of [`source_elapsed`](Self::source_elapsed).
+    pub(crate) fn timeline_elapsed(&self, source: f64) -> f64 {
+        match self.rate_map() {
+            Some(map) => map.timeline_at(source),
+            None => source / self.playback_rate(),
+        }
     }
 
     /// Returns `out_point - in_point` when both are `Some`, otherwise `None`.

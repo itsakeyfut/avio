@@ -1639,6 +1639,18 @@ fn trim_deltas(
     let speed = clip.playback_rate();
     let old_in = clip.in_point.unwrap_or(Duration::ZERO);
     let new_in = in_point.unwrap_or(Duration::ZERO);
+    if clip.speed_track.is_some() {
+        // A ramp's edges move by the time its curve takes to consume the change,
+        // measured from the clip's start, where the curve is anchored (#1874).
+        let d_in = signed_timeline(clip, new_in.as_secs_f64() - old_in.as_secs_f64());
+        let span = |out: Option<Duration>| {
+            Some(clip.timeline_elapsed(out?.as_secs_f64() - old_in.as_secs_f64()))
+        };
+        let d_out = span(out_point)
+            .zip(span(clip.out_point))
+            .map(|(n, o)| n - o);
+        return (Some(d_in), d_out);
+    }
     (
         edge_delta_secs(Some(old_in), Some(new_in), speed),
         edge_delta_secs(clip.out_point, out_point, speed),
@@ -1657,6 +1669,9 @@ fn trimmed_edges(
     d_in: Option<f64>,
     d_out: Option<f64>,
 ) -> (Option<Duration>, Option<Duration>) {
+    if clip.speed_track.is_some() {
+        return ramped_edges(clip, d_in, d_out);
+    }
     let speed = clip.playback_rate().max(0.01);
     // An edge the trim did not move is left exactly as it was, unset included: a
     // member must not gain an explicit window from an edit that changed nothing,
@@ -1677,6 +1692,40 @@ fn trimmed_edges(
     // pushing the out-point out: `apply` cannot see the source, so moving an
     // out-point beyond where the trim put it would claim material that may not
     // exist, while an in-point at the out-point is merely an empty window.
+    let new_in = match (new_in, new_out) {
+        (Some(i), Some(o)) if i > o => Some(o),
+        (i, _) => i,
+    };
+    (new_in, new_out)
+}
+
+/// The timeline time a ramped clip takes to consume `source` seconds from its start,
+/// negative for a negative change.
+fn signed_timeline(clip: &Clip, source: f64) -> f64 {
+    clip.timeline_elapsed(source.abs()).copysign(source)
+}
+
+/// [`trimmed_edges`] for a member with a speed curve: each timeline delta is turned
+/// back into source time through the member's own curve (#1874).
+fn ramped_edges(
+    clip: &Clip,
+    d_in: Option<f64>,
+    d_out: Option<f64>,
+) -> (Option<Duration>, Option<Duration>) {
+    let old_in = clip.in_point.unwrap_or(Duration::ZERO).as_secs_f64();
+    let secs = |s: f64| Duration::try_from_secs_f64(s.max(0.0)).ok();
+    let new_in = d_in
+        .filter(|d| *d != 0.0)
+        .and_then(|d| secs(old_in + clip.source_elapsed(d.abs()).copysign(d)))
+        .or(clip.in_point);
+    let new_out = clip
+        .out_point
+        .and_then(|out| {
+            let d = d_out.filter(|d| *d != 0.0)?;
+            let span = clip.timeline_elapsed(out.as_secs_f64() - old_in) + d;
+            secs(old_in + clip.source_elapsed(span.max(0.0)))
+        })
+        .or(clip.out_point);
     let new_in = match (new_in, new_out) {
         (Some(i), Some(o)) if i > o => Some(o),
         (i, _) => i,
@@ -2062,8 +2111,14 @@ fn split_clip(orig: &Clip, at: Duration) -> Option<(Clip, Clip)> {
         return None;
     }
     let in_pt = orig.in_point.unwrap_or(Duration::ZERO);
-    let source_advance =
-        Duration::try_from_secs_f64(elapsed.as_secs_f64() * orig.playback_rate()).ok()?;
+    // A ramp is cut through its curve: the source split point is what the curve has
+    // consumed by the cut, not the mean rate times the elapsed time (#1874).
+    let advance = if orig.speed_track.is_some() {
+        orig.source_elapsed(elapsed.as_secs_f64())
+    } else {
+        elapsed.as_secs_f64() * orig.playback_rate()
+    };
+    let source_advance = Duration::try_from_secs_f64(advance).ok()?;
     // `checked_add` keeps this panic-free even for an absurd `at`/speed.
     let source_split = in_pt.checked_add(source_advance)?;
     if source_split <= in_pt {
@@ -2085,6 +2140,11 @@ fn split_clip(orig: &Clip, at: Duration) -> Option<(Clip, Clip)> {
     right.transition = None; // a hard cut carries no leading transition/fade
     right.transition_duration = Duration::ZERO;
     right.fade_in = Duration::ZERO;
+    // The right half starts at the cut, so its curve starts where the cut fell.
+    right.speed_track = orig
+        .speed_track
+        .as_ref()
+        .map(|t| crate::preset::moved(t, elapsed, false));
 
     Some((left, right))
 }
@@ -4421,6 +4481,53 @@ mod tests {
             Duration::from_secs(9)
         );
         assert_eq!(out.audio_tracks()[0].clips[0].offset, Duration::ZERO);
+    }
+
+    #[test]
+    fn split_clip_should_cut_a_ramp_through_its_curve() {
+        // A ramp from 1x to 2x over 2 s, then held at 2x, over 5 s of source: it
+        // consumes 3 s of source in its first 2 s and lasts 3 s. Cut at 2 s, the left
+        // half ends 3 s into the source and the right starts its curve at 2x.
+        // Mutation: cutting at the mean rate (5/3) puts the split at 3.33 s.
+        use ff_filter::{AnimationTrack, Easing, Keyframe};
+        let ramp = AnimationTrack::new()
+            .push(Keyframe::new(Duration::ZERO, 1.0, Easing::Linear))
+            .push(Keyframe::new(Duration::from_secs(2), 2.0, Easing::Linear));
+        let t = Timeline::builder()
+            .canvas(1920, 1080)
+            .frame_rate(30.into())
+            .video_track(vec![
+                Clip::new("v.mp4")
+                    .trim(Duration::ZERO, Duration::from_secs(5))
+                    .with_speed_track(ramp),
+            ])
+            .build()
+            .unwrap();
+        let v = t.video_tracks()[0].clips[0].id;
+        let whole = clip_footprint(&t.video_tracks()[0].clips[0]).unwrap();
+        assert!((whole.as_secs_f64() - 3.0).abs() < 1e-6, "{whole:?}");
+        let out = apply(
+            &t,
+            &Command::SplitClip {
+                clip: v,
+                at: Duration::from_secs(2),
+            },
+        )
+        .unwrap();
+        let (left, right) = (
+            &out.video_tracks()[0].clips[0],
+            &out.video_tracks()[0].clips[1],
+        );
+        let cut = left.out_point.unwrap().as_secs_f64();
+        assert!((cut - 3.0).abs() < 1e-6, "left ends at {cut}");
+        assert_eq!(right.in_point, left.out_point);
+        let right_curve = right.speed_track.as_ref().unwrap();
+        assert!((right_curve.value_at(Duration::ZERO) - 2.0).abs() < 1e-9);
+        let total = clip_footprint(left).unwrap() + clip_footprint(right).unwrap();
+        assert!(
+            (total.as_secs_f64() - 3.0).abs() < 1e-6,
+            "the halves keep the length"
+        );
     }
 
     #[test]

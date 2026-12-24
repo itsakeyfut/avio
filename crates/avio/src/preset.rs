@@ -293,7 +293,7 @@ fn is_windows_remote(_path: &str) -> bool {
 /// segment that crosses it, so the clip's start sees what it saw. That is exact for
 /// a linear or held segment and close for an eased one. Keyframes before a clip's
 /// start are ordinary: a split or a move leaves them there.
-fn moved(track: &AnimationTrack<f64>, by: Duration, later: bool) -> AnimationTrack<f64> {
+pub(crate) fn moved(track: &AnimationTrack<f64>, by: Duration, later: bool) -> AnimationTrack<f64> {
     let keyframes = track.keyframes();
     if later {
         return keyframes.iter().fold(AnimationTrack::new(), |t, kf| {

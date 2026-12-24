@@ -138,6 +138,7 @@ mod project;
 mod shape;
 mod silence_cut;
 mod source_use;
+mod time_remap;
 mod timeline;
 mod track;
 mod transition;
