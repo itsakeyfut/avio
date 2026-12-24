@@ -42,7 +42,9 @@ const TOL_MEAN: f64 = 4.0;
 /// bits of the levels, so one input level apart can be several output levels apart.
 /// Since every route converts with BT.709 (#1986), whose red and blue coefficients
 /// are larger than BT.601's, the two routes' inputs differ by a level more often.
-/// Measured: 7, 7, 5, 5, 5 and 5.
+/// Measured: 7, 7, 5, 5, 5 and 5. `Divide` is `A / B`: the placement of a blended
+/// layer onto a canvas-sized frame (#1790) adds one 8-bit rgba step on the layer's
+/// side, and the division took it from 4 to 6.
 const TOL_SENSITIVE: f64 = 8.0;
 
 /// The bound for one mode: wider only where the formula itself amplifies the input
@@ -54,6 +56,7 @@ fn tolerance(mode: BlendMode) -> f64 {
         | BlendMode::HardOverlay
         | BlendMode::Multiply128
         | BlendMode::Reflect
+        | BlendMode::Divide
         | BlendMode::Xor => TOL_SENSITIVE,
         _ => TOL_MEAN,
     }

@@ -49,8 +49,9 @@ pub struct RealtimeLayer {
     /// Overlay Y position; see [`x`](Self::x).
     pub y: AnimatedValue<f64>,
     /// Horizontal scale multiplier, evaluated statically at t=0 (matching the export
-    /// path): `1.0` leaves the frame at its native size, any other value scales it
-    /// to `canvas * scale_x`. Applied before the layer's effects, on every layer.
+    /// path): relative to the layer's own frame, so `1.0` leaves it at its native
+    /// size and `0.5` halves its width. Applied before the layer's effects, on every
+    /// layer.
     pub scale_x: AnimatedValue<f64>,
     /// Vertical scale multiplier; see [`scale_x`](Self::scale_x).
     pub scale_y: AnimatedValue<f64>,
@@ -201,6 +202,11 @@ pub struct RealtimeComposer {
     /// The black canvas frame pushed into `canvas_slot` before every base frame,
     /// stamped with that frame's timestamp so the `overlay` sees them as one tick.
     canvas_frame: Option<VideoFrame>,
+    /// `(layer, slot)` for each layer placed on a transparent canvas before its
+    /// stage (a composite operator or a photographic blend), and the transparent
+    /// frame pushed into `slot` with each of that layer's frames (#1790).
+    placements: Vec<(usize, usize)>,
+    placement_frame: Option<VideoFrame>,
 }
 
 impl RealtimeComposer {
@@ -231,8 +237,22 @@ impl RealtimeComposer {
         canvas: Option<(u32, u32)>,
     ) -> Result<Self, FilterError> {
         let layer_count = layers.len();
-        let (graph, canvas_slot) =
-            super::composition_inner::build_realtime_composition(layers, canvas)?;
+        let super::composition_inner::RealtimeGraph {
+            graph,
+            canvas_slot,
+            placements,
+        } = super::composition_inner::build_realtime_composition(layers, canvas)?;
+        let (cw, ch) = canvas.unwrap_or((layers[0].width, layers[0].height));
+        let placement_frame = if placements.is_empty() {
+            None
+        } else {
+            let clear = vec![0u8; (cw as usize) * (ch as usize) * 4];
+            Some(VideoFrame::from_rgba(cw, ch, clear).map_err(|e| {
+                FilterError::CompositionFailed {
+                    reason: format!("placement frame: {e}"),
+                }
+            })?)
+        };
         let canvas_frame = match canvas_slot {
             Some(_) => {
                 let (w, h) = canvas.unwrap_or((layers[0].width, layers[0].height));
@@ -253,6 +273,8 @@ impl RealtimeComposer {
             layer_count,
             canvas_slot,
             canvas_frame,
+            placements,
+            placement_frame,
         })
     }
 
@@ -291,6 +313,14 @@ impl RealtimeComposer {
         {
             canvas.set_timestamp(frame.timestamp());
             self.graph.push_video(slot, canvas)?;
+        }
+        if let Some(clear) = self.placement_frame.as_mut() {
+            for &(layer, slot) in &self.placements {
+                if layer == idx {
+                    clear.set_timestamp(frame.timestamp());
+                    self.graph.push_video(slot, clear)?;
+                }
+            }
         }
         Ok(())
     }
@@ -786,18 +816,16 @@ mod tests {
     }
 
     #[test]
-    fn base_layer_scale_should_be_canvas_relative() {
-        // The export rule: a 64x32 base scaled 0.5 on a 64x64 canvas is 32x32, not 32x16.
+    fn base_layer_scale_should_be_frame_relative() {
+        // A 64x32 base scaled 0.5 on a 64x64 canvas is 32x16: half of its own frame on
+        // each axis, as on the export path (#1790). Mutation: `canvas * scale` gives
+        // 32x32.
         let Some((rgba, w, h)) =
             composite_white(placed_base(64, 32, 10.0, 4.0, 0.5, 0.0), (64, 64))
         else {
             return;
         };
-        assert_eq!(
-            lit_box(&rgba, w, h),
-            Some((10, 4, 41, 35)),
-            "canvas * scale"
-        );
+        assert_eq!(lit_box(&rgba, w, h), Some((10, 4, 41, 19)), "frame * scale");
     }
 
     #[test]
@@ -2120,6 +2148,45 @@ mod tests {
             blend_mode: BlendMode::Normal,
             composite_op: CompositeOp::Over,
         }
+    }
+
+    #[test]
+    fn overlay_at_scale_one_should_keep_its_own_size() {
+        // A 4x4 blue overlay on an 8x8 red base at scale 1.0 covers only its own 4x4,
+        // as on the export path (#1790). Mutation: force-scaling an overlay to the
+        // canvas first made it cover the whole frame in the preview only.
+        if RealtimeComposer::new(&[base_8x8()]).is_err() {
+            println!("Skipping: FFmpeg filters unavailable");
+            return;
+        }
+        let mut overlay = base_8x8();
+        (overlay.width, overlay.height) = (4, 4);
+        let Ok(mut composer) = RealtimeComposer::new(&[base_8x8(), overlay]) else {
+            println!("Skipping: the overlay graph cannot be built here");
+            return;
+        };
+        let red = VideoFrame::from_rgba(8, 8, [255u8, 0, 0, 255].repeat(64)).unwrap();
+        let blue = VideoFrame::from_rgba(4, 4, [0u8, 0, 255, 255].repeat(16)).unwrap();
+        if composer.push_layer(0, &red).is_err() || composer.push_layer(1, &blue).is_err() {
+            println!("Skipping: push failed (FFmpeg unavailable?)");
+            return;
+        }
+        let Ok(Some(out)) = composer.pull() else {
+            println!("Skipping: no frame pulled");
+            return;
+        };
+        let rgba = out.to_rgba().expect("rgba");
+        assert!(
+            rgba[2] > 100 && rgba[0] < 100,
+            "top-left is the overlay: {:?}",
+            &rgba[0..4]
+        );
+        let br = (7 * 8 + 7) * 4;
+        assert!(
+            rgba[br] > 100 && rgba[br + 2] < 100,
+            "bottom-right is the base, outside the overlay's own 4x4: {:?}",
+            &rgba[br..br + 4]
+        );
     }
 
     #[test]

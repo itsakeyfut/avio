@@ -22,6 +22,7 @@ pub(crate) use build::add_asetrate_resample_chain;
 pub(crate) use build::add_audio_delay_step;
 pub(crate) use build::add_pitch_shift_chain;
 pub(crate) use build::have_filter;
+pub(crate) use build::is_audio_only;
 pub(crate) use build::{
     MIN_INPUT_FRAME_RATE, NormalBlendParams, PhotographicBlendParams, add_blend_normal_step,
     add_blend_photographic_step, add_composite_step, video_buffersrc_args,

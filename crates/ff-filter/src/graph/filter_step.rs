@@ -1075,6 +1075,15 @@ pub enum FilterStep {
         /// Scale factor applied to both dimensions (e.g. `1.05` = 5 % zoom-in).
         factor: f32,
     },
+    /// Scale by a factor of the input's own size on each axis, at least one pixel:
+    /// `scale=w=max(1,round(iw*x)):h=max(1,round(ih*y))`. A factor of `1.0` leaves
+    /// the frame at its own size whatever the canvas is (#1790).
+    ScaleBy {
+        /// Factor of the input width.
+        x: f64,
+        /// Factor of the input height.
+        y: f64,
+    },
 
     /// Reduce lateral chromatic aberration by independently shifting the R and B
     /// channels via `FFmpeg`'s `rgbashift` filter.
@@ -1561,7 +1570,7 @@ impl FilterStep {
             Self::LensCorrection { .. } => "lenscorrection",
             Self::FilmGrain { .. } => "noise",
             Self::FilmGrainAnimated { .. } => "noise",
-            Self::ScaleMultiplier { .. } => "scale",
+            Self::ScaleMultiplier { .. } | Self::ScaleBy { .. } => "scale",
             Self::ChromaticAberration { .. } => "rgbashift",
             // Glow is a compound step (split → curves → gblur → blend);
             // "split" is used by validate_filter_steps as the primary check.
@@ -2311,6 +2320,9 @@ impl FilterStep {
             }
             Self::ScaleMultiplier { factor } => {
                 format!("w=iw*{factor}:h=ih*{factor}")
+            }
+            Self::ScaleBy { x, y } => {
+                format!("w='max(1,round(iw*{x:.9}))':h='max(1,round(ih*{y:.9}))'")
             }
             Self::ChromaticAberration { rh, bh } => {
                 format!("rh={rh}:bh={bh}:edge=smear")

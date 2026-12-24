@@ -447,9 +447,9 @@ fn flat_frame(w: u32, h: u32, v: u8) -> VideoFrame {
 #[test]
 fn overlay_placement_gpu_should_match_cpu_within_tolerance() {
     // #1633: a positioned, scaled overlay used to force the whole frame to the CPU. The
-    // CPU places it by stretching to the base size, scaling by `base * scale`, and
-    // overlaying its top-left at (x, y) -- measured as (10, 4)..(41, 35) inclusive for
-    // this fixture, which is what both routes must now produce.
+    // CPU places it by scaling its own frame by `scale` (#1790) and overlaying its
+    // top-left at (x, y) -- measured as (10, 4)..(41, 35) inclusive for this
+    // canvas-sized fixture, which is what both routes must now produce.
     let canvas = (64, 64);
     let base = flat_frame(64, 64, 0);
     let over = flat_frame(64, 64, 255);

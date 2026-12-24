@@ -125,3 +125,7 @@ required-features = ["gpu", "preview"]
 [[test]]
 name = "shape_clips"
 required-features = ["gpu", "preview"]
+
+[[test]]
+name = "scaled_layer_placement"
+required-features = ["gpu", "preview"]

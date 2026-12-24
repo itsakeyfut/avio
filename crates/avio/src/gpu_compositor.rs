@@ -611,13 +611,10 @@ fn layer_transform(
     if cw <= 0.0 || ch <= 0.0 || lp.scale_x <= 0.0 || lp.scale_y <= 0.0 {
         return None;
     }
-    let native =
-        (lp.scale_x - 1.0).abs() <= f32::EPSILON && (lp.scale_y - 1.0).abs() <= f32::EPSILON;
-    let (sx, sy) = if native {
-        (px(frame.0) / cw, px(frame.1) / ch)
-    } else {
-        (lp.scale_x, lp.scale_y)
-    };
+    // Relative to the layer's own frame on every route, so 1.0 is its native size
+    // (#1790): `frame / canvas` is that size as the canvas fraction the transform
+    // takes.
+    let (sx, sy) = (px(frame.0) / cw * lp.scale_x, px(frame.1) / ch * lp.scale_y);
     if sx <= 0.0 || sy <= 0.0 {
         return None;
     }
@@ -742,16 +739,24 @@ mod tests {
         assert!(same.is_identity(), "canvas-sized identity: {same:?}");
     }
     #[test]
-    fn layer_transform_should_scale_against_the_canvas() {
+    fn layer_transform_should_scale_against_the_frame() {
         // The fixture that tells the two readings of the multiplier apart: a 64x32 frame
-        // scaled 0.5 on a 64x64 canvas is 32x32 (canvas * scale, distorting the frame as
-        // the CPU's `scale=canvas*s` does), not 32x16.
+        // scaled 0.5 on a 64x64 canvas is 32x16, half of its own frame (#1790), not
+        // 32x32. Mutation: the canvas-relative rule gives 32x32.
         let half = plan_layer(10.0, 4.0, (0.5, 0.5), 0.0);
         let got = layer_transform(&half, (64, 32), (64, 64)).expect("places");
         assert_box(
             canvas_box(&got, (64, 64)),
-            (10.0, 4.0, 42.0, 36.0),
-            "the multiplier is against the canvas",
+            (10.0, 4.0, 42.0, 20.0),
+            "the multiplier is against the frame",
+        );
+        // Continuous at 1.0: just under it is just under the native size.
+        let near = plan_layer(0.0, 0.0, (0.999, 0.999), 0.0);
+        let got = layer_transform(&near, (64, 32), (64, 64)).expect("places");
+        let (_, _, right, bottom) = canvas_box(&got, (64, 64));
+        assert!(
+            (right - 64.0).abs() < 0.2 && (bottom - 32.0).abs() < 0.2,
+            "({right}, {bottom})"
         );
     }
     #[test]
