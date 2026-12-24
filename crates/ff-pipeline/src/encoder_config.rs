@@ -72,23 +72,31 @@ pub struct EncoderConfig {
     /// it was asked for.
     pub audio_channel_layout: Option<ChannelLayout>,
 
-    /// Colour primaries written to the video stream (#1888). `None` leaves the
-    /// stream untagged, so a player picks its own reading.
+    /// Colour primaries written to the video stream (#1888). `None` keeps each
+    /// caller's default: BT.709 for [`Timeline::render`], which converts every
+    /// source to BT.709 limited range and tags all four as that; no tag for a
+    /// pipeline, which passes the source's values through unconverted.
+    ///
+    /// [`Timeline::render`]: https://docs.rs/avio/latest/avio/struct.Timeline.html#method.render
     pub color_primaries: Option<ColorPrimaries>,
 
-    /// Transfer characteristic written to the video stream. `None` leaves it
-    /// untagged.
+    /// Transfer characteristic written to the video stream. `None` keeps the
+    /// caller's default; see [`color_primaries`](Self::color_primaries).
     pub color_transfer: Option<ColorTransfer>,
 
-    /// YUV matrix written to the video stream. `None` leaves it untagged. A
-    /// timeline export is written in BT.709 and refuses any other value.
+    /// YUV matrix written to the video stream. `None` keeps the caller's default;
+    /// see [`color_primaries`](Self::color_primaries). A timeline export is
+    /// written in BT.709 and refuses any other value.
     ///
-    /// The tag describes the pixels and does not convert them: a conversion from
-    /// RGB in this workspace uses `FFmpeg`'s default BT.601 matrix, so a BT.709 tag
-    /// on such pixels makes a player decode them with the wrong matrix.
+    /// For a stream written from RGB the encoder converts with the matrix the tag
+    /// names: BT.601 for `Bt470bg`/`Smpte170m`, BT.709 for `Bt709`, and for no tag
+    /// or any other BT.601 below 720 lines and BT.709 from there. For YUV it only
+    /// labels the values, so a tag other than the values' matrix makes a player
+    /// decode them with the wrong one.
     pub color_space: Option<ColorSpace>,
 
-    /// Colour range written to the video stream. `None` leaves it untagged.
+    /// Colour range written to the video stream. `None` keeps the caller's
+    /// default; see [`color_primaries`](Self::color_primaries).
     pub color_range: Option<ColorRange>,
 
     /// Moves the MP4/MOV index to the front of the file, so playback can start
