@@ -202,6 +202,11 @@ pub struct RealtimeComposer {
     /// The black canvas frame pushed into `canvas_slot` before every base frame,
     /// stamped with that frame's timestamp so the `overlay` sees them as one tick.
     canvas_frame: Option<VideoFrame>,
+    /// `(layer, slot)` for each layer placed on a transparent canvas before its
+    /// stage (a composite operator or a photographic blend), and the transparent
+    /// frame pushed into `slot` with each of that layer's frames (#1790).
+    placements: Vec<(usize, usize)>,
+    placement_frame: Option<VideoFrame>,
 }
 
 impl RealtimeComposer {
@@ -232,8 +237,22 @@ impl RealtimeComposer {
         canvas: Option<(u32, u32)>,
     ) -> Result<Self, FilterError> {
         let layer_count = layers.len();
-        let (graph, canvas_slot) =
-            super::composition_inner::build_realtime_composition(layers, canvas)?;
+        let super::composition_inner::RealtimeGraph {
+            graph,
+            canvas_slot,
+            placements,
+        } = super::composition_inner::build_realtime_composition(layers, canvas)?;
+        let (cw, ch) = canvas.unwrap_or((layers[0].width, layers[0].height));
+        let placement_frame = if placements.is_empty() {
+            None
+        } else {
+            let clear = vec![0u8; (cw as usize) * (ch as usize) * 4];
+            Some(VideoFrame::from_rgba(cw, ch, clear).map_err(|e| {
+                FilterError::CompositionFailed {
+                    reason: format!("placement frame: {e}"),
+                }
+            })?)
+        };
         let canvas_frame = match canvas_slot {
             Some(_) => {
                 let (w, h) = canvas.unwrap_or((layers[0].width, layers[0].height));
@@ -254,6 +273,8 @@ impl RealtimeComposer {
             layer_count,
             canvas_slot,
             canvas_frame,
+            placements,
+            placement_frame,
         })
     }
 
@@ -292,6 +313,14 @@ impl RealtimeComposer {
         {
             canvas.set_timestamp(frame.timestamp());
             self.graph.push_video(slot, canvas)?;
+        }
+        if let Some(clear) = self.placement_frame.as_mut() {
+            for &(layer, slot) in &self.placements {
+                if layer == idx {
+                    clear.set_timestamp(frame.timestamp());
+                    self.graph.push_video(slot, clear)?;
+                }
+            }
         }
         Ok(())
     }

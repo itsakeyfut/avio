@@ -186,6 +186,15 @@ fn animated_geometry(
         });
         scale_x = AnimatedValue::Static(1.0);
         scale_y = AnimatedValue::Static(1.0);
+    } else if let (AnimatedValue::Static(x), AnimatedValue::Static(y)) = (&scale_x, &scale_y)
+        && ((x - 1.0).abs() > f64::EPSILON || (y - 1.0).abs() > f64::EPSILON)
+    {
+        // A static scale is a factor of the layer's own frame, applied here, after the
+        // head of the picture, so an anamorphic source scales from its display size
+        // on every route (#1790). The compositors then see a neutral scale.
+        steps.push(FilterStep::ScaleBy { x: *x, y: *y });
+        scale_x = AnimatedValue::Static(1.0);
+        scale_y = AnimatedValue::Static(1.0);
     }
     (steps, scale_x, scale_y, rotation)
 }
@@ -998,6 +1007,14 @@ mod tests {
 
     use super::*;
 
+    /// The factors of the layer's `ScaleBy` step, if it has one.
+    fn scale_by(effects: &[FilterStep]) -> Option<(f64, f64)> {
+        effects.iter().find_map(|s| match s {
+            FilterStep::ScaleBy { x, y } => Some((*x, *y)),
+            _ => None,
+        })
+    }
+
     fn no_anim() -> TrackAutomation {
         TrackAutomation::default()
     }
@@ -1349,7 +1366,12 @@ mod tests {
                 .iter()
                 .any(|s| matches!(s, FilterStep::ScaleAnimated { .. }))
         );
-        assert!(matches!(layer.scale_x, AnimatedValue::Static(v) if (v - 0.5).abs() < 1e-9));
+        assert_eq!(
+            scale_by(&layer.effects),
+            Some((0.5, 0.5)),
+            "the static scale is a step"
+        );
+        assert!(matches!(layer.scale_x, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
     }
 
     #[test]
@@ -2062,8 +2084,12 @@ mod tests {
             None,
             false,
         );
-        assert!(matches!(layer.scale_x, AnimatedValue::Static(v) if (v - 0.5).abs() < 1e-9));
-        assert!(matches!(layer.scale_y, AnimatedValue::Static(v) if (v - 0.5).abs() < 1e-9));
+        assert_eq!(
+            scale_by(&layer.effects),
+            Some((0.5, 0.5)),
+            "the static scale is a step"
+        );
+        assert!(matches!(layer.scale_x, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
     }
 
     #[test]
@@ -2159,8 +2185,12 @@ mod tests {
             None,
             false,
         );
-        assert!(matches!(layer.scale_x, AnimatedValue::Static(v) if (v - 0.5).abs() < 1e-9));
-        assert!(matches!(layer.scale_y, AnimatedValue::Static(v) if (v - 0.5).abs() < 1e-9));
+        assert_eq!(
+            scale_by(&layer.effects),
+            Some((0.5, 0.5)),
+            "the static scale is a step"
+        );
+        assert!(matches!(layer.scale_x, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
     }
 
     #[test]
@@ -2213,8 +2243,12 @@ mod tests {
         // preview identically to export.
         let clip = Clip::new("a.mp4").with_scale(0.5).with_rotation(45.0);
         let d = realtime_descriptor(&clip, &no_anim(), 1920, 1080, None);
-        assert!(matches!(d.scale_x, AnimatedValue::Static(v) if (v - 0.5).abs() < 1e-9));
-        assert!(matches!(d.scale_y, AnimatedValue::Static(v) if (v - 0.5).abs() < 1e-9));
+        assert_eq!(
+            scale_by(&d.effects),
+            Some((0.5, 0.5)),
+            "the same step as the export"
+        );
+        assert!(matches!(d.scale_x, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
         assert!(matches!(d.rotation, AnimatedValue::Static(v) if (v - 45.0).abs() < 1e-9));
     }
     #[test]

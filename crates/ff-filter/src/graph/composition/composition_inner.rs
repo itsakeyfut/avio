@@ -276,9 +276,30 @@ unsafe fn build_video_composition_unsafe(
         .collect();
     // Saved chain_end from the preceding layer when skip_overlay was true.
     let mut saved_chain: *mut ff_sys::AVFilterContext = std::ptr::null_mut();
+    // Where the saved chain starts and where its layer sits, for its placement
+    // ahead of a cross-fade (#1790). A chain that came out of a cross-fade is
+    // already placed, at (0, 0).
+    let mut saved_start = 0.0_f64;
+    let mut saved_xy = (0.0_f64, 0.0_f64);
 
     for (idx, layer) in layers.iter().enumerate() {
         let is_last = idx == layer_count - 1;
+        // The layer's start on the timeline and its position, for a placement.
+        let layer_start = layer
+            .effects
+            .iter()
+            .find_map(|s| match s {
+                crate::FilterStep::OffsetPts { seconds } => Some(*seconds),
+                _ => None,
+            })
+            .unwrap_or(0.0);
+        let layer_xy = (
+            layer.x.value_at(Duration::ZERO),
+            layer.y.value_at(Duration::ZERO),
+        );
+        // Set once the layer has been laid onto a canvas-sized frame, so a later
+        // stage neither places it again nor offsets it a second time.
+        let mut placed = false;
 
         // Layer source node
         // File/Lavfi decode through a `movie` source; Text/Solid synthesize their
@@ -810,16 +831,81 @@ unsafe fn build_video_composition_unsafe(
                         format!("failed to create xfade filter layer={idx} code={ret}")
                     );
                 }
-                let ret = ff_sys::avfilter_link(saved_chain, 0, xfade_ctx, 0);
+                // Each side placed on its own canvas, the incoming one starting at
+                // its clip's start, and the fade run premultiplied: `xfade` mixes
+                // every plane linearly, and straight alpha darkens where only one
+                // side covers the pixel (#1790, measured in #2052).
+                let canvas = (canvas_width, canvas_height);
+                let sides = add_placement(
+                    graph,
+                    saved_chain,
+                    canvas,
+                    &fps_str,
+                    saved_xy,
+                    saved_start,
+                    idx,
+                    "xa",
+                )
+                .and_then(|a| {
+                    add_placement(
+                        graph,
+                        chain_end,
+                        canvas,
+                        &fps_str,
+                        layer_xy,
+                        layer_start,
+                        idx,
+                        "xb",
+                    )
+                    .map(|b| (a, b))
+                })
+                .and_then(|(a, b)| {
+                    let pa =
+                        create_filter(graph, c"premultiply", &format!("xpre_a{idx}"), "inplace=1")?;
+                    let pb =
+                        create_filter(graph, c"premultiply", &format!("xpre_b{idx}"), "inplace=1")?;
+                    // The fade runs in 4:4:4 YUV, as it did before placement: the
+                    // GPU's dip reproduces `fadeblack`'s dip to luma 0, which RGB
+                    // does not reach. 4:4:4 keeps the placement's exact position.
+                    let a =
+                        crate::filter_inner::add_format_step(graph, a, "yuva444p", idx, "xa_yuv")?;
+                    let b =
+                        crate::filter_inner::add_format_step(graph, b, "yuva444p", idx, "xb_yuv")?;
+                    link(a, pa, 0, "placed A→premultiply")?;
+                    link(b, pb, 0, "placed B→premultiply")?;
+                    Ok((pa, pb))
+                });
+                let (side_a, side_b) = match sides {
+                    Ok(pair) => pair,
+                    Err(e) => bail!(
+                        graph,
+                        format!("failed to place the cross-fade layer={idx}: {e}")
+                    ),
+                };
+                let ret = ff_sys::avfilter_link(side_a, 0, xfade_ctx, 0);
                 if ret < 0 {
                     bail!(graph, format!("link failed: A→xfade[0] layer={idx}"));
                 }
-                let ret = ff_sys::avfilter_link(chain_end, 0, xfade_ctx, 1);
+                let ret = ff_sys::avfilter_link(side_b, 0, xfade_ctx, 1);
                 if ret < 0 {
                     bail!(graph, format!("link failed: B→xfade[1] layer={idx}"));
                 }
                 saved_chain = std::ptr::null_mut();
-                chain_end = xfade_ctx;
+                let unpre = create_filter(
+                    graph,
+                    c"unpremultiply",
+                    &format!("xunpre{idx}"),
+                    "inplace=1",
+                )
+                .and_then(|u| link(xfade_ctx, u, 0, "xfade→unpremultiply").map(|()| u));
+                chain_end = match unpre {
+                    Ok(u) => u,
+                    Err(e) => bail!(
+                        graph,
+                        format!("failed to unpremultiply the cross-fade layer={idx}: {e}")
+                    ),
+                };
+                placed = true;
                 log::debug!(
                     "video composition xfade layer={idx} kind={} dur={} offset={}",
                     transition.as_str(),
@@ -835,14 +921,39 @@ unsafe fn build_video_composition_unsafe(
         }
 
         if skip_overlay[idx] {
-            // The next layer will xfade from this one; defer the overlay.
+            // The next layer will xfade from this one; defer the overlay. A chain
+            // already placed by a cross-fade keeps the start of its first clip.
             saved_chain = chain_end;
+            if placed {
+                saved_xy = (0.0, 0.0);
+            } else {
+                saved_start = layer_start;
+                saved_xy = layer_xy;
+            }
         } else if layer.composite_op != CompositeOp::Over {
             // Porter-Duff alpha compositing (#1222)
             //
             // A non-`Over` composite op drives this layer's compositing; the colour
             // `blend_mode` is not additionally applied. `A` = bottom (canvas) = pad 0,
             // `B` = top (layer) = pad 1.
+            //
+            // Both inputs have to be the canvas's size, so the layer is laid at its
+            // position onto a transparent canvas first (#1790).
+            if !placed {
+                match add_placement(
+                    graph,
+                    chain_end,
+                    (canvas_width, canvas_height),
+                    &fps_str,
+                    layer_xy,
+                    0.0,
+                    idx,
+                    "op",
+                ) {
+                    Ok(ctx) => chain_end = ctx,
+                    Err(e) => bail!(graph, format!("failed to place layer={idx}: {e}")),
+                }
+            }
             if let Some(expr) = layer.composite_op.blend_all_expr() {
                 // In/Out/Atop/Xor → `blend all_expr=<expr>`. Normalise the layer to
                 // yuv420p so both blend inputs share a format (as the photographic
@@ -1085,6 +1196,41 @@ unsafe fn build_video_composition_unsafe(
             // two inputs meet in whatever format it picks, which is how this route
             // ended up blending in YUV in the first place.
             let mode_name = blend_mode_to_ffmpeg(layer.blend_mode);
+            // `blend` takes two inputs of one size and ignores alpha, so the layer is
+            // placed at its position onto a transparent canvas, blended over the
+            // whole canvas, given the placed layer's alpha back, and laid over the
+            // accumulator: inside the layer `mix(acc, B(acc, layer), alpha)`,
+            // outside it the accumulator, as on the GPU route (#1790, measured in
+            // #2052). Both copies are split off here, before the blend's own
+            // conversions.
+            if !placed {
+                match add_placement(
+                    graph,
+                    chain_end,
+                    (canvas_width, canvas_height),
+                    &fps_str,
+                    layer_xy,
+                    0.0,
+                    idx,
+                    "bl",
+                ) {
+                    Ok(ctx) => chain_end = ctx,
+                    Err(e) => bail!(graph, format!("failed to place layer={idx}: {e}")),
+                }
+            }
+            let splits = create_filter(graph, c"split", &format!("blend_lsplit{idx}"), "2")
+                .and_then(|l| {
+                    link(chain_end, l, 0, "placed→split")?;
+                    let a = create_filter(graph, c"split", &format!("blend_asplit{idx}"), "2")?;
+                    link(prev_ctx, a, 0, "accumulator→split")?;
+                    Ok((l, a))
+                });
+            let (layer_split, acc_split) = match splits {
+                Ok(pair) => pair,
+                Err(e) => bail!(graph, format!("failed to split for blend layer={idx}: {e}")),
+            };
+            chain_end = layer_split;
+            prev_ctx = acc_split;
             let work_fmt = crate::filter_inner::blend_work_format(mode_name);
             let Ok(bfmt_ctx) =
                 crate::filter_inner::add_format_step(graph, chain_end, work_fmt, idx, "blend_fmt")
@@ -1167,13 +1313,50 @@ unsafe fn build_video_composition_unsafe(
             // Back to the composition's working format immediately: everything after
             // this point (further layers, the sink's own `format`) is unchanged by
             // the blend running in float RGB.
-            let Ok(post_ctx) = crate::filter_inner::add_format_step(
-                graph,
-                blend_ctx,
-                "yuv420p",
-                idx,
-                "blend_post",
-            ) else {
+            let eof_action = if is_last && composition_duration.is_none() {
+                "endall"
+            } else {
+                "pass"
+            };
+            let masked =
+                crate::filter_inner::add_format_step(graph, blend_ctx, "rgba", idx, "blend_rgba")
+                    .and_then(|main| {
+                        let ex = create_filter(
+                            graph,
+                            c"alphaextract",
+                            &format!("blend_alpha{idx}"),
+                            "",
+                        )?;
+                        if ff_sys::avfilter_link(layer_split, 1, ex, 0) < 0 {
+                            return Err(FilterError::CompositionFailed {
+                                reason: "link failed: placed→alphaextract".into(),
+                            });
+                        }
+                        let merge =
+                            create_filter(graph, c"alphamerge", &format!("blend_merge{idx}"), "")?;
+                        link(main, merge, 0, "blend→alphamerge")?;
+                        link(ex, merge, 1, "alpha→alphamerge")?;
+                        let ov = create_filter(
+                            graph,
+                            c"overlay",
+                            &format!("blend_over{idx}"),
+                            &format!("x=0:y=0:format=auto:eof_action={eof_action}"),
+                        )?;
+                        if ff_sys::avfilter_link(acc_split, 1, ov, 0) < 0 {
+                            return Err(FilterError::CompositionFailed {
+                                reason: "link failed: accumulator→blend overlay".into(),
+                            });
+                        }
+                        link(merge, ov, 1, "masked blend→overlay")?;
+                        Ok(ov)
+                    });
+            let masked = match masked {
+                Ok(ctx) => ctx,
+                Err(e) => bail!(graph, format!("failed to mask the blend layer={idx}: {e}")),
+            };
+            let Ok(post_ctx) =
+                crate::filter_inner::add_format_step(graph, masked, "yuv420p", idx, "blend_post")
+            else {
                 bail!(
                     graph,
                     format!("failed to create format filter (blend post) layer={idx}")
@@ -1209,12 +1392,21 @@ unsafe fn build_video_composition_unsafe(
             let Ok(ov_name) = CString::new(format!("overlay{idx}")) else {
                 bail!(graph, "CString::new failed for overlay name");
             };
-            let lx = layer.x.value_at(Duration::ZERO).round() as i64;
-            let ly = layer.y.value_at(Duration::ZERO).round() as i64;
-            let needs_eval_frame = matches!(layer.x, AnimatedValue::Track(_))
-                || matches!(layer.y, AnimatedValue::Track(_));
+            // A layer placed by a cross-fade already sits at its position on a
+            // canvas-sized frame with transparency around it.
+            let (lx, ly) = if placed {
+                (0, 0)
+            } else {
+                (
+                    layer.x.value_at(Duration::ZERO).round() as i64,
+                    layer.y.value_at(Duration::ZERO).round() as i64,
+                )
+            };
+            let needs_eval_frame = !placed
+                && (matches!(layer.x, AnimatedValue::Track(_))
+                    || matches!(layer.y, AnimatedValue::Track(_)));
             let eval_suffix = if needs_eval_frame { ":eval=frame" } else { "" };
-            let format_suffix = if needs_alpha || layer_has_alpha_effects {
+            let format_suffix = if needs_alpha || layer_has_alpha_effects || placed {
                 ":format=auto"
             } else {
                 ""
@@ -1248,7 +1440,7 @@ unsafe fn build_video_composition_unsafe(
                 bail!(graph, format!("link failed: layer→overlay[1] layer={idx}"));
             }
 
-            if let AnimatedValue::Track(ref track) = layer.x {
+            if let (false, AnimatedValue::Track(track)) = (placed, &layer.x) {
                 animations.push(AnimationEntry {
                     node_name: format!("overlay{idx}"),
                     param: "x",
@@ -1256,7 +1448,7 @@ unsafe fn build_video_composition_unsafe(
                     suffix: "",
                 });
             }
-            if let AnimatedValue::Track(ref track) = layer.y {
+            if let (false, AnimatedValue::Track(track)) = (placed, &layer.y) {
                 animations.push(AnimationEntry {
                     node_name: format!("overlay{idx}"),
                     param: "y",
@@ -1342,6 +1534,7 @@ fn may_change_size(step: &FilterStep) -> bool {
         FilterStep::Scale { .. }
             | FilterStep::ScaleAnimated { .. }
             | FilterStep::ScaleMultiplier { .. }
+            | FilterStep::ScaleBy { .. }
             | FilterStep::Crop { .. }
             | FilterStep::CropAnimated { .. }
             | FilterStep::Pad { .. }
@@ -1352,6 +1545,17 @@ fn may_change_size(step: &FilterStep) -> bool {
             | FilterStep::Raw { .. }
             | FilterStep::ParseDesc { .. }
     )
+}
+
+/// A built realtime graph and the hidden inputs its composer feeds each tick.
+pub(super) struct RealtimeGraph {
+    pub(super) graph: FilterGraph,
+    /// The canvas accumulator's input slot, when the base layer is placed on it.
+    pub(super) canvas_slot: Option<usize>,
+    /// `(layer, slot)` for each layer laid onto a transparent canvas before its
+    /// stage: the composer pushes a transparent canvas frame into `slot` with each
+    /// of the layer's frames (#1790).
+    pub(super) placements: Vec<(usize, usize)>,
 }
 
 /// Safe entry point for [`build_realtime_composition_unsafe`].
@@ -1366,7 +1570,7 @@ fn may_change_size(step: &FilterStep) -> bool {
 pub(super) fn build_realtime_composition(
     layers: &[super::realtime_composer::RealtimeLayer],
     canvas: Option<(u32, u32)>,
-) -> Result<(FilterGraph, Option<usize>), FilterError> {
+) -> Result<RealtimeGraph, FilterError> {
     // Refused before any FFmpeg allocation: the filter path cannot build these
     // operators correctly (#1753; the implementation is #1784).
     if let Some(layer) = layers
@@ -1399,7 +1603,7 @@ pub(super) fn build_realtime_composition(
 unsafe fn build_realtime_composition_unsafe(
     layers: &[super::realtime_composer::RealtimeLayer],
     canvas: Option<(u32, u32)>,
-) -> Result<(FilterGraph, Option<usize>), FilterError> {
+) -> Result<RealtimeGraph, FilterError> {
     use std::ffi::CString;
 
     macro_rules! bail {
@@ -1499,6 +1703,7 @@ unsafe fn build_realtime_composition_unsafe(
             Some(c) => (base.width, base.height) == c && !base.effects.iter().any(may_change_size),
         };
     let mut canvas_slot: Option<usize> = None;
+    let mut placements: Vec<(usize, usize)> = Vec::new();
     let mut acc = if direct {
         let mut acc = base_src.as_ptr();
         for (j, step) in base.effects.iter().enumerate() {
@@ -1634,6 +1839,60 @@ unsafe fn build_realtime_composition_unsafe(
             });
         }
         top_steps.extend(layer.effects.iter().cloned());
+        // A composite operator and a photographic blend need the layer at the
+        // canvas's size: it is laid at its position onto a hidden transparent canvas
+        // input that the composer pushes with the layer's frame, as the base canvas
+        // is, rather than a `color` source whose own clock cannot follow a seek
+        // (#1790, measured in #2052).
+        let needs_placement =
+            layer.composite_op != CompositeOp::Over || layer.blend_mode != BlendMode::Normal;
+        let (top_src, top_steps) = if needs_placement {
+            let placed = (|| -> Result<*mut ff_sys::AVFilterContext, FilterError> {
+                let args = crate::filter_inner::video_buffersrc_args(
+                    canvas_w,
+                    canvas_h,
+                    crate::filter_inner::pixel_format_to_av(ff_format::PixelFormat::Rgba),
+                    None,
+                );
+                let place_src =
+                    create_filter(graph, c"buffer", &format!("place_canvas{idx}"), &args)?;
+                placements.push((idx, src_ctxs.len()));
+                src_ctxs.push(NonNull::new(place_src));
+                let mut top = top_src.as_ptr();
+                for (j, step) in top_steps.iter().enumerate() {
+                    top = crate::filter_inner::add_and_link_step(
+                        graph,
+                        top,
+                        step,
+                        idx * 1000 + j,
+                        "rt_place",
+                        &mut animations,
+                    )?;
+                }
+                let top =
+                    crate::filter_inner::add_format_step(graph, top, "rgba", idx, "rt_place_lfmt")?;
+                #[allow(clippy::cast_possible_truncation)]
+                let (px, py) = (
+                    layer.x.value_at(Duration::ZERO).round() as i64,
+                    layer.y.value_at(Duration::ZERO).round() as i64,
+                );
+                let ov = create_filter(
+                    graph,
+                    c"overlay",
+                    &format!("rt_place{idx}"),
+                    &format!("x={px}:y={py}:format=auto"),
+                )?;
+                link(place_src, ov, 0, "placement canvas→overlay")?;
+                link(top, ov, 1, "layer→placement overlay")?;
+                crate::filter_inner::add_format_step(graph, ov, "rgba", idx, "rt_place_out")
+            })();
+            match placed {
+                Ok(ctx) => (NonNull::new_unchecked(ctx), Vec::new()),
+                Err(e) => bail!(graph, format!("placement failed layer={idx}: {e:?}")),
+            }
+        } else {
+            (top_src, top_steps)
+        };
         acc = if layer.composite_op != CompositeOp::Over {
             // Porter-Duff (Under/In/Out/Atop/Xor) via the same shared construction the
             // export path and `FilterStep::Composite` use. The colour `blend_mode` is
@@ -1699,19 +1958,53 @@ unsafe fn build_realtime_composition_unsafe(
             // Clamp to [0,1] before `all_opacity`, matching the export path.
             #[allow(clippy::cast_possible_truncation)]
             let opacity = layer.opacity.value_at(Duration::ZERO).clamp(0.0, 1.0) as f32;
-            match crate::filter_inner::add_blend_photographic_step(
-                graph,
-                acc,
-                top_src.as_ptr(),
-                &top_steps,
-                &crate::filter_inner::PhotographicBlendParams {
-                    mode_name,
-                    opacity,
-                    // The realtime pipeline is rgba end to end.
-                    out_fmt: Some("rgba"),
-                },
-                idx,
-            ) {
+            // Blended over the whole canvas, then given the placed layer's alpha
+            // and laid over the accumulator, as on the export path: `blend` ignores
+            // alpha, so outside the layer the accumulator has to come back (#1790).
+            let masked = (|| -> Result<*mut ff_sys::AVFilterContext, FilterError> {
+                let lsplit = create_filter(graph, c"split", &format!("rt_blend_lsplit{idx}"), "2")?;
+                link(top_src.as_ptr(), lsplit, 0, "placed→split")?;
+                let asplit = create_filter(graph, c"split", &format!("rt_blend_asplit{idx}"), "2")?;
+                link(acc, asplit, 0, "accumulator→split")?;
+                let blended = crate::filter_inner::add_blend_photographic_step(
+                    graph,
+                    asplit,
+                    lsplit,
+                    &top_steps,
+                    &crate::filter_inner::PhotographicBlendParams {
+                        mode_name,
+                        opacity,
+                        // The realtime pipeline is rgba end to end.
+                        out_fmt: Some("rgba"),
+                    },
+                    idx,
+                )?;
+                let ex =
+                    create_filter(graph, c"alphaextract", &format!("rt_blend_alpha{idx}"), "")?;
+                if ff_sys::avfilter_link(lsplit, 1, ex, 0) < 0 {
+                    return Err(FilterError::CompositionFailed {
+                        reason: "link failed: placed→alphaextract".into(),
+                    });
+                }
+                let merge =
+                    create_filter(graph, c"alphamerge", &format!("rt_blend_merge{idx}"), "")?;
+                link(blended, merge, 0, "blend→alphamerge")?;
+                link(ex, merge, 1, "alpha→alphamerge")?;
+                let ov = create_filter(
+                    graph,
+                    c"overlay",
+                    &format!("rt_blend_over{idx}"),
+                    "x=0:y=0:format=auto",
+                )?;
+                if ff_sys::avfilter_link(asplit, 1, ov, 0) < 0 {
+                    return Err(FilterError::CompositionFailed {
+                        reason: "link failed: accumulator→blend overlay".into(),
+                    });
+                }
+                link(merge, ov, 1, "masked blend→overlay")?;
+                crate::filter_inner::add_format_step(graph, ov, "rgba", idx, "rt_blend_out")
+            })();
+            match masked {
                 Ok(c) => c,
                 Err(e) => bail!(graph, format!("blend failed layer={idx}: {e:?}")),
             }
@@ -1779,7 +2072,11 @@ unsafe fn build_realtime_composition_unsafe(
     } else {
         FilterGraph::from_prebuilt_animated(inner, animations)
     };
-    Ok((graph, canvas_slot))
+    Ok(RealtimeGraph {
+        graph,
+        canvas_slot,
+        placements,
+    })
 }
 
 /// Safe entry point for [`build_audio_mix_unsafe`].
@@ -3628,4 +3925,131 @@ unsafe fn build_solid_source_unsafe(color_args: &str) -> Result<FilterGraph, Fil
     let inner = FilterGraphInner::with_prebuilt_video_graph(graph_nn, sink_nn);
     log::info!("solid source graph built args={color_args}");
     Ok(FilterGraph::from_prebuilt(inner))
+}
+
+/// Creates the filter `name` (instance `inst`) with `args`, unlinked.
+///
+/// # Safety
+///
+/// `graph` must be a live graph.
+unsafe fn create_filter(
+    graph: *mut ff_sys::AVFilterGraph,
+    name: &std::ffi::CStr,
+    inst: &str,
+    args: &str,
+) -> Result<*mut ff_sys::AVFilterContext, FilterError> {
+    use std::ffi::CString;
+    let filter = ff_sys::avfilter_get_by_name(name.as_ptr());
+    if filter.is_null() {
+        return Err(FilterError::CompositionFailed {
+            reason: format!("filter not found: {}", name.to_string_lossy()),
+        });
+    }
+    let (Ok(inst_c), Ok(args_c)) = (CString::new(inst), CString::new(args)) else {
+        return Err(FilterError::BuildFailed);
+    };
+    let mut ctx: *mut ff_sys::AVFilterContext = std::ptr::null_mut();
+    let ret = ff_sys::avfilter_graph_create_filter(
+        &raw mut ctx,
+        filter,
+        inst_c.as_ptr(),
+        args_c.as_ptr(),
+        std::ptr::null_mut(),
+        graph,
+    );
+    if ret < 0 {
+        return Err(FilterError::CompositionFailed {
+            reason: format!("failed to create {inst} code={ret}"),
+        });
+    }
+    Ok(ctx)
+}
+
+/// Links `from`'s output 0 to `to`'s input `pad`.
+///
+/// # Safety
+///
+/// Both contexts must belong to the same live graph.
+unsafe fn link(
+    from: *mut ff_sys::AVFilterContext,
+    to: *mut ff_sys::AVFilterContext,
+    pad: u32,
+    what: &str,
+) -> Result<(), FilterError> {
+    if ff_sys::avfilter_link(from, 0, to, pad) < 0 {
+        return Err(FilterError::CompositionFailed {
+            reason: format!("link failed: {what}"),
+        });
+    }
+    Ok(())
+}
+
+/// Lays `layer` at (`x`, `y`) onto a transparent canvas-sized rgba frame, for a
+/// stage that needs inputs of the canvas's size: a photographic blend, a
+/// composite operator other than `Over`, or a cross-fade (#1790).
+///
+/// `overlay` reads each frame's own size and clips what falls outside the canvas,
+/// so a layer whose size is known only at run time, or one larger than the canvas,
+/// is placed without its size being known here. The canvas starts at `start`
+/// seconds, the layer's own start: `xfade` consumes its second input from its first
+/// frame, so a canvas starting at zero would lose a clip that starts later (#2052).
+/// Rgba, because in a subsampled format `overlay` snaps the position to the chroma
+/// grid. The placed stream ends with the layer.
+///
+/// # Safety
+///
+/// `graph` and `layer` must be live and in the same graph.
+#[allow(clippy::too_many_arguments)]
+unsafe fn add_placement(
+    graph: *mut ff_sys::AVFilterGraph,
+    layer: *mut ff_sys::AVFilterContext,
+    canvas: (u32, u32),
+    fps_str: &str,
+    (x, y): (f64, f64),
+    start: f64,
+    idx: usize,
+    tag: &str,
+) -> Result<*mut ff_sys::AVFilterContext, FilterError> {
+    let (cw, ch) = canvas;
+    let mut base = create_filter(
+        graph,
+        c"color",
+        &format!("place_canvas_{tag}{idx}"),
+        &format!("c=black@0:s={cw}x{ch}:r={fps_str}"),
+    )?;
+    if start > 0.0 {
+        let shift = create_filter(
+            graph,
+            c"setpts",
+            &format!("place_start_{tag}{idx}"),
+            &format!("PTS+{start:.9}/TB"),
+        )?;
+        link(base, shift, 0, "placement canvas→setpts")?;
+        base = shift;
+    }
+    let base = crate::filter_inner::add_format_step(
+        graph,
+        base,
+        "rgba",
+        idx,
+        &format!("place_cfmt_{tag}"),
+    )?;
+    let top = crate::filter_inner::add_format_step(
+        graph,
+        layer,
+        "rgba",
+        idx,
+        &format!("place_lfmt_{tag}"),
+    )?;
+    #[allow(clippy::cast_possible_truncation)]
+    let (xi, yi) = (x.round() as i64, y.round() as i64);
+    let ov = create_filter(
+        graph,
+        c"overlay",
+        &format!("place_{tag}{idx}"),
+        &format!("x={xi}:y={yi}:format=auto:eof_action=endall"),
+    )?;
+    link(base, ov, 0, "placement canvas→overlay")?;
+    link(top, ov, 1, "layer→placement overlay")?;
+    crate::filter_inner::add_format_step(graph, ov, "rgba", idx, &format!("place_out_{tag}"))
 }

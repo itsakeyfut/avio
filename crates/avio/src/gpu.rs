@@ -450,11 +450,13 @@ pub fn map_scene<L: GpuLayerSource>(layers: &[L], canvas: (u32, u32), t: Duratio
         // effect chain rotates again — and where `derive` neutralized the scalar
         // the sum degrades to the step's own angle.
         let mut step_rotation = 0.0_f32;
+        let mut step_scale = (1.0_f32, 1.0_f32);
         for step in layer.effects() {
             match classify_step(step, t) {
                 StepClass::Skip => {}
                 StepClass::Effect(effect) => effects.push(effect),
                 StepClass::Rotation(degrees) => step_rotation += degrees,
+                StepClass::Scale(x, y) => step_scale = (step_scale.0 * x, step_scale.1 * y),
                 StepClass::Unsupported => {
                     return GpuMapping::Fallback(GpuFallback::UnsupportedEffect);
                 }
@@ -466,8 +468,8 @@ pub fn map_scene<L: GpuLayerSource>(layers: &[L], canvas: (u32, u32), t: Duratio
             z_order: i32::try_from(i).unwrap_or(i32::MAX),
             x: eval_at(layer.x(), t),
             y: eval_at(layer.y(), t),
-            scale_x: eval_at(layer.scale_x(), t),
-            scale_y: eval_at(layer.scale_y(), t),
+            scale_x: eval_at(layer.scale_x(), t) * step_scale.0,
+            scale_y: eval_at(layer.scale_y(), t) * step_scale.1,
             rotation: eval_at(layer.rotation(), t) + step_rotation,
             opacity: eval_at(layer.opacity(), t).clamp(0.0, 1.0),
             blend_mode,
@@ -497,6 +499,10 @@ enum StepClass {
     /// A step that belongs on the layer's transform rather than in its effect
     /// list: clockwise degrees to add to [`GpuLayerPlan::rotation`].
     Rotation(f32),
+    /// A factor of the layer's own frame (`ScaleBy`), which the GPU applies as the
+    /// layer's transform scale: multiplied into [`GpuLayerPlan::scale_x`] and
+    /// `scale_y` (#1790).
+    Scale(f32, f32),
     Unsupported,
 }
 
@@ -584,6 +590,10 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
             height: round_u32(height.value_at(t)),
             algorithm: map_scale_algo(*algorithm),
         }),
+        // `ScaleBy` is the static scale `derive` lifted off the layer scalar so the
+        // CPU applies it after the head of the picture; the GPU scales on the
+        // transform, after the whole layer, which is the same point for a factor.
+        FilterStep::ScaleBy { x, y } => StepClass::Scale(*x as f32, *y as f32),
         // `RotateAnimated` is the rotation `derive` lifted off the layer scalar,
         // so it goes back onto the transform rather than into the
         // effect list — there is no GPU rotate *node*, rotation is a layer property.
