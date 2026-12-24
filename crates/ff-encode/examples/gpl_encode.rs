@@ -36,8 +36,8 @@ use std::{path::Path, process};
 
 use ff_decode::VideoDecoder;
 use ff_encode::{
-    BitrateMode, H264Options, H264Profile, H265Options, H265Profile, HardwareEncoder,
-    VideoCodecEncodeExt, VideoCodecOptions, VideoEncoder,
+    BitrateMode, H264Options, H265Options, HardwareEncoder, VideoCodecEncodeExt, VideoCodecOptions,
+    VideoEncoder,
 };
 use ff_format::VideoCodec;
 
@@ -90,23 +90,15 @@ fn main() {
 
     let (video_codec, codec_options, description) = match codec_str.to_lowercase().as_str() {
         "h264" | "avc" => {
-            let opts = VideoCodecOptions::H264(H264Options {
-                profile: H264Profile::High,
-                level: Some(41),
-                bframes: 2,
-                gop_size: 250,
-                refs: 3,
-                preset: None, // libx264: "medium"; hardware: ignored
-                tune: None,
-            });
+            // preset stays None: libx264 uses "medium"; hardware ignores it.
+            let mut h264 = H264Options::default();
+            h264.level = Some(41);
+            let opts = VideoCodecOptions::H264(h264);
             (VideoCodec::H264, opts, "H.264 High@4.1")
         }
         "h265" | "hevc" => {
-            let opts = VideoCodecOptions::H265(H265Options {
-                profile: H265Profile::Main,
-                preset: None, // libx265: "medium"; hardware: ignored
-                ..H265Options::default()
-            });
+            // preset stays None: libx265 uses "medium"; hardware ignores it.
+            let opts = VideoCodecOptions::H265(H265Options::default());
             (VideoCodec::H265, opts, "H.265 Main")
         }
         other => {

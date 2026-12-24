@@ -83,35 +83,14 @@ fn main() {
     let overlay_x = args.width / 2;
 
     let mut video_graph = match MultiTrackComposer::new(args.width, args.height)
-        .add_layer(VideoLayer {
-            source_range: None,
-            source_matrix: None,
-            source: LayerSource::File(args.base.clone()),
-            proxy: None,
-            x: AnimatedValue::Static(0.0),
-            y: AnimatedValue::Static(0.0),
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            opacity: AnimatedValue::Static(1.0),
-            blend_mode: ff_filter::BlendMode::Normal,
-            composite_op: ff_filter::CompositeOp::Over,
-            effects: vec![],
-        })
-        .add_layer(VideoLayer {
-            source_range: None,
-            source_matrix: None,
-            source: LayerSource::File(args.overlay.clone()),
-            proxy: None,
-            x: AnimatedValue::Static(f64::from(overlay_x)),
-            y: AnimatedValue::Static(0.0),
-            scale_x: AnimatedValue::Static(0.5),
-            scale_y: AnimatedValue::Static(0.5),
-            rotation: AnimatedValue::Static(0.0),
-            opacity: AnimatedValue::Static(0.85),
-            blend_mode: ff_filter::BlendMode::Normal,
-            composite_op: ff_filter::CompositeOp::Over,
-            effects: vec![],
+        .add_layer(VideoLayer::new(LayerSource::File(args.base.clone())))
+        .add_layer({
+            let mut layer = VideoLayer::new(LayerSource::File(args.overlay.clone()));
+            layer.x = AnimatedValue::Static(f64::from(overlay_x));
+            layer.scale_x = AnimatedValue::Static(0.5);
+            layer.scale_y = AnimatedValue::Static(0.5);
+            layer.opacity = AnimatedValue::Static(0.85);
+            layer
         })
         .build()
     {
@@ -125,21 +104,15 @@ fn main() {
     let has_audio = args.audio_a.is_some() && args.audio_b.is_some();
     let mut audio_graph = if let (Some(audio_a), Some(audio_b)) = (&args.audio_a, &args.audio_b) {
         match MultiTrackAudioMixer::new(48_000, ChannelLayout::Stereo)
-            .add_track(AudioTrack {
-                source: audio_a.clone(),
-                volume: AnimatedValue::Static(0.0),
-                pan: AnimatedValue::Static(-0.2), // slight left pan
-                effects: vec![],
-                sample_rate: 48_000,
-                channel_layout: ChannelLayout::Stereo,
+            .add_track({
+                let mut track = AudioTrack::new(audio_a.clone(), 48_000, ChannelLayout::Stereo);
+                track.pan = AnimatedValue::Static(-0.2); // slight left pan
+                track
             })
-            .add_track(AudioTrack {
-                source: audio_b.clone(),
-                volume: AnimatedValue::Static(0.0),
-                pan: AnimatedValue::Static(0.2), // slight right pan
-                effects: vec![],
-                sample_rate: 48_000,
-                channel_layout: ChannelLayout::Stereo,
+            .add_track({
+                let mut track = AudioTrack::new(audio_b.clone(), 48_000, ChannelLayout::Stereo);
+                track.pan = AnimatedValue::Static(0.2); // slight right pan
+                track
             })
             .build()
         {

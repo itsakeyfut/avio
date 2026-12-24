@@ -25,9 +25,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use avio::{
-    AnimatedValue, AnimationTrack, BlendMode, Clip, Color, CompositeOp, Easing, FilterStep,
-    GpuCompositor, GpuTransition, Keyframe, PixelFormat, PlayerHandle, RealtimeLayer,
-    ScaleAlgorithm, Timeline, TimelinePlayer, VideoFrame, map_transition,
+    AnimatedValue, AnimationTrack, Clip, Color, Easing, FilterStep, GpuCompositor, GpuTransition,
+    Keyframe, PixelFormat, PlayerHandle, RealtimeLayer, ScaleAlgorithm, Timeline, TimelinePlayer,
+    VideoFrame, map_transition,
 };
 use ff_filter::RealtimeComposer;
 use ff_filter::XfadeTransition;
@@ -360,20 +360,9 @@ fn max_abs_diff_rgb(a: &[u8], b: &[u8]) -> u8 {
 /// A canvas-sized, identity, single base layer carrying `effects` (the v1 supported
 /// shape the GPU path renders without falling back).
 fn base_layer(w: u32, h: u32, effects: Vec<FilterStep>) -> RealtimeLayer {
-    RealtimeLayer {
-        width: w,
-        height: h,
-        pixel_format: PixelFormat::Rgba,
-        effects,
-        opacity: AnimatedValue::Static(1.0),
-        x: AnimatedValue::Static(0.0),
-        y: AnimatedValue::Static(0.0),
-        scale_x: AnimatedValue::Static(1.0),
-        scale_y: AnimatedValue::Static(1.0),
-        rotation: AnimatedValue::Static(0.0),
-        blend_mode: BlendMode::Normal,
-        composite_op: CompositeOp::Over,
-    }
+    let mut layer = RealtimeLayer::new(w, h, PixelFormat::Rgba);
+    layer.effects = effects;
+    layer
 }
 
 /// Composites one layer + frame on the CPU (`RealtimeComposer`) to rgba, or `None`

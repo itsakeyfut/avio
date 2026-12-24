@@ -56,9 +56,10 @@ fn sources(tag: &str) -> Option<Sources> {
     let Ok(mut encoder) = VideoEncoder::create(&graphic)
         .video(64, 64, 30.0)
         .video_codec(VideoCodec::ProRes)
-        .codec_options(VideoCodecOptions::ProRes(ProResOptions {
-            profile: ProResProfile::P4444,
-            vendor: None,
+        .codec_options(VideoCodecOptions::ProRes({
+            let mut opts = ProResOptions::default();
+            opts.profile = ProResProfile::P4444;
+            opts
         }))
         .build()
     else {

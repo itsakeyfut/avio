@@ -7,8 +7,7 @@
 mod fixtures;
 
 use ff_encode::{
-    H264Options, H264Preset, H264Profile, H264Tune, HardwareEncoder, VideoCodec, VideoCodecOptions,
-    VideoEncoder,
+    H264Options, H264Preset, H264Tune, HardwareEncoder, VideoCodec, VideoCodecOptions, VideoEncoder,
 };
 use ff_format::codec::VideoCodec as FmtVideoCodec;
 use fixtures::{
@@ -37,11 +36,11 @@ fn h264_high_profile_level41_should_produce_valid_output() {
     let output_path = test_output_path("h264_opts_high_level41_1080p.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    let opts = VideoCodecOptions::H264(H264Options {
-        profile: H264Profile::High,
-        level: Some(41),
-        preset: Some(H264Preset::Ultrafast),
-        ..H264Options::default()
+    let opts = VideoCodecOptions::H264({
+        let mut opts = H264Options::default();
+        opts.level = Some(41);
+        opts.preset = Some(H264Preset::Ultrafast);
+        opts
     });
 
     let result = VideoEncoder::create(&output_path)
@@ -101,9 +100,10 @@ fn h264_veryslow_preset_should_produce_output_no_larger_than_ultrafast() {
         .video(320, 240, 30.0)
         .video_codec(VideoCodec::H264)
         .hardware_encoder(HardwareEncoder::None)
-        .codec_options(VideoCodecOptions::H264(H264Options {
-            preset: Some(H264Preset::Veryslow),
-            ..H264Options::default()
+        .codec_options(VideoCodecOptions::H264({
+            let mut opts = H264Options::default();
+            opts.preset = Some(H264Preset::Veryslow);
+            opts
         }))
         .build();
 
@@ -129,9 +129,10 @@ fn h264_veryslow_preset_should_produce_output_no_larger_than_ultrafast() {
         .video(320, 240, 30.0)
         .video_codec(VideoCodec::H264)
         .hardware_encoder(HardwareEncoder::None)
-        .codec_options(VideoCodecOptions::H264(H264Options {
-            preset: Some(H264Preset::Ultrafast),
-            ..H264Options::default()
+        .codec_options(VideoCodecOptions::H264({
+            let mut opts = H264Options::default();
+            opts.preset = Some(H264Preset::Ultrafast);
+            opts
         }))
         .build()
         .expect("ultrafast should succeed after veryslow succeeded");
@@ -163,10 +164,11 @@ fn h264_tune_grain_should_be_accepted_without_error() {
     let output_path = test_output_path("h264_opts_tune_grain.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    let opts = VideoCodecOptions::H264(H264Options {
-        preset: Some(H264Preset::Ultrafast),
-        tune: Some(H264Tune::Grain),
-        ..H264Options::default()
+    let opts = VideoCodecOptions::H264({
+        let mut opts = H264Options::default();
+        opts.preset = Some(H264Preset::Ultrafast);
+        opts.tune = Some(H264Tune::Grain);
+        opts
     });
 
     let result = VideoEncoder::create(&output_path)
@@ -208,10 +210,11 @@ fn h264_invalid_level_should_not_panic() {
     let output_path = test_output_path("h264_opts_invalid_level.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    let opts = VideoCodecOptions::H264(H264Options {
-        level: Some(999),
-        preset: Some(H264Preset::Ultrafast),
-        ..H264Options::default()
+    let opts = VideoCodecOptions::H264({
+        let mut opts = H264Options::default();
+        opts.level = Some(999);
+        opts.preset = Some(H264Preset::Ultrafast);
+        opts
     });
 
     let build_result = VideoEncoder::create(&output_path)

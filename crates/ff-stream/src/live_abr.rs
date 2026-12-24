@@ -18,14 +18,8 @@
 //! use std::time::Duration;
 //!
 //! let mut ladder = LiveAbrLadder::new("/var/www/live")
-//!     .add_rendition(AbrRendition {
-//!         width: 1920, height: 1080,
-//!         video_bitrate: 4_000_000, audio_bitrate: 192_000, name: None,
-//!     })
-//!     .add_rendition(AbrRendition {
-//!         width: 1280, height: 720,
-//!         video_bitrate: 2_000_000, audio_bitrate: 128_000, name: None,
-//!     })
+//!     .add_rendition(AbrRendition::new(1920, 1080, 4_000_000, 192_000))
+//!     .add_rendition(AbrRendition::new(1280, 720, 2_000_000, 128_000))
 //!     .fps(30.0)
 //!     .audio(48000, 2)
 //!     .segment_duration(Duration::from_secs(6))
@@ -53,6 +47,7 @@ use crate::output::StreamOutput;
 ///
 /// Each rendition becomes an independent encoder stream. The output files are
 /// placed in a subdirectory named after the rendition (see [`dir_name`](Self::dir_name)).
+#[non_exhaustive]
 pub struct AbrRendition {
     /// Target video width in pixels.
     pub width: u32,
@@ -67,6 +62,32 @@ pub struct AbrRendition {
 }
 
 impl AbrRendition {
+    /// Creates a `width` x `height` rendition encoded at `video_bitrate` and
+    /// `audio_bitrate` bits per second.
+    ///
+    /// [`name`](Self::name) starts `None`, so the subdirectory is `"{width}x{height}"`.
+    /// Assign it to choose another.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use ff_stream::AbrRendition;
+    ///
+    /// let mut r = AbrRendition::new(1280, 720, 2_000_000, 128_000);
+    /// r.name = Some("720p".into());
+    /// assert_eq!(r.dir_name(), "720p");
+    /// ```
+    #[must_use]
+    pub const fn new(width: u32, height: u32, video_bitrate: u64, audio_bitrate: u64) -> Self {
+        Self {
+            width,
+            height,
+            video_bitrate,
+            audio_bitrate,
+            name: None,
+        }
+    }
+
     /// Returns the subdirectory name for this rendition.
     ///
     /// Uses [`name`](Self::name) if set; otherwise `"{width}x{height}"`.
@@ -76,13 +97,11 @@ impl AbrRendition {
     /// ```
     /// use ff_stream::AbrRendition;
     ///
-    /// let r = AbrRendition { width: 1920, height: 1080,
-    ///     video_bitrate: 4_000_000, audio_bitrate: 192_000, name: None };
+    /// let r = AbrRendition::new(1920, 1080, 4_000_000, 192_000);
     /// assert_eq!(r.dir_name(), "1920x1080");
     ///
-    /// let r2 = AbrRendition { width: 1280, height: 720,
-    ///     video_bitrate: 2_000_000, audio_bitrate: 128_000,
-    ///     name: Some("720p".into()) };
+    /// let mut r2 = AbrRendition::new(1280, 720, 2_000_000, 128_000);
+    /// r2.name = Some("720p".into());
     /// assert_eq!(r2.dir_name(), "720p");
     /// ```
     #[must_use]

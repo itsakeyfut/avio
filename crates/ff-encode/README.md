@@ -84,48 +84,45 @@ use ff_encode::{
 };
 
 // H.264: profile, level, B-frames, GOP, refs, preset, tune
-let opts = VideoCodecOptions::H264(H264Options {
-    profile: H264Profile::High,
-    level: Some(41),       // 4.1 supports 1080p30
-    bframes: 2,
-    gop_size: 250,
-    refs: 3,
-    preset: Some(H264Preset::Fast),
-    tune: None,
-});
+// The options types are #[non_exhaustive]: start from default() and set fields.
+let mut h264 = H264Options::default();
+h264.profile = H264Profile::High;
+h264.level = Some(41); // 4.1 supports 1080p30
+h264.bframes = 2;
+h264.gop_size = 250;
+h264.refs = 3;
+h264.preset = Some(H264Preset::Fast);
+let opts = VideoCodecOptions::H264(h264);
 
 // H.265: profile (Main / Main10 for 10-bit HDR), preset
-let opts = VideoCodecOptions::H265(H265Options {
-    profile: H265Profile::Main10,
-    preset: Some("fast".to_string()),
-    ..H265Options::default()
-});
+let mut h265 = H265Options::default();
+h265.profile = H265Profile::Main10;
+h265.preset = Some("fast".to_string());
+let opts = VideoCodecOptions::H265(h265);
 
 // AV1 (libaom): cpu_used, tile layout, usage mode
-let opts = VideoCodecOptions::Av1(Av1Options {
-    cpu_used: 6,
-    tile_rows: 1,   // 2^1 = 2 rows
-    tile_cols: 1,   // 2^1 = 2 columns
-    usage: Av1Usage::VoD,
-});
+let mut av1 = Av1Options::default();
+av1.cpu_used = 6;
+av1.tile_rows = 1; // 2^1 = 2 rows
+av1.tile_cols = 1; // 2^1 = 2 columns
+av1.usage = Av1Usage::VoD;
+let opts = VideoCodecOptions::Av1(av1);
 
 // AV1 (SVT-AV1 / libsvtav1): preset 0-13, tiles, raw params
 // Requires FFmpeg built with --enable-libsvtav1.
-let opts = VideoCodecOptions::Av1Svt(SvtAv1Options {
-    preset: 8,
-    tile_rows: 1,
-    tile_cols: 1,
-    svtav1_params: None,
-});
+let mut svt = SvtAv1Options::default();
+svt.preset = 8;
+svt.tile_rows = 1;
+svt.tile_cols = 1;
+let opts = VideoCodecOptions::Av1Svt(svt);
 
 // VP9: cpu_used, constrained quality, row-based multithreading
-let opts = VideoCodecOptions::Vp9(Vp9Options {
-    cpu_used: 4,
-    cq_level: Some(33),
-    tile_columns: 1,
-    tile_rows: 0,
-    row_mt: true,
-});
+let mut vp9 = Vp9Options::default();
+vp9.cpu_used = 4;
+vp9.cq_level = Some(33);
+vp9.tile_columns = 1;
+vp9.row_mt = true;
+let opts = VideoCodecOptions::Vp9(vp9);
 
 let mut encoder = VideoEncoder::create("output.mp4")
     .video(1920, 1080, 30.0)
@@ -150,10 +147,10 @@ use ff_encode::{
 };
 
 // Opus: application mode + frame duration, OGG container
-let opts = AudioCodecOptions::Opus(OpusOptions {
-    application: OpusApplication::Audio,
-    frame_duration_ms: Some(20),
-});
+let mut opus = OpusOptions::default();
+opus.application = OpusApplication::Audio;
+opus.frame_duration_ms = Some(20);
+let opts = AudioCodecOptions::Opus(opus);
 let mut encoder = AudioEncoder::create("output.ogg")
     .audio(48_000, 2)
     .audio_codec(AudioCodec::Opus)
@@ -163,20 +160,20 @@ let mut encoder = AudioEncoder::create("output.ogg")
     .build()?;
 
 // AAC: profile (LC / HE / HEv2), optional VBR quality
-let opts = AudioCodecOptions::Aac(AacOptions {
-    profile: AacProfile::Lc,
-    vbr_quality: None,  // None = CBR
-});
+let mut aac = AacOptions::default();
+aac.profile = AacProfile::Lc;
+aac.vbr_quality = None; // None = CBR
+let opts = AudioCodecOptions::Aac(aac);
 
 // MP3: VBR quality scale 0 (best) to 9 (smallest)
-let opts = AudioCodecOptions::Mp3(Mp3Options {
-    quality: Mp3Quality::Vbr(2),  // ~190 kbps
-});
+let mut mp3 = Mp3Options::default();
+mp3.quality = Mp3Quality::Vbr(2); // ~190 kbps
+let opts = AudioCodecOptions::Mp3(mp3);
 
 // FLAC: compression level 0-12, native FLAC container
-let opts = AudioCodecOptions::Flac(FlacOptions {
-    compression_level: 6,
-});
+let mut flac = FlacOptions::default();
+flac.compression_level = 6;
+let opts = AudioCodecOptions::Flac(flac);
 let mut encoder = AudioEncoder::create("output.flac")
     .audio(44_100, 2)
     .audio_codec(AudioCodec::Flac)
@@ -199,10 +196,9 @@ use ff_encode::{
 use ff_format::PixelFormat;
 
 // Apple ProRes HQ: yuv422p10le, .mov container
-let opts = VideoCodecOptions::ProRes(ProResOptions {
-    profile: ProResProfile::Hq,
-    vendor: None,
-});
+let mut prores = ProResOptions::default();
+prores.profile = ProResProfile::Hq;
+let opts = VideoCodecOptions::ProRes(prores);
 let mut encoder = VideoEncoder::create("output.mov")
     .video(1920, 1080, 25.0)
     .video_codec(VideoCodec::ProRes)
@@ -211,9 +207,9 @@ let mut encoder = VideoEncoder::create("output.mov")
     .build()?;
 
 // Avid DNxHR SQ: yuv422p, any resolution
-let opts = VideoCodecOptions::Dnxhd(DnxhdOptions {
-    variant: DnxhdVariant::DnxhrSq,
-});
+let mut dnxhd = DnxhdOptions::default();
+dnxhd.variant = DnxhdVariant::DnxhrSq;
+let opts = VideoCodecOptions::Dnxhd(dnxhd);
 let mut encoder = VideoEncoder::create("output.mxf")
     .video(1920, 1080, 25.0)
     .video_codec(VideoCodec::DnxHd)
@@ -249,27 +245,23 @@ use ff_format::{
 // HDR10: static metadata (MaxCLL, MaxFALL, mastering display)
 // hdr10_metadata() automatically sets BT.2020 primaries, PQ transfer,
 // and BT.2020 NCL colour matrix on the codec context.
-let meta = Hdr10Metadata {
-    max_cll: 1000,   // nits
-    max_fall: 400,   // nits
-    mastering_display: MasteringDisplay {
-        red_x: 17000, red_y: 8500,
-        green_x: 13250, green_y: 34500,
-        blue_x: 7500, blue_y: 3000,
-        white_x: 15635, white_y: 16450,
-        min_luminance: 50,
-        max_luminance: 10_000_000,
-    },
-};
+let display = MasteringDisplay::new(
+    (17000, 8500),  // red
+    (13250, 34500), // green
+    (7500, 3000),   // blue
+    (15635, 16450), // white point
+    50,             // min luminance
+    10_000_000,     // max luminance
+);
+let meta = Hdr10Metadata::new(1000, 400, display); // MaxCLL, MaxFALL in nits
+let mut h265 = H265Options::default();
+h265.profile = H265Profile::Main10;
 let mut encoder = VideoEncoder::create("output.mkv")
     .video(3840, 2160, 24.0)
     .video_codec(VideoCodec::H265)
     .bitrate_mode(BitrateMode::Crf(22))
     .pixel_format(PixelFormat::Yuv420p10le)
-    .codec_options(VideoCodecOptions::H265(H265Options {
-        profile: H265Profile::Main10,
-        ..H265Options::default()
-    }))
+    .codec_options(VideoCodecOptions::H265(h265))
     .hdr10_metadata(meta)
     .build()?;
 

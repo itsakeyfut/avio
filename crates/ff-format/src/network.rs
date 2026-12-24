@@ -17,12 +17,11 @@
 //! use ff_format::network::NetworkOptions;
 //! use std::time::Duration;
 //!
-//! let opts = NetworkOptions {
-//!     connect_timeout: Duration::from_secs(5),
-//!     read_timeout: Duration::from_secs(15),
-//!     reconnect_on_error: true,
-//!     max_reconnect_attempts: 5,
-//! };
+//! let mut opts = NetworkOptions::default();
+//! opts.connect_timeout = Duration::from_secs(5);
+//! opts.read_timeout = Duration::from_secs(15);
+//! opts.reconnect_on_error = true;
+//! opts.max_reconnect_attempts = 5;
 //! assert_eq!(opts.connect_timeout.as_micros(), 5_000_000);
 //! ```
 
@@ -54,6 +53,7 @@ use std::time::Duration;
 /// assert_eq!(opts.max_reconnect_attempts, 3);
 /// ```
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct NetworkOptions {
     /// Maximum time to wait when establishing a connection.
     ///

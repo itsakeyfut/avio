@@ -1,7 +1,16 @@
 //! AV1 (libaom-av1) per-codec encoding options.
 
 /// AV1 per-codec options (libaom-av1).
+///
+/// Build one from [`Default`] and set the fields that differ; it is
+/// `#[non_exhaustive]`, so a literal does not compile outside this crate.
+///
+/// ```
+/// let mut opts = ff_encode::Av1Options::default();
+/// opts.cpu_used = 6;
+/// ```
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Av1Options {
     /// CPU effort level: `0` = slowest / best quality, `8` = fastest / lowest quality.
     pub cpu_used: u8,

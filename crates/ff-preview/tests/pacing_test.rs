@@ -23,7 +23,6 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use ff_filter::{AnimatedValue, BlendMode, CompositeOp, RealtimeLayerDescriptor};
 use ff_preview::{
     FrameSink, Pacing, PlayerEvent, PlayerHandle, Scene, ScenePlacement, ScenePlayer, SceneSource,
     SceneVideoTrack,
@@ -45,51 +44,13 @@ fn frame_period() -> Duration {
     Duration::from_secs_f64(1.0 / FPS)
 }
 
-fn layer_desc() -> RealtimeLayerDescriptor {
-    RealtimeLayerDescriptor {
-        effects: Vec::new(),
-        opacity: AnimatedValue::Static(1.0),
-        x: AnimatedValue::Static(0.0),
-        y: AnimatedValue::Static(0.0),
-        scale_x: AnimatedValue::Static(1.0),
-        scale_y: AnimatedValue::Static(1.0),
-        rotation: AnimatedValue::Static(0.0),
-        blend_mode: BlendMode::Normal,
-        composite_op: CompositeOp::Over,
-    }
-}
-
 /// One clip of the shared asset, two seconds long, at the start of the timeline.
 fn one_clip_scene() -> Scene {
-    Scene {
-        fps: FPS,
-        canvas: None,
-        lavfi_overlay: None,
-        video_tracks: vec![SceneVideoTrack {
-            placements: vec![ScenePlacement {
-                source: SceneSource::File(asset()),
-                offset: Duration::ZERO,
-                in_point: Duration::ZERO,
-                out_point: Some(Duration::from_secs(2)),
-                speed: 1.0,
-                xfade_dur: Duration::ZERO,
-                xfade_kind: None,
-                video_handle: Duration::ZERO,
-                opacity: 1.0,
-                layer: layer_desc(),
-                fade_in: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                volume: AnimatedValue::Static(0.0),
-                pitch: 0.0,
-                pan: AnimatedValue::Static(0.0),
-                source_range: None,
-                source_matrix: None,
-                frame_index_rate: None,
-                channel_route: None,
-            }],
-        }],
-        audio_tracks: Vec::new(),
-    }
+    let mut clip = ScenePlacement::new(SceneSource::File(asset()), Duration::ZERO);
+    clip.out_point = Some(Duration::from_secs(2));
+    let mut scene = Scene::new(FPS);
+    scene.video_tracks = vec![SceneVideoTrack::new(vec![clip])];
+    scene
 }
 
 /// Records every delivered PTS, blocks on the first frame, stops after [`FRAMES`].

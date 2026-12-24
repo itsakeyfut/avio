@@ -192,10 +192,11 @@ fn codec_options_should_reach_the_encoder() {
     let Some((default, _gd)) = render(&t, EncoderConfig::builder().build(), "gop_default") else {
         return;
     };
-    let every_frame = VideoCodecOptions::H264(H264Options {
-        gop_size: 1,
-        bframes: 0,
-        ..H264Options::default()
+    let every_frame = VideoCodecOptions::H264({
+        let mut opts = H264Options::default();
+        opts.gop_size = 1;
+        opts.bframes = 0;
+        opts
     });
     let config = EncoderConfig::builder()
         .video_codec_options(every_frame)
@@ -286,11 +287,12 @@ fn a_profile_and_level_should_be_written_to_the_stream() {
     let Some((src, _g)) = source("profile") else {
         return;
     };
-    let options = VideoCodecOptions::H264(H264Options {
-        profile: H264Profile::Baseline,
-        level: Some(30),
-        bframes: 0,
-        ..H264Options::default()
+    let options = VideoCodecOptions::H264({
+        let mut opts = H264Options::default();
+        opts.profile = H264Profile::Baseline;
+        opts.level = Some(30);
+        opts.bframes = 0;
+        opts
     });
     let config = EncoderConfig::builder()
         .video_codec_options(options)

@@ -152,13 +152,12 @@ fn main() {
             128_000
         };
         println!("  #{i}  {width}×{height}  video={video_bitrate} bps  audio={audio_bitrate} bps");
-        renditions.push(AbrRendition {
+        renditions.push(AbrRendition::new(
             width,
             height,
             video_bitrate,
             audio_bitrate,
-            name: None,
-        });
+        ));
     }
     println!();
 

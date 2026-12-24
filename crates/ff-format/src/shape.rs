@@ -57,6 +57,7 @@ pub enum ShapeKind {
 /// A shape's outline and how it is painted.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct ShapeSpec {
     /// The outline.
     pub kind: ShapeKind,

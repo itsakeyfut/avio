@@ -49,18 +49,15 @@ embedded as side data on key-frame packets:
 use ff_format::{Hdr10Metadata, MasteringDisplay};
 
 // BT.2020 D65 primaries, coordinates × 50000; luminance × 10000 nits.
-let meta = Hdr10Metadata {
-    max_cll: 1000,    // MaxCLL in nits
-    max_fall: 400,    // MaxFALL in nits
-    mastering_display: MasteringDisplay {
-        red_x: 17000, red_y: 8500,
-        green_x: 13250, green_y: 34500,
-        blue_x: 7500, blue_y: 3000,
-        white_x: 15635, white_y: 16450,
-        min_luminance: 50,           // 0.005 nit deep black
-        max_luminance: 10_000_000,   // 1000 nit peak
-    },
-};
+let display = MasteringDisplay::new(
+    (17000, 8500),  // red
+    (13250, 34500), // green
+    (7500, 3000),   // blue
+    (15635, 16450), // white point
+    50,             // 0.005 nit deep black
+    10_000_000,     // 1000 nit peak
+);
+let meta = Hdr10Metadata::new(1000, 400, display); // MaxCLL, MaxFALL in nits
 ```
 
 ## Example

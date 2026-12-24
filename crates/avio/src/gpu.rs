@@ -2077,23 +2077,14 @@ mod tests {
     fn map_scene_should_accept_realtime_layer_and_references() {
         // The preview runner maps borrowed `RealtimeLayer`s (`&[&RealtimeLayer]`);
         // the owned and borrowed forms must produce the same plan.
-        let desc = RealtimeLayerDescriptor {
-            effects: vec![FilterStep::Eq {
-                brightness: 0.5,
-                contrast: 1.0,
-                saturation: 1.0,
-                temperature: 0.0,
-                tint: 0.0,
-            }],
-            opacity: AnimatedValue::Static(1.0),
-            x: AnimatedValue::Static(0.0),
-            y: AnimatedValue::Static(0.0),
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            blend_mode: BlendMode::Normal,
-            composite_op: CompositeOp::Over,
-        };
+        let mut desc = RealtimeLayerDescriptor::default();
+        desc.effects = vec![FilterStep::Eq {
+            brightness: 0.5,
+            contrast: 1.0,
+            saturation: 1.0,
+            temperature: 0.0,
+            tint: 0.0,
+        }];
         let layer = RealtimeLayer::with_dimensions(desc, 8, 8, ff_format::PixelFormat::Rgba);
         let owned = map_scene(std::slice::from_ref(&layer), (8, 8), Duration::ZERO);
         let by_ref = map_scene(&[&layer], (8, 8), Duration::ZERO);

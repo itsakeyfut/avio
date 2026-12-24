@@ -117,10 +117,8 @@ fn main() {
                 }
             };
             let desc = format!("Apple ProRes {profile:?}");
-            let opts = ProResOptions {
-                profile,
-                vendor: None,
-            };
+            let mut opts = ProResOptions::default();
+            opts.profile = profile;
             (VideoCodec::ProRes, VideoCodecOptions::ProRes(opts), desc)
         }
 
@@ -149,7 +147,11 @@ fn main() {
             let desc = format!("Avid DNxHD/HR {variant:?}");
             (
                 VideoCodec::DnxHd,
-                VideoCodecOptions::Dnxhd(DnxhdOptions { variant }),
+                VideoCodecOptions::Dnxhd({
+                    let mut opts = DnxhdOptions::default();
+                    opts.variant = variant;
+                    opts
+                }),
                 desc,
             )
         }

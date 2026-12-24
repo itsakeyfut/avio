@@ -133,6 +133,7 @@ pub enum FitMode {
 /// ```
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct Clip {
     /// Stable identity within a [`Timeline`](crate::Timeline).
     ///

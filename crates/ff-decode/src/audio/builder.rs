@@ -225,11 +225,10 @@ impl AudioDecoderBuilder {
     /// use ff_format::NetworkOptions;
     /// use std::time::Duration;
     ///
+    /// let mut network = NetworkOptions::default();
+    /// network.connect_timeout = Duration::from_secs(5);
     /// let decoder = AudioDecoder::open("http://stream.example.com/audio.aac")
-    ///     .network(NetworkOptions {
-    ///         connect_timeout: Duration::from_secs(5),
-    ///         ..Default::default()
-    ///     })
+    ///     .network(network)
     ///     .build()?;
     /// ```
     #[must_use]

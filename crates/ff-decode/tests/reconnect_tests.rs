@@ -31,12 +31,11 @@ fn file_decoder_should_decode_all_frames_without_reconnect() {
 fn file_decoder_with_reconnect_enabled_should_reach_eof() {
     // A file decoder with reconnect_on_error=true must still reach EOF normally
     // without looping forever (EOF is never a StreamInterrupted error).
+    let mut network = NetworkOptions::default();
+    network.reconnect_on_error = true;
+    network.max_reconnect_attempts = 5;
     let mut decoder = VideoDecoder::open(test_video_path())
-        .network(NetworkOptions {
-            reconnect_on_error: true,
-            max_reconnect_attempts: 5,
-            ..Default::default()
-        })
+        .network(network)
         .build()
         .expect("Failed to open test video");
 
@@ -87,10 +86,7 @@ fn backoff_ms_should_double_each_attempt_up_to_cap() {
 fn http_url_with_reconnect_disabled_should_not_reconnect() {
     // When reconnect_on_error=false (default), any network error propagates immediately.
     let result = VideoDecoder::open("http://127.0.0.1:65535/stream.ts")
-        .network(NetworkOptions {
-            reconnect_on_error: false,
-            ..Default::default()
-        })
+        .network(NetworkOptions::default())
         .build();
     // The result must not be FileNotFound (URL skips existence check).
     if let Err(DecodeError::FileNotFound { path }) = result {
@@ -106,12 +102,11 @@ fn http_url_with_reconnect_disabled_should_not_reconnect() {
 /// Skipped gracefully when no such server is available (see #235).
 #[test]
 fn live_stream_decoder_with_reconnect_should_survive_interruption() {
+    let mut network = NetworkOptions::default();
+    network.reconnect_on_error = true;
+    network.max_reconnect_attempts = 2;
     let mut decoder = match VideoDecoder::open("http://127.0.0.1:9999/drop-after-1s.ts")
-        .network(NetworkOptions {
-            reconnect_on_error: true,
-            max_reconnect_attempts: 2,
-            ..Default::default()
-        })
+        .network(network)
         .build()
     {
         Ok(d) => d,

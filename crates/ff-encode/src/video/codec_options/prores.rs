@@ -45,7 +45,16 @@ impl ProResProfile {
 ///
 /// Requires an `FFmpeg` build with `prores_ks` encoder support. Output should
 /// use a `.mov` container.
+///
+/// Build one from [`Default`] and set the fields that differ; it is
+/// `#[non_exhaustive]`, so a literal does not compile outside this crate.
+///
+/// ```
+/// let mut opts = ff_encode::ProResOptions::default();
+/// opts.vendor = Some(*b"apl0");
+/// ```
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ProResOptions {
     /// `ProRes` encoding profile controlling quality and chroma sampling.
     pub profile: ProResProfile,

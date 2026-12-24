@@ -106,9 +106,10 @@ fn main() {
         .preset(Preset::Fast)
         // yuv420p10le is the canonical 10-bit pixel format for HDR content.
         .pixel_format(PixelFormat::Yuv420p10le)
-        .codec_options(VideoCodecOptions::H265(H265Options {
-            profile: H265Profile::Main10,
-            ..H265Options::default()
+        .codec_options(VideoCodecOptions::H265({
+            let mut opts = H265Options::default();
+            opts.profile = H265Profile::Main10;
+            opts
         }));
 
     if hlg {
@@ -143,25 +144,18 @@ fn main() {
         //   color_trc       = SMPTE ST 2084 (PQ)
         //   colorspace      = BT.2020 NCL
         println!("Mode:   HDR10  MaxCLL={max_cll} nits  MaxFALL={max_fall} nits");
-        let meta = Hdr10Metadata {
-            max_cll,
-            max_fall,
-            mastering_display: MasteringDisplay {
-                // BT.2020 D65 primaries (×50000)
-                red_x: 17000,
-                red_y: 8500,
-                green_x: 13250,
-                green_y: 34500,
-                blue_x: 7500,
-                blue_y: 3000,
-                // D65 white point (×50000)
-                white_x: 15635,
-                white_y: 16450,
-                // Luminance (×10000 nits)
-                min_luminance: 50,
-                max_luminance: 10_000_000,
-            },
-        };
+        let display = MasteringDisplay::new(
+            // BT.2020 D65 primaries (×50000)
+            (17000, 8500),
+            (13250, 34500),
+            (7500, 3000),
+            // D65 white point (×50000)
+            (15635, 16450),
+            // Luminance (×10000 nits)
+            50,
+            10_000_000,
+        );
+        let meta = Hdr10Metadata::new(max_cll, max_fall, display);
         enc_builder = enc_builder.hdr10_metadata(meta);
     }
 

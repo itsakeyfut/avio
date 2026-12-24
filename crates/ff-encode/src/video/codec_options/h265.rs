@@ -1,7 +1,16 @@
 //! H.265 (HEVC) per-codec encoding options.
 
 /// H.265 (HEVC) per-codec options.
+///
+/// Build one from [`Default`] and set the fields that differ; it is
+/// `#[non_exhaustive]`, so a literal does not compile outside this crate.
+///
+/// ```
+/// let mut opts = ff_encode::H265Options::default();
+/// opts.level = Some(51);
+/// ```
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct H265Options {
     /// Encoding profile.
     pub profile: H265Profile,

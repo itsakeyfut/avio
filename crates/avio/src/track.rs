@@ -55,6 +55,7 @@ pub enum AudioProperty {
 /// `rotation`); audio tracks use `volume`/`pan`. Unused properties stay `None`.
 #[derive(Debug, Clone, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct TrackAutomation {
     /// Opacity animation (video).
     pub opacity: Option<AnimationTrack<f64>>,
@@ -110,6 +111,7 @@ impl TrackAutomation {
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct Track {
     /// Stable identity, assigned by the document (`TrackId::UNSET` until placed).
     pub id: TrackId,

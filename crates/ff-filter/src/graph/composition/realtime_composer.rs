@@ -25,6 +25,7 @@ use crate::graph::graph::FilterGraph;
 /// [`pixel_format`](Self::pixel_format) declared here — these fix the layer's
 /// `buffersrc` format at build time.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct RealtimeLayer {
     /// Width in pixels of frames pushed to this layer.
     pub width: u32,
@@ -74,6 +75,7 @@ pub struct RealtimeLayer {
 /// realises it into a [`RealtimeLayer`] at decode time via
 /// [`RealtimeLayer::with_dimensions`].
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct RealtimeLayerDescriptor {
     /// See [`RealtimeLayer::effects`].
     pub effects: Vec<FilterStep>,
@@ -95,7 +97,67 @@ pub struct RealtimeLayerDescriptor {
     pub composite_op: CompositeOp,
 }
 
+/// A descriptor that draws a layer unchanged at the canvas origin: no effects,
+/// opacity `1.0`, `x` and `y` at `0.0`, `scale_x` and `scale_y` at `1.0`, no
+/// rotation, [`BlendMode::Normal`] and [`CompositeOp::Over`].
+///
+/// Every field has a neutral value, so the constructor is `Default` rather than a
+/// `new` that takes nothing.
+///
+/// # Examples
+///
+/// ```
+/// use ff_filter::{AnimatedValue, RealtimeLayerDescriptor};
+///
+/// let mut descriptor = RealtimeLayerDescriptor::default();
+/// descriptor.x = AnimatedValue::Static(64.0);
+/// assert!(descriptor.effects.is_empty());
+/// ```
+impl Default for RealtimeLayerDescriptor {
+    fn default() -> Self {
+        Self {
+            effects: Vec::new(),
+            opacity: AnimatedValue::Static(1.0),
+            x: AnimatedValue::Static(0.0),
+            y: AnimatedValue::Static(0.0),
+            scale_x: AnimatedValue::Static(1.0),
+            scale_y: AnimatedValue::Static(1.0),
+            rotation: AnimatedValue::Static(0.0),
+            blend_mode: BlendMode::Normal,
+            composite_op: CompositeOp::Over,
+        }
+    }
+}
+
 impl RealtimeLayer {
+    /// Creates a layer of `width` x `height` frames in `pixel_format`, drawn
+    /// unchanged at the canvas origin.
+    ///
+    /// The other fields start neutral, as in [`RealtimeLayerDescriptor::default`]:
+    /// no effects, opacity `1.0`, `x` and `y` at `0.0`, `scale_x` and `scale_y` at
+    /// `1.0`, no rotation, [`BlendMode::Normal`] and [`CompositeOp::Over`]. Assign a
+    /// field to change it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use ff_filter::{AnimatedValue, RealtimeLayer};
+    /// use ff_format::PixelFormat;
+    ///
+    /// let mut layer = RealtimeLayer::new(1920, 1080, PixelFormat::Yuv420p);
+    /// layer.opacity = AnimatedValue::Static(0.5);
+    /// assert_eq!(layer.width, 1920);
+    /// ```
+    #[must_use]
+    pub fn new(width: u32, height: u32, pixel_format: PixelFormat) -> Self {
+        Self::with_dimensions(
+            RealtimeLayerDescriptor::default(),
+            width,
+            height,
+            pixel_format,
+        )
+    }
+
     /// Build a [`RealtimeLayer`] from a [`RealtimeLayerDescriptor`] plus the frame
     /// dimensions and pixel format known at decode time.
     #[must_use]

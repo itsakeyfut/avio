@@ -1,7 +1,16 @@
 //! VP9 (libvpx-vp9) per-codec encoding options.
 
 /// VP9 (libvpx-vp9) per-codec options.
+///
+/// Build one from [`Default`] and set the fields that differ; it is
+/// `#[non_exhaustive]`, so a literal does not compile outside this crate.
+///
+/// ```
+/// let mut opts = ff_encode::Vp9Options::default();
+/// opts.cq_level = Some(31);
+/// ```
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct Vp9Options {
     /// Encoder speed/quality trade-off: -8 = best quality / slowest, 8 = fastest.
     pub cpu_used: i8,

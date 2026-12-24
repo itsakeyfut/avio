@@ -390,12 +390,7 @@ fn h265_main_profile_should_produce_valid_output() {
         .video_codec(VideoCodec::H265)
         .bitrate_mode(BitrateMode::Crf(28))
         .preset(Preset::Ultrafast)
-        .codec_options(VideoCodecOptions::H265(H265Options {
-            profile: H265Profile::Main,
-            tier: H265Tier::Main,
-            level: None,
-            ..H265Options::default()
-        }))
+        .codec_options(VideoCodecOptions::H265(H265Options::default()))
         .build();
 
     let mut encoder = match result {
@@ -430,11 +425,10 @@ fn h265_main10_profile_should_produce_valid_output() {
         .video_codec(VideoCodec::H265)
         .bitrate_mode(BitrateMode::Crf(28))
         .preset(Preset::Ultrafast)
-        .codec_options(VideoCodecOptions::H265(H265Options {
-            profile: H265Profile::Main10,
-            tier: H265Tier::Main,
-            level: None,
-            ..H265Options::default()
+        .codec_options(VideoCodecOptions::H265({
+            let mut opts = H265Options::default();
+            opts.profile = H265Profile::Main10;
+            opts
         }))
         .build();
 
@@ -470,11 +464,10 @@ fn h265_high_tier_should_produce_valid_output() {
         .video_codec(VideoCodec::H265)
         .bitrate_mode(BitrateMode::Crf(28))
         .preset(Preset::Ultrafast)
-        .codec_options(VideoCodecOptions::H265(H265Options {
-            profile: H265Profile::Main,
-            tier: H265Tier::High,
-            level: None,
-            ..H265Options::default()
+        .codec_options(VideoCodecOptions::H265({
+            let mut opts = H265Options::default();
+            opts.tier = H265Tier::High;
+            opts
         }))
         .build();
 
@@ -510,11 +503,10 @@ fn h265_level51_should_produce_valid_output() {
         .video_codec(VideoCodec::H265)
         .bitrate_mode(BitrateMode::Crf(28))
         .preset(Preset::Ultrafast)
-        .codec_options(VideoCodecOptions::H265(H265Options {
-            profile: H265Profile::Main,
-            tier: H265Tier::Main,
-            level: Some(51),
-            ..H265Options::default()
+        .codec_options(VideoCodecOptions::H265({
+            let mut opts = H265Options::default();
+            opts.level = Some(51);
+            opts
         }))
         .build();
 
@@ -550,9 +542,10 @@ fn h265_preset_ultrafast_should_produce_valid_output() {
         .video_codec(VideoCodec::H265)
         .bitrate_mode(BitrateMode::Crf(28))
         .preset(Preset::Ultrafast)
-        .codec_options(VideoCodecOptions::H265(H265Options {
-            preset: Some("ultrafast".to_string()),
-            ..H265Options::default()
+        .codec_options(VideoCodecOptions::H265({
+            let mut opts = H265Options::default();
+            opts.preset = Some("ultrafast".to_string());
+            opts
         }))
         .build();
 
@@ -588,9 +581,10 @@ fn h265_x265_params_log_level_none_should_not_crash() {
         .video_codec(VideoCodec::H265)
         .bitrate_mode(BitrateMode::Crf(28))
         .preset(Preset::Ultrafast)
-        .codec_options(VideoCodecOptions::H265(H265Options {
-            x265_params: Some("log-level=none".to_string()),
-            ..H265Options::default()
+        .codec_options(VideoCodecOptions::H265({
+            let mut opts = H265Options::default();
+            opts.x265_params = Some("log-level=none".to_string());
+            opts
         }))
         .build();
 
@@ -624,9 +618,10 @@ fn av1_cpu_used_8_should_produce_valid_output() {
     let mut encoder = match VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Av1)
-        .codec_options(VideoCodecOptions::Av1(Av1Options {
-            cpu_used: 8,
-            ..Av1Options::default()
+        .codec_options(VideoCodecOptions::Av1({
+            let mut opts = Av1Options::default();
+            opts.cpu_used = 8;
+            opts
         }))
         .build()
     {
@@ -659,10 +654,11 @@ fn av1_realtime_usage_should_produce_valid_output() {
     let mut encoder = match VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Av1)
-        .codec_options(VideoCodecOptions::Av1(Av1Options {
-            usage: Av1Usage::RealTime,
-            cpu_used: 8,
-            ..Av1Options::default()
+        .codec_options(VideoCodecOptions::Av1({
+            let mut opts = Av1Options::default();
+            opts.usage = Av1Usage::RealTime;
+            opts.cpu_used = 8;
+            opts
         }))
         .build()
     {
@@ -695,9 +691,10 @@ fn av1_cpu_used_9_should_return_invalid_option_error() {
     let result = VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Av1)
-        .codec_options(VideoCodecOptions::Av1(Av1Options {
-            cpu_used: 9,
-            ..Av1Options::default()
+        .codec_options(VideoCodecOptions::Av1({
+            let mut opts = Av1Options::default();
+            opts.cpu_used = 9;
+            opts
         }))
         .build();
 
@@ -715,10 +712,7 @@ fn svtav1_preset_8_should_produce_valid_output() {
     let mut encoder = match VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Av1Svt)
-        .codec_options(VideoCodecOptions::Av1Svt(SvtAv1Options {
-            preset: 8,
-            ..SvtAv1Options::default()
-        }))
+        .codec_options(VideoCodecOptions::Av1Svt(SvtAv1Options::default()))
         .build()
     {
         Ok(enc) => enc,
@@ -750,9 +744,10 @@ fn svtav1_params_passthrough_should_not_crash() {
     let mut encoder = match VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Av1Svt)
-        .codec_options(VideoCodecOptions::Av1Svt(SvtAv1Options {
-            svtav1_params: Some("fast-decode=1".to_string()),
-            ..SvtAv1Options::default()
+        .codec_options(VideoCodecOptions::Av1Svt({
+            let mut opts = SvtAv1Options::default();
+            opts.svtav1_params = Some("fast-decode=1".to_string());
+            opts
         }))
         .build()
     {
@@ -785,9 +780,10 @@ fn svtav1_preset_14_should_return_invalid_option_error() {
     let result = VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Av1Svt)
-        .codec_options(VideoCodecOptions::Av1Svt(SvtAv1Options {
-            preset: 14,
-            ..SvtAv1Options::default()
+        .codec_options(VideoCodecOptions::Av1Svt({
+            let mut opts = SvtAv1Options::default();
+            opts.preset = 14;
+            opts
         }))
         .build();
 
@@ -805,9 +801,10 @@ fn vp9_cpu_used_4_should_produce_valid_output() {
     let mut encoder = match VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Vp9)
-        .codec_options(VideoCodecOptions::Vp9(Vp9Options {
-            cpu_used: 4,
-            ..Vp9Options::default()
+        .codec_options(VideoCodecOptions::Vp9({
+            let mut opts = Vp9Options::default();
+            opts.cpu_used = 4;
+            opts
         }))
         .build()
     {
@@ -840,10 +837,11 @@ fn vp9_cq_mode_should_produce_valid_output() {
     let mut encoder = match VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Vp9)
-        .codec_options(VideoCodecOptions::Vp9(Vp9Options {
-            cpu_used: 4,
-            cq_level: Some(33),
-            ..Vp9Options::default()
+        .codec_options(VideoCodecOptions::Vp9({
+            let mut opts = Vp9Options::default();
+            opts.cpu_used = 4;
+            opts.cq_level = Some(33);
+            opts
         }))
         .build()
     {
@@ -876,9 +874,10 @@ fn vp9_cpu_used_out_of_range_should_return_invalid_option_error() {
     let result = VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Vp9)
-        .codec_options(VideoCodecOptions::Vp9(Vp9Options {
-            cpu_used: 9,
-            ..Vp9Options::default()
+        .codec_options(VideoCodecOptions::Vp9({
+            let mut opts = Vp9Options::default();
+            opts.cpu_used = 9;
+            opts
         }))
         .build();
 
@@ -896,9 +895,10 @@ fn prores_hq_should_produce_valid_output() {
     let result = VideoEncoder::create(&output_path)
         .video(320, 240, 30.0)
         .video_codec(VideoCodec::ProRes)
-        .codec_options(VideoCodecOptions::ProRes(ProResOptions {
-            profile: ProResProfile::Hq,
-            vendor: None,
+        .codec_options(VideoCodecOptions::ProRes({
+            let mut opts = ProResOptions::default();
+            opts.profile = ProResProfile::Hq;
+            opts
         }))
         .build();
 
@@ -932,9 +932,10 @@ fn prores_4444_should_produce_valid_output() {
     let result = VideoEncoder::create(&output_path)
         .video(320, 240, 30.0)
         .video_codec(VideoCodec::ProRes)
-        .codec_options(VideoCodecOptions::ProRes(ProResOptions {
-            profile: ProResProfile::P4444,
-            vendor: None,
+        .codec_options(VideoCodecOptions::ProRes({
+            let mut opts = ProResOptions::default();
+            opts.profile = ProResProfile::P4444;
+            opts
         }))
         .build();
 
@@ -968,9 +969,10 @@ fn prores_vendor_tag_should_not_crash() {
     let result = VideoEncoder::create(&output_path)
         .video(320, 240, 30.0)
         .video_codec(VideoCodec::ProRes)
-        .codec_options(VideoCodecOptions::ProRes(ProResOptions {
-            profile: ProResProfile::Standard,
-            vendor: Some([b'a', b'p', b'p', b'l']),
+        .codec_options(VideoCodecOptions::ProRes({
+            let mut opts = ProResOptions::default();
+            opts.vendor = Some([b'a', b'p', b'p', b'l']);
+            opts
         }))
         .build();
 
@@ -1004,8 +1006,10 @@ fn dnxhd_145_1080p_should_produce_valid_output() {
     let result = VideoEncoder::create(&output_path)
         .video(1920, 1080, 30.0)
         .video_codec(VideoCodec::DnxHd)
-        .codec_options(VideoCodecOptions::Dnxhd(DnxhdOptions {
-            variant: DnxhdVariant::Dnxhd145,
+        .codec_options(VideoCodecOptions::Dnxhd({
+            let mut opts = DnxhdOptions::default();
+            opts.variant = DnxhdVariant::Dnxhd145;
+            opts
         }))
         .build();
 
@@ -1039,9 +1043,7 @@ fn dnxhr_sq_should_produce_valid_output() {
     let result = VideoEncoder::create(&output_path)
         .video(320, 240, 30.0)
         .video_codec(VideoCodec::DnxHd)
-        .codec_options(VideoCodecOptions::Dnxhd(DnxhdOptions {
-            variant: DnxhdVariant::DnxhrSq,
-        }))
+        .codec_options(VideoCodecOptions::Dnxhd(DnxhdOptions::default()))
         .build();
 
     let mut encoder = match result {
@@ -1074,8 +1076,10 @@ fn dnxhd_invalid_resolution_should_return_error() {
     let result = VideoEncoder::create(&output_path)
         .video(320, 240, 30.0)
         .video_codec(VideoCodec::DnxHd)
-        .codec_options(VideoCodecOptions::Dnxhd(DnxhdOptions {
-            variant: DnxhdVariant::Dnxhd145,
+        .codec_options(VideoCodecOptions::Dnxhd({
+            let mut opts = DnxhdOptions::default();
+            opts.variant = DnxhdVariant::Dnxhd145;
+            opts
         }))
         .build();
 
@@ -1096,11 +1100,10 @@ fn h265_main10_with_explicit_yuv420p10le_should_produce_valid_output() {
         .bitrate_mode(BitrateMode::Crf(28))
         .preset(Preset::Ultrafast)
         .pixel_format(PixelFormat::Yuv420p10le)
-        .codec_options(VideoCodecOptions::H265(H265Options {
-            profile: H265Profile::Main10,
-            tier: H265Tier::Main,
-            level: None,
-            ..H265Options::default()
+        .codec_options(VideoCodecOptions::H265({
+            let mut opts = H265Options::default();
+            opts.profile = H265Profile::Main10;
+            opts
         }))
         .build();
 
@@ -1714,10 +1717,10 @@ fn h264_high_profile_level41_should_produce_valid_output() {
     let output_path = test_output_path("h264_high_profile_level41.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    let opts = VideoCodecOptions::H264(H264Options {
-        profile: H264Profile::High,
-        level: Some(41),
-        ..H264Options::default()
+    let opts = VideoCodecOptions::H264({
+        let mut opts = H264Options::default();
+        opts.level = Some(41);
+        opts
     });
 
     let result = VideoEncoder::create(&output_path)
@@ -1757,11 +1760,11 @@ fn h264_baseline_profile_should_produce_valid_output() {
     let output_path = test_output_path("h264_baseline_profile.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    let opts = VideoCodecOptions::H264(H264Options {
-        profile: H264Profile::Baseline,
-        level: None,
-        bframes: 0, // Baseline does not support B-frames
-        ..H264Options::default()
+    let opts = VideoCodecOptions::H264({
+        let mut opts = H264Options::default();
+        opts.profile = H264Profile::Baseline;
+        opts.bframes = 0; // Baseline does not support B-frames
+        opts
     });
 
     let result = VideoEncoder::create(&output_path)
@@ -1800,9 +1803,10 @@ fn h264_veryslow_preset_should_produce_valid_output() {
     let output_path = test_output_path("h264_veryslow_preset.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    let opts = VideoCodecOptions::H264(H264Options {
-        preset: Some(H264Preset::Veryslow),
-        ..H264Options::default()
+    let opts = VideoCodecOptions::H264({
+        let mut opts = H264Options::default();
+        opts.preset = Some(H264Preset::Veryslow);
+        opts
     });
 
     let result = VideoEncoder::create(&output_path)
@@ -1841,10 +1845,11 @@ fn h264_zerolatency_tune_should_produce_valid_output() {
     let output_path = test_output_path("h264_zerolatency_tune.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    let opts = VideoCodecOptions::H264(H264Options {
-        preset: Some(H264Preset::Ultrafast),
-        tune: Some(H264Tune::Zerolatency),
-        ..H264Options::default()
+    let opts = VideoCodecOptions::H264({
+        let mut opts = H264Options::default();
+        opts.preset = Some(H264Preset::Ultrafast);
+        opts.tune = Some(H264Tune::Zerolatency);
+        opts
     });
 
     let result = VideoEncoder::create(&output_path)
@@ -1885,22 +1890,18 @@ fn hdr10_metadata_on_h265_main10_should_produce_valid_output() {
     let output_path = test_output_path("hdr10_h265_main10.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    let hdr = Hdr10Metadata {
-        max_cll: 1000,
-        max_fall: 400,
-        mastering_display: MasteringDisplay {
-            red_x: 17000,
-            red_y: 8500,
-            green_x: 13250,
-            green_y: 34500,
-            blue_x: 7500,
-            blue_y: 3000,
-            white_x: 15635,
-            white_y: 16450,
-            min_luminance: 50,
-            max_luminance: 10_000_000,
-        },
-    };
+    let hdr = Hdr10Metadata::new(
+        1000,
+        400,
+        MasteringDisplay::new(
+            (17000, 8500),
+            (13250, 34500),
+            (7500, 3000),
+            (15635, 16450),
+            50,
+            10_000_000,
+        ),
+    );
 
     let result = VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
@@ -1908,9 +1909,10 @@ fn hdr10_metadata_on_h265_main10_should_produce_valid_output() {
         .bitrate_mode(BitrateMode::Crf(28))
         .preset(Preset::Ultrafast)
         .pixel_format(PixelFormat::Yuv420p10le)
-        .codec_options(VideoCodecOptions::H265(H265Options {
-            profile: H265Profile::Main10,
-            ..H265Options::default()
+        .codec_options(VideoCodecOptions::H265({
+            let mut opts = H265Options::default();
+            opts.profile = H265Profile::Main10;
+            opts
         }))
         .hdr10_metadata(hdr)
         .build();
@@ -1941,22 +1943,18 @@ fn hdr10_metadata_on_h264_should_produce_valid_output() {
     let output_path = test_output_path("hdr10_h264.mp4");
     let _guard = FileGuard::new(output_path.clone());
 
-    let hdr = Hdr10Metadata {
-        max_cll: 500,
-        max_fall: 200,
-        mastering_display: MasteringDisplay {
-            red_x: 17000,
-            red_y: 8500,
-            green_x: 13250,
-            green_y: 34500,
-            blue_x: 7500,
-            blue_y: 3000,
-            white_x: 15635,
-            white_y: 16450,
-            min_luminance: 50,
-            max_luminance: 5_000_000,
-        },
-    };
+    let hdr = Hdr10Metadata::new(
+        500,
+        200,
+        MasteringDisplay::new(
+            (17000, 8500),
+            (13250, 34500),
+            (7500, 3000),
+            (15635, 16450),
+            50,
+            5_000_000,
+        ),
+    );
 
     let result = VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)

@@ -9,7 +9,7 @@
 mod fixtures;
 
 use ff_encode::{
-    Av1Options, BitrateMode, EncodeError, H265Options, H265Profile, H265Tier, Preset, VideoCodec,
+    Av1Options, BitrateMode, EncodeError, H265Options, H265Profile, Preset, VideoCodec,
     VideoCodecOptions, VideoEncoder, Vp9Options,
 };
 use ff_format::{PixelFormat, codec::VideoCodec as FmtVideoCodec};
@@ -51,10 +51,10 @@ fn h265_main10_with_yuv420p10le_should_report_yuv420p10le_via_probe() {
         .bitrate_mode(BitrateMode::Crf(28))
         .preset(Preset::Ultrafast)
         .pixel_format(PixelFormat::Yuv420p10le)
-        .codec_options(VideoCodecOptions::H265(H265Options {
-            profile: H265Profile::Main10,
-            tier: H265Tier::Main,
-            ..H265Options::default()
+        .codec_options(VideoCodecOptions::H265({
+            let mut opts = H265Options::default();
+            opts.profile = H265Profile::Main10;
+            opts
         }))
         .build();
 
@@ -110,10 +110,7 @@ fn av1_cpu_used_8_should_encode_faster_than_cpu_used_4() {
     let mut enc4 = match VideoEncoder::create(&path4)
         .video(320, 240, 30.0)
         .video_codec(VideoCodec::Av1)
-        .codec_options(VideoCodecOptions::Av1(Av1Options {
-            cpu_used: 4,
-            ..Av1Options::default()
-        }))
+        .codec_options(VideoCodecOptions::Av1(Av1Options::default()))
         .build()
     {
         Ok(enc) => enc,
@@ -137,9 +134,10 @@ fn av1_cpu_used_8_should_encode_faster_than_cpu_used_4() {
     let mut enc8 = VideoEncoder::create(&path8)
         .video(320, 240, 30.0)
         .video_codec(VideoCodec::Av1)
-        .codec_options(VideoCodecOptions::Av1(Av1Options {
-            cpu_used: 8,
-            ..Av1Options::default()
+        .codec_options(VideoCodecOptions::Av1({
+            let mut opts = Av1Options::default();
+            opts.cpu_used = 8;
+            opts
         }))
         .build()
         .expect("cpu_used=8 should succeed after cpu_used=4 succeeded");
@@ -170,9 +168,10 @@ fn av1_cpu_used_9_should_be_rejected_with_invalid_option_error() {
     let result = VideoEncoder::create(&output_path)
         .video(320, 240, 30.0)
         .video_codec(VideoCodec::Av1)
-        .codec_options(VideoCodecOptions::Av1(Av1Options {
-            cpu_used: 9,
-            ..Av1Options::default()
+        .codec_options(VideoCodecOptions::Av1({
+            let mut opts = Av1Options::default();
+            opts.cpu_used = 9;
+            opts
         }))
         .build();
 
@@ -197,10 +196,11 @@ fn vp9_cq_level_33_should_produce_valid_output_with_vp9_codec_in_probe() {
     let result = VideoEncoder::create(&output_path)
         .video(640, 480, 30.0)
         .video_codec(VideoCodec::Vp9)
-        .codec_options(VideoCodecOptions::Vp9(Vp9Options {
-            cpu_used: 4,
-            cq_level: Some(33),
-            ..Vp9Options::default()
+        .codec_options(VideoCodecOptions::Vp9({
+            let mut opts = Vp9Options::default();
+            opts.cpu_used = 4;
+            opts.cq_level = Some(33);
+            opts
         }))
         .build();
 

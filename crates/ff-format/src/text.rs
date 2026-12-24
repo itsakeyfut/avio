@@ -43,6 +43,7 @@ pub enum Anchor {
 /// the alpha channel of [`color`](Self::color) (and [`box_color`](Self::box_color)).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct TextStyle {
     /// Font size in points.
     pub font_size: u32,
@@ -76,6 +77,7 @@ impl Default for TextStyle {
 /// spec can render at any resolution.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct TextSpec {
     /// The text to render (UTF-8).
     pub text: String,

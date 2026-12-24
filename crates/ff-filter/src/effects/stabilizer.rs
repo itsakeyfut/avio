@@ -5,7 +5,16 @@ use std::path::Path;
 use crate::FilterError;
 
 /// Options for the first stabilization pass (motion analysis).
+///
+/// Build one from [`Default`] and set the fields that differ; it is
+/// `#[non_exhaustive]`, so a literal does not compile outside this crate.
+///
+/// ```
+/// let mut opts = ff_filter::AnalyzeOptions::default();
+/// opts.shakiness = 8;
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AnalyzeOptions {
     /// Motion shakiness level 1–10 (default: 5).
     pub shakiness: u8,
@@ -36,7 +45,16 @@ pub enum Interpolation {
 }
 
 /// Options for the second stabilization pass (transform application).
+///
+/// Build one from [`Default`] and set the fields that differ; it is
+/// `#[non_exhaustive]`, so a literal does not compile outside this crate.
+///
+/// ```
+/// let mut opts = ff_filter::StabilizeOptions::default();
+/// opts.smoothing = 20;
+/// ```
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct StabilizeOptions {
     /// Temporal smoothing radius in frames 0–500 (default: 10).
     pub smoothing: u16,

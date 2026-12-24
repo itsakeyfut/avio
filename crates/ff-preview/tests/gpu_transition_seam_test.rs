@@ -31,9 +31,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ff_filter::{
-    AnimatedValue, BlendMode, CompositeOp, RealtimeLayer, RealtimeLayerDescriptor, XfadeTransition,
-};
+use ff_filter::{RealtimeLayer, XfadeTransition};
 use ff_format::VideoFrame;
 use ff_preview::{
     FrameSink, Pacing, PlayerEvent, PlayerHandle, PreviewCompositor, Scene, ScenePlacement,
@@ -113,20 +111,6 @@ impl FrameSink for SentinelSink {
     }
 }
 
-fn layer_desc() -> RealtimeLayerDescriptor {
-    RealtimeLayerDescriptor {
-        effects: Vec::new(),
-        opacity: AnimatedValue::Static(1.0),
-        x: AnimatedValue::Static(0.0),
-        y: AnimatedValue::Static(0.0),
-        scale_x: AnimatedValue::Static(1.0),
-        scale_y: AnimatedValue::Static(1.0),
-        rotation: AnimatedValue::Static(0.0),
-        blend_mode: BlendMode::Normal,
-        composite_op: CompositeOp::Over,
-    }
-}
-
 /// The transition duration, and equally the handle the outgoing clip needs to feed it.
 const XFADE: Duration = Duration::from_millis(400);
 
@@ -137,61 +121,39 @@ fn placement(
     xfade: Option<XfadeTransition>,
     handle: Duration,
 ) -> ScenePlacement {
-    ScenePlacement {
-        source: SceneSource::File(asset()),
-        offset,
-        in_point,
-        out_point: Some(in_point + dur),
-        speed: 1.0,
-        xfade_dur: if xfade.is_some() {
-            XFADE
-        } else {
-            Duration::ZERO
-        },
-        xfade_kind: xfade,
-        video_handle: handle,
-        opacity: 1.0,
-        layer: layer_desc(),
-        fade_in: Duration::ZERO,
-        fade_out: Duration::ZERO,
-        volume: AnimatedValue::Static(0.0),
-        pitch: 0.0,
-        pan: AnimatedValue::Static(0.0),
-        source_range: None,
-        source_matrix: None,
-        frame_index_rate: None,
-        channel_route: None,
+    let mut p = ScenePlacement::new(SceneSource::File(asset()), offset);
+    p.in_point = in_point;
+    p.out_point = Some(in_point + dur);
+    if xfade.is_some() {
+        p.xfade_dur = XFADE;
     }
+    p.xfade_kind = xfade;
+    p.video_handle = handle;
+    p
 }
 
 /// Two clips of the same asset with a transition into the second.
 fn transitioned_scene() -> Scene {
-    Scene {
-        fps: 30.0,
-        canvas: None,
-        lavfi_overlay: None,
-        video_tracks: vec![SceneVideoTrack {
-            placements: vec![
-                // Back to back, and the outgoing clip carries the handle the blend
-                // reads — the shape `Timeline::to_scene` derives.
-                placement(
-                    Duration::ZERO,
-                    Duration::ZERO,
-                    Duration::from_millis(1200),
-                    None,
-                    XFADE,
-                ),
-                placement(
-                    Duration::from_millis(1200),
-                    Duration::from_secs(2),
-                    Duration::from_millis(1200),
-                    Some(XfadeTransition::FadeBlack),
-                    Duration::ZERO,
-                ),
-            ],
-        }],
-        audio_tracks: Vec::new(),
-    }
+    let mut scene = Scene::new(30.0);
+    scene.video_tracks = vec![SceneVideoTrack::new(vec![
+        // Back to back, and the outgoing clip carries the handle the blend
+        // reads, the shape `Timeline::to_scene` derives.
+        placement(
+            Duration::ZERO,
+            Duration::ZERO,
+            Duration::from_millis(1200),
+            None,
+            XFADE,
+        ),
+        placement(
+            Duration::from_millis(1200),
+            Duration::from_secs(2),
+            Duration::from_millis(1200),
+            Some(XfadeTransition::FadeBlack),
+            Duration::ZERO,
+        ),
+    ])];
+    scene
 }
 
 /// Runs the scene with `blender` injected (or not) and reports whether the sentinel

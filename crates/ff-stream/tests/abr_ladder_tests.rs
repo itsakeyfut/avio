@@ -26,16 +26,8 @@ fn run_abr_hls(test_name: &str) -> Option<(PathBuf, DirGuard)> {
     }
 
     let result = AbrLadder::new(input_path.to_str().unwrap())
-        .add_rendition(Rendition {
-            width: 320,
-            height: 240,
-            bitrate: 1_500_000,
-        })
-        .add_rendition(Rendition {
-            width: 320,
-            height: 240,
-            bitrate: 800_000,
-        })
+        .add_rendition(Rendition::new(320, 240, 1_500_000))
+        .add_rendition(Rendition::new(320, 240, 800_000))
         .hls(out_dir.to_str().unwrap());
 
     match result {
@@ -60,16 +52,8 @@ fn run_abr_dash(test_name: &str) -> Option<(PathBuf, DirGuard)> {
     }
 
     let result = AbrLadder::new(input_path.to_str().unwrap())
-        .add_rendition(Rendition {
-            width: 320,
-            height: 240,
-            bitrate: 1_500_000,
-        })
-        .add_rendition(Rendition {
-            width: 320,
-            height: 240,
-            bitrate: 800_000,
-        })
+        .add_rendition(Rendition::new(320, 240, 1_500_000))
+        .add_rendition(Rendition::new(320, 240, 800_000))
         .dash(out_dir.to_str().unwrap());
 
     match result {

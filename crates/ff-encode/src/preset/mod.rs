@@ -30,6 +30,7 @@ use crate::{AudioCodec, BitrateMode, EncodeError, VideoEncoderBuilder};
 /// Fields with `Option` type are not applied to the builder when `None`,
 /// allowing the builder's existing values (or defaults) to be preserved.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct VideoEncoderConfig {
     /// Video codec.
     pub codec: VideoCodec,
@@ -49,6 +50,7 @@ pub struct VideoEncoderConfig {
 
 /// Configuration for the audio stream of an export preset.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct AudioEncoderConfig {
     /// Audio codec.
     pub codec: AudioCodec,
@@ -63,7 +65,7 @@ pub struct AudioEncoderConfig {
 /// A named export preset combining video and audio encoder configuration.
 ///
 /// Create a predefined preset with [`ExportPreset::youtube_1080p()`] etc., or
-/// build a custom one as a struct literal. Call [`validate()`](Self::validate)
+/// build a custom one with [`ExportPreset::new`]. Call [`validate()`](Self::validate)
 /// before encoding to catch platform-constraint violations early.
 ///
 /// `video: None` indicates an audio-only preset (e.g. [`podcast_mono`](Self::podcast_mono)).
@@ -81,6 +83,7 @@ pub struct AudioEncoderConfig {
 ///     .build()?;
 /// ```
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ExportPreset {
     /// Human-readable name (e.g. `"youtube_1080p"`).
     pub name: String,
@@ -90,7 +93,76 @@ pub struct ExportPreset {
     pub audio: AudioEncoderConfig,
 }
 
+impl VideoEncoderConfig {
+    /// Video settings for `codec` at `bitrate_mode`; the size, frame rate, pixel
+    /// format and codec options are left to the source and the codec (`None`).
+    ///
+    /// ```
+    /// use ff_encode::{BitrateMode, VideoCodec, VideoEncoderConfig};
+    ///
+    /// let mut video = VideoEncoderConfig::new(VideoCodec::H264, BitrateMode::Crf(23));
+    /// video.fps = Some(30.0);
+    /// ```
+    #[must_use]
+    pub fn new(codec: VideoCodec, bitrate_mode: BitrateMode) -> Self {
+        Self {
+            codec,
+            width: None,
+            height: None,
+            fps: None,
+            bitrate_mode,
+            pixel_format: None,
+            codec_options: None,
+        }
+    }
+}
+
+impl AudioEncoderConfig {
+    /// Audio settings for `codec` at `sample_rate`, with `channels` and `bitrate`
+    /// (bits per second).
+    ///
+    /// ```
+    /// use ff_encode::{AudioCodec, AudioEncoderConfig};
+    ///
+    /// let audio = AudioEncoderConfig::new(AudioCodec::Aac, 48_000, 2, 192_000);
+    /// assert_eq!(audio.channels, 2);
+    /// ```
+    #[must_use]
+    pub fn new(codec: AudioCodec, sample_rate: u32, channels: u32, bitrate: u64) -> Self {
+        Self {
+            codec,
+            sample_rate,
+            channels,
+            bitrate,
+        }
+    }
+}
+
 impl ExportPreset {
+    /// A custom preset named `name`, with `video` (`None` for audio only) and `audio`.
+    ///
+    /// ```
+    /// use ff_encode::{AudioCodec, AudioEncoderConfig, BitrateMode, ExportPreset, VideoCodec, VideoEncoderConfig};
+    ///
+    /// let preset = ExportPreset::new(
+    ///     "draft",
+    ///     Some(VideoEncoderConfig::new(VideoCodec::H264, BitrateMode::Crf(28))),
+    ///     AudioEncoderConfig::new(AudioCodec::Aac, 44_100, 2, 128_000),
+    /// );
+    /// assert_eq!(preset.name, "draft");
+    /// ```
+    #[must_use]
+    pub fn new(
+        name: impl Into<String>,
+        video: Option<VideoEncoderConfig>,
+        audio: AudioEncoderConfig,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            video,
+            audio,
+        }
+    }
     /// `YouTube` 1080p preset: H.264, CRF 18, 1920×1080, 30 fps, AAC 192 kbps.
     #[must_use]
     pub fn youtube_1080p() -> Self {

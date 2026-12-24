@@ -191,27 +191,15 @@ fn export_preset_web_h264_should_produce_ffprobe_valid_output() {
 
 #[test]
 fn custom_export_preset_should_produce_ffprobe_valid_output() {
-    // Construct ExportPreset directly as a struct literal — no predefined
-    // factory method.  This exercises the public struct fields that #324 added
-    // and confirms that user-defined presets apply correctly to the encoder.
-    let preset = ExportPreset {
-        name: "custom_test".to_string(),
-        video: Some(VideoEncoderConfig {
-            codec: VideoCodec::H264,
-            width: None,
-            height: None,
-            fps: Some(30.0),
-            bitrate_mode: BitrateMode::Crf(28),
-            pixel_format: None,
-            codec_options: None,
-        }),
-        audio: AudioEncoderConfig {
-            codec: AudioCodec::Aac,
-            sample_rate: 44_100,
-            channels: 2,
-            bitrate: 128_000,
-        },
-    };
+    // A user-defined preset built from the public constructors, which confirms
+    // that a custom preset applies correctly to the encoder.
+    let mut video = VideoEncoderConfig::new(VideoCodec::H264, BitrateMode::Crf(28));
+    video.fps = Some(30.0);
+    let preset = ExportPreset::new(
+        "custom_test",
+        Some(video),
+        AudioEncoderConfig::new(AudioCodec::Aac, 44_100, 2, 128_000),
+    );
 
     let output = fixtures::test_output_path("custom_preset_test.mp4");
     let _guard = fixtures::FileGuard::new(output.clone());
