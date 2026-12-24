@@ -53,7 +53,7 @@ fn one_clip_scene() -> Scene {
     scene
 }
 
-//// Records every delivered PTS, blocks on the first frame, stops after [`FRAMES`].
+/// Records every delivered PTS, blocks on the first frame, stops after [`FRAMES`].
 struct StallingSink {
     pts: Arc<Mutex<Vec<Duration>>>,
     handle: PlayerHandle,
@@ -72,7 +72,7 @@ impl FrameSink for StallingSink {
     }
 }
 
-// The one-clip scene with the clip starting 300ms into the timeline, so the runner
+/// The one-clip scene with the clip starting 300ms into the timeline, so the runner
 /// has to synthesise gap frames up to it.
 fn pre_roll_scene() -> Scene {
     let mut scene = one_clip_scene();

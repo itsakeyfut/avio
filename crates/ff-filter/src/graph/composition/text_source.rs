@@ -138,9 +138,10 @@ mod tests {
     #[test]
     fn spec_to_drawtext_should_map_color_and_opacity() {
         let mut spec = TextSpec::new("Hi");
-        spec.style = TextStyle {
-            color: Color::rgba(255, 0, 0, 128),
-            ..TextStyle::default()
+        spec.style = {
+            let mut style = TextStyle::default();
+            style.color = Color::rgba(255, 0, 0, 128);
+            style
         };
         let opts = spec_to_drawtext(&spec);
         assert_eq!(opts.text, "Hi");
@@ -163,9 +164,10 @@ mod tests {
     fn spec_to_drawtext_should_map_font_file() {
         use std::path::PathBuf;
         let mut spec = TextSpec::new("Hi");
-        spec.style = TextStyle {
-            font_file: Some(PathBuf::from("/fonts/Roboto.ttf")),
-            ..TextStyle::default()
+        spec.style = {
+            let mut style = TextStyle::default();
+            style.font_file = Some(PathBuf::from("/fonts/Roboto.ttf"));
+            style
         };
         let opts = spec_to_drawtext(&spec);
         assert_eq!(opts.font_file.as_deref(), Some("/fonts/Roboto.ttf"));
@@ -174,10 +176,11 @@ mod tests {
     #[test]
     fn spec_to_drawtext_should_map_box_color_with_alpha() {
         let mut spec = TextSpec::new("Hi");
-        spec.style = TextStyle {
-            box_color: Some(Color::rgba(0, 0, 0, 255)),
-            box_border_width: 8,
-            ..TextStyle::default()
+        spec.style = {
+            let mut style = TextStyle::default();
+            style.box_color = Some(Color::rgba(0, 0, 0, 255));
+            style.box_border_width = 8;
+            style
         };
         let opts = spec_to_drawtext(&spec);
         assert_eq!(opts.box_color.as_deref(), Some("0x000000@1.000"));

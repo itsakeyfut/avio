@@ -26,6 +26,14 @@ pub enum AudioCodecOptions {
 }
 
 /// Opus (libopus) per-codec options.
+///
+/// Build one from [`Default`] and set the fields that differ; it is
+/// `#[non_exhaustive]`, so a literal does not compile outside this crate.
+///
+/// ```
+/// let mut opts = ff_encode::OpusOptions::default();
+/// opts.frame_duration_ms = Some(20);
+/// ```
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct OpusOptions {
@@ -73,6 +81,14 @@ impl OpusApplication {
 }
 
 /// AAC per-codec options.
+///
+/// Build one from [`Default`] and set the fields that differ; it is
+/// `#[non_exhaustive]`, so a literal does not compile outside this crate.
+///
+/// ```
+/// let mut opts = ff_encode::AacOptions::default();
+/// opts.vbr_quality = Some(4);
+/// ```
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct AacOptions {
@@ -136,6 +152,14 @@ pub enum Mp3Quality {
 }
 
 /// MP3 (libmp3lame) per-codec options.
+///
+/// Build one from [`Default`] and set the fields that differ; it is
+/// `#[non_exhaustive]`, so a literal does not compile outside this crate.
+///
+/// ```
+/// let opts = ff_encode::Mp3Options::default();
+/// let _ = opts;
+/// ```
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct Mp3Options {
@@ -152,6 +176,14 @@ impl Default for Mp3Options {
 }
 
 /// FLAC per-codec options.
+///
+/// Build one from [`Default`] and set the fields that differ; it is
+/// `#[non_exhaustive]`, so a literal does not compile outside this crate.
+///
+/// ```
+/// let mut opts = ff_encode::FlacOptions::default();
+/// opts.compression_level = 8;
+/// ```
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct FlacOptions {

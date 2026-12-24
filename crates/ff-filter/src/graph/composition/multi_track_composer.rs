@@ -52,6 +52,7 @@ pub enum LayerSource {
 /// original source resolution) before any other processing. This lets callers
 /// render from small proxy files for speed while producing full-resolution output.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ProxySource {
     /// Path to the proxy media file to decode from.
     pub path: PathBuf,
@@ -59,6 +60,25 @@ pub struct ProxySource {
     pub width: u32,
     /// Original source height, in pixels. Decoded proxy frames are scaled to this.
     pub height: u32,
+}
+
+impl ProxySource {
+    /// A proxy at `path` standing in for a `width` x `height` source.
+    ///
+    /// ```
+    /// use ff_filter::ProxySource;
+    ///
+    /// let proxy = ProxySource::new("clip_proxy.mp4", 1920, 1080);
+    /// assert_eq!(proxy.width, 1920);
+    /// ```
+    #[must_use]
+    pub fn new(path: impl Into<PathBuf>, width: u32, height: u32) -> Self {
+        Self {
+            path: path.into(),
+            width,
+            height,
+        }
+    }
 }
 
 /// A single video layer in a [`MultiTrackComposer`] composition.

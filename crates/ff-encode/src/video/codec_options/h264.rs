@@ -1,6 +1,14 @@
 //! H.264 (AVC) per-codec encoding options.
 
 /// H.264 (AVC) per-codec options.
+///
+/// Build one from [`Default`] and set the fields that differ; it is
+/// `#[non_exhaustive]`, so a literal does not compile outside this crate.
+///
+/// ```
+/// let mut opts = ff_encode::H264Options::default();
+/// opts.level = Some(41);
+/// ```
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct H264Options {

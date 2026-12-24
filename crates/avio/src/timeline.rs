@@ -879,11 +879,11 @@ impl Timeline {
                     // sources are rendered at canvas size, nothing to probe).
                     let proxy = clip.proxy.as_ref().zip(clip.source_path()).and_then(
                         |(proxy_path, src)| match VideoDecoder::open(src).build() {
-                            Ok(dec) => Some(ProxySource {
-                                path: proxy_path.clone(),
-                                width: dec.width(),
-                                height: dec.height(),
-                            }),
+                            Ok(dec) => Some(ProxySource::new(
+                                proxy_path.clone(),
+                                dec.width(),
+                                dec.height(),
+                            )),
                             Err(e) => {
                                 log::warn!(
                                     "proxy ignored: cannot probe source {} resolution: {e}",

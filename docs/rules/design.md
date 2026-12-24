@@ -47,8 +47,9 @@ avio is an **editing engine**; the `ff-*` family are **model-agnostic primitives
   (`GpuTransition`, the transitions the GPU route implements). Closing it spares every caller a
   `_` arm that can never run.
 - **A public struct is `#[non_exhaustive]` when it is a settings or description type that gains
-  fields as features land** (codec options, layer and track descriptions, the preview's scene types,
-  network and HDR metadata). It then has a constructor, `new` or `Default`, and its fields stay
+  fields as features land** (codec options, export presets, layer and track descriptions, text and shape
+  specs, the preview's scene types, network and HDR metadata, and the editing model's `Clip`,
+  `Track` and `TrackAutomation`). It then has a constructor, `new` or `Default`, and its fields stay
   public: a caller outside the crate starts from the constructor and assigns the fields it needs,
   since it can no longer write a literal or `..Default::default()` (#2038).
 - **A plain value type whose fields are its meaning stays open** (`Rgb`, `Rational`, `Timestamp`,
