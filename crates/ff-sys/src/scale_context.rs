@@ -12,7 +12,7 @@ use std::os::raw::c_int;
 use std::ptr::NonNull;
 
 use crate::{
-    AV_NUM_DATA_POINTERS, AVPixelFormat, AvError, Frame, SwsContext,
+    AV_NUM_DATA_POINTERS, AVPixelFormat, AvError, Frame, SwsContext, SwsMatrix,
     sws_freeContext as ffi_sws_freeContext,
 };
 
@@ -66,7 +66,30 @@ impl ScaleContext {
     /// Returns an [`AvError`] when libswscale rejects the change: the formats are
     /// unsupported, or an intermediate context could not be set up.
     pub fn set_input_range(&mut self, full: bool) -> Result<(), AvError> {
-        self.set_ranges(Some(full), None)
+        self.set_details(Some(full), None, None, None)
+    }
+
+    /// Tells the context which YCbCr matrix the YUV input was encoded with, as an
+    /// [`SwsMatrix`]. Without this a context reads every input as BT.601, which
+    /// shifts the colour of a BT.709 source when it is converted to RGB (#1986). The
+    /// ranges, the output matrix and the picture adjustments are kept as they are.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`AvError`] when libswscale rejects the change.
+    pub fn set_input_matrix(&mut self, matrix: SwsMatrix) -> Result<(), AvError> {
+        self.set_details(None, None, Some(matrix), None)
+    }
+
+    /// Tells the context which YCbCr matrix to write a YUV output with. Without
+    /// this a context writes BT.601. The ranges, the input matrix and the picture
+    /// adjustments are kept as they are.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`AvError`] when libswscale rejects the change.
+    pub fn set_output_matrix(&mut self, matrix: SwsMatrix) -> Result<(), AvError> {
+        self.set_details(None, None, None, Some(matrix))
     }
 
     /// Tells the context which range to write a YUV output in: full (`pc`, 0-255)
@@ -81,11 +104,17 @@ impl ScaleContext {
     /// Returns an [`AvError`] when libswscale rejects the change: the formats are
     /// unsupported, or an intermediate context could not be set up.
     pub fn set_output_range(&mut self, full: bool) -> Result<(), AvError> {
-        self.set_ranges(None, Some(full))
+        self.set_details(None, Some(full), None, None)
     }
 
     /// Sets the input and/or output range, keeping every other colourspace detail.
-    fn set_ranges(&mut self, input: Option<bool>, output: Option<bool>) -> Result<(), AvError> {
+    fn set_details(
+        &mut self,
+        input: Option<bool>,
+        output: Option<bool>,
+        input_matrix: Option<SwsMatrix>,
+        output_matrix: Option<SwsMatrix>,
+    ) -> Result<(), AvError> {
         let mut inv_table: *mut c_int = std::ptr::null_mut();
         let mut table: *mut c_int = std::ptr::null_mut();
         let (mut src_range, mut dst_range) = (0, 0);
@@ -109,6 +138,14 @@ impl ScaleContext {
             {
                 return Err(AvError::new(crate::error_codes::EINVAL));
             }
+            // `sws_getCoefficients` returns a pointer to one of libswscale's static
+            // tables, valid for the life of the library; an unknown code returns
+            // the default table rather than null.
+            let inv_table = input_matrix.map_or(inv_table.cast_const(), |m| {
+                crate::sws_getCoefficients(m.code())
+            });
+            let table =
+                output_matrix.map_or(table.cast_const(), |m| crate::sws_getCoefficients(m.code()));
             crate::sws_setColorspaceDetails(
                 ctx,
                 inv_table,

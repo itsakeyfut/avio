@@ -76,6 +76,7 @@ mod packet;
 mod resample_context;
 #[cfg(not(docsrs))]
 mod scale_context;
+mod sws_matrix;
 mod utils;
 
 #[cfg(not(docsrs))]
@@ -106,5 +107,6 @@ pub use packet::Packet;
 pub use resample_context::ResampleContext;
 #[cfg(not(docsrs))]
 pub use scale_context::ScaleContext;
+pub use sws_matrix::SwsMatrix;
 pub use utils::{av_error_string, ensure_initialized};
 // check_av_error! is re-exported at the crate root automatically via #[macro_export]

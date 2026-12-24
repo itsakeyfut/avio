@@ -83,6 +83,23 @@ pub mod scale_flags {
     #[cfg(not(ffmpeg8))]
     pub const AREA: i32 = crate::SWS_AREA as i32;
 
+    /// Exact rounding in the conversion's inner loops.
+    ///
+    /// The default rounding of a YUV to RGB conversion is off by a few levels on a
+    /// saturated colour once the matrix is not the default one; combined with
+    /// [`FULL_CHR_H_INT`] the conversion is exact to a level (#1986). Costs speed.
+    #[cfg(ffmpeg8)]
+    pub const ACCURATE_RND: i32 = crate::SwsFlags_SWS_ACCURATE_RND as i32;
+    #[cfg(not(ffmpeg8))]
+    pub const ACCURATE_RND: i32 = crate::SWS_ACCURATE_RND as i32;
+
+    /// Full chroma interpolation horizontally, rather than reusing one chroma
+    /// sample for two output pixels.
+    #[cfg(ffmpeg8)]
+    pub const FULL_CHR_H_INT: i32 = crate::SwsFlags_SWS_FULL_CHR_H_INT as i32;
+    #[cfg(not(ffmpeg8))]
+    pub const FULL_CHR_H_INT: i32 = crate::SWS_FULL_CHR_H_INT as i32;
+
     /// Luma bicubic, chroma bilinear.
     ///
     /// Uses bicubic interpolation for luminance and bilinear for chrominance.
