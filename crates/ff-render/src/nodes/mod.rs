@@ -1,5 +1,6 @@
 pub mod blur;
 pub mod color_grade;
+pub mod color_matrix;
 pub mod color_wheels;
 pub mod composite;
 pub mod crossfade;
@@ -17,6 +18,7 @@ pub mod vignette;
 
 pub use blur::{GaussianBlurNode, MotionBlurNode, SharpenNode};
 pub use color_grade::ColorGradeNode;
+pub use color_matrix::ColorMatrixNode;
 pub use color_wheels::ColorWheelsNode;
 pub use composite::{
     AlphaMatteNode, BlendMode, BlendModeNode, ChromaKeyNode, CompositeOp, LumaMaskNode,

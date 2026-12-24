@@ -43,11 +43,11 @@ use std::time::Duration;
 
 use ff_format::VideoFrame;
 use ff_render::{
-    ChromaKeyNode, ColorGradeNode, ColorWheelsNode, Compositor, CurvesNode, DipToColorNode,
-    DissolveTransitionNode, FadeTransitionNode, FilmGrainNode, FrameLayer, GaussianBlurNode,
-    GlowNode, HslNode, LayerTransform, LumaMaskNode, LutNode, MotionBlurNode, NodeParam,
-    RenderContext, RenderGraph, ScaleNode, ShapeMaskNode, SharpenNode, UnpremultiplyNode,
-    VignetteNode, WipeTransitionNode,
+    ChromaKeyNode, ColorGradeNode, ColorMatrixNode, ColorWheelsNode, Compositor, CurvesNode,
+    DipToColorNode, DissolveTransitionNode, FadeTransitionNode, FilmGrainNode, FrameLayer,
+    GaussianBlurNode, GlowNode, HslNode, LayerTransform, LumaMaskNode, LutNode, MotionBlurNode,
+    NodeParam, RenderContext, RenderGraph, ScaleNode, ShapeMaskNode, SharpenNode,
+    UnpremultiplyNode, VignetteNode, WipeTransitionNode,
 };
 
 use crate::gpu::{GpuEffect, GpuLayerPlan, GpuLayerSource, GpuMapping, map_scene};
@@ -478,6 +478,7 @@ impl GpuCompositor {
                     saturation,
                     lightness,
                 } => graph.push(HslNode::new(*hue_shift, *saturation, *lightness)),
+                GpuEffect::ColorMatrix { rows } => graph.push(ColorMatrixNode::new(*rows)),
                 // Lut preserves the frame dimensions too. A file the LutNode cannot
                 // load (missing, malformed, or an unsupported extension) makes the
                 // whole frame fall back to CPU rather than render wrong output.

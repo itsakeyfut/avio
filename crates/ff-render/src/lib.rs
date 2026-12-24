@@ -77,12 +77,12 @@ pub use error::RenderError;
 pub use ff_format::{ErrorSeverity, MediaError};
 pub use graph::RenderGraph;
 pub use nodes::{
-    AlphaMatteNode, BlendMode, BlendModeNode, ChromaKeyNode, ColorGradeNode, ColorWheelsNode,
-    CompositeOp, CrossfadeNode, CurvesNode, DipToColorNode, DissolveTransitionNode,
-    FadeTransitionNode, FilmGrainNode, GaussianBlurNode, GlowNode, HslNode, LumaMaskNode, LutNode,
-    MotionBlurNode, OverlayNode, RenderNodeCpu, ScaleAlgorithm, ScaleNode, ShapeMaskNode,
-    SharpenNode, TransformNode, UnpremultiplyNode, VignetteNode, WipeTransitionNode, YuvFormat,
-    YuvUploadNode,
+    AlphaMatteNode, BlendMode, BlendModeNode, ChromaKeyNode, ColorGradeNode, ColorMatrixNode,
+    ColorWheelsNode, CompositeOp, CrossfadeNode, CurvesNode, DipToColorNode,
+    DissolveTransitionNode, FadeTransitionNode, FilmGrainNode, GaussianBlurNode, GlowNode, HslNode,
+    LumaMaskNode, LutNode, MotionBlurNode, OverlayNode, RenderNodeCpu, ScaleAlgorithm, ScaleNode,
+    ShapeMaskNode, SharpenNode, TransformNode, UnpremultiplyNode, VignetteNode, WipeTransitionNode,
+    YuvFormat, YuvUploadNode,
 };
 pub use sink::GpuFrameSink;
 
