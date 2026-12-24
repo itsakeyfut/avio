@@ -79,6 +79,10 @@ impl TimelinePlayer {
         timeline: &Timeline,
         force_cpu: bool,
     ) -> Result<(SceneRunner, PlayerHandle), PreviewError> {
+        // The preview converts a source's gamut as the export does, from its tags or
+        // its override (#2015). The conversion is a raw filter step, which the GPU
+        // compositor does not map, so such a layer takes the CPU path.
+        let timeline = &crate::timeline::with_resolved_gamut(timeline);
         let (mut runner, handle) = ScenePlayer::open(&timeline.to_scene())?;
         let gpu_attached = Self::attach_gpu_compositor(&mut runner, force_cpu);
         if !gpu_attached && let Some(reason) = cpu_compositor_refusal(timeline) {

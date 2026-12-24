@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use ff_format::codec::{AudioCodec, SubtitleCodec, VideoCodec};
-use ff_format::color::{ColorPrimaries, ColorRange, ColorSpace};
+use ff_format::color::{ColorPrimaries, ColorRange, ColorSpace, ColorTransfer};
 use ff_format::{PixelFormat, Rational, SampleFormat};
 
 /// Maps an `FFmpeg` `AVCodecID` to our [`VideoCodec`] enum.
@@ -112,6 +112,25 @@ pub(super) fn map_color_primaries(color_primaries: ff_sys::AVColorPrimaries) -> 
             );
             ColorPrimaries::Unknown
         }
+    }
+}
+
+/// Maps an `FFmpeg` `AVColorTransferCharacteristic` to our [`ColorTransfer`] enum.
+/// An unnamed or unspecified one is [`ColorTransfer::Unknown`].
+pub(super) fn map_color_transfer(transfer: ff_sys::AVColorTransferCharacteristic) -> ColorTransfer {
+    match transfer {
+        ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_BT709 => ColorTransfer::Bt709,
+        ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_GAMMA22 => ColorTransfer::Gamma22,
+        ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_GAMMA28 => ColorTransfer::Gamma28,
+        ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_SMPTE170M => ColorTransfer::Smpte170m,
+        ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_SMPTE240M => ColorTransfer::Smpte240m,
+        ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_LINEAR => ColorTransfer::Linear,
+        ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_IEC61966_2_1 => ColorTransfer::Srgb,
+        ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_BT2020_10 => ColorTransfer::Bt2020_10,
+        ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_BT2020_12 => ColorTransfer::Bt2020_12,
+        ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_SMPTEST2084 => ColorTransfer::Pq,
+        ff_sys::AVColorTransferCharacteristic_AVCOL_TRC_ARIB_STD_B67 => ColorTransfer::Hlg,
+        _ => ColorTransfer::Unknown,
     }
 }
 

@@ -7,7 +7,8 @@ use ff_format::stream::VideoStreamInfo;
 use ff_format::{FieldOrder, Rational};
 
 use super::mapping::{
-    map_color_primaries, map_color_range, map_color_space, map_pixel_format, map_video_codec,
+    map_color_primaries, map_color_range, map_color_space, map_color_transfer, map_pixel_format,
+    map_video_codec,
 };
 
 /// Extracts all video streams from the demux context.
@@ -67,6 +68,7 @@ fn extract_single_video_stream(stream: ff_sys::StreamRef<'_>) -> VideoStreamInfo
     let color_space = map_color_space(codecpar.color_space());
     let color_range = map_color_range(codecpar.color_range());
     let color_primaries = map_color_primaries(codecpar.color_primaries());
+    let color_transfer = map_color_transfer(codecpar.color_trc());
 
     // The sample (pixel) aspect ratio, read in `av_guess_sample_aspect_ratio`'s
     // order: the container's (an MP4 `pasp`) when it records one, else the
@@ -98,6 +100,9 @@ fn extract_single_video_stream(stream: ff_sys::StreamRef<'_>) -> VideoStreamInfo
         .color_space(color_space)
         .color_range(color_range)
         .color_primaries(color_primaries)
+        .color_transfer(color_transfer)
+        .has_alpha(ff_sys::pix_fmt_has_alpha(codecpar.format()))
+        .is_rgb(ff_sys::pix_fmt_is_rgb(codecpar.format()))
         .sample_aspect_ratio(sample_aspect_ratio);
     if let Some(order) = field_order_from_av(codecpar.field_order()) {
         builder = builder.field_order(order);

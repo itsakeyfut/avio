@@ -1237,6 +1237,13 @@ impl CodecParameters<'_> {
         unsafe { (*self.ptr.as_ptr()).color_primaries }
     }
 
+    /// Returns the transfer characteristic.
+    #[must_use]
+    pub fn color_trc(&self) -> crate::AVColorTransferCharacteristic {
+        // SAFETY: `self.ptr` borrows valid codec parameters from a live stream.
+        unsafe { (*self.ptr.as_ptr()).color_trc }
+    }
+
     /// Returns a copy of the channel layout (order / channel count / mask).
     #[must_use]
     pub fn ch_layout(&self) -> AVChannelLayout {

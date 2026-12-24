@@ -685,6 +685,10 @@ impl Timeline {
                     if let Some(space) = clip.interpretation.color_space {
                         check_color_space(path, space)?;
                     }
+                    // Only a picture is converted; a file used for its sound is not.
+                    if kind == TrackKind::Video {
+                        check_gamut(path, clip)?;
+                    }
                     continue;
                 }
                 // Generated (Text/Solid) source: infinite, so an out_point is
@@ -1344,6 +1348,109 @@ fn bound_to_file_end(clip: &mut Clip) {
     clip.out_point = Some(end);
 }
 
+/// `timeline` with each file clip's primaries and transfer taken from its tags where
+/// no override sets them, as the render settles them, for the preview (#2015).
+#[cfg(feature = "preview")]
+pub(crate) fn with_resolved_gamut(timeline: &Timeline) -> Timeline {
+    use ff_format::{ColorPrimaries, ColorTransfer};
+    let mut t = timeline.clone();
+    for clip in t.video_tracks.iter_mut().flat_map(|tr| tr.clips.iter_mut()) {
+        let Some(video) = clip
+            .source_path()
+            .and_then(|p| ff_probe::open(p).ok())
+            .and_then(|i| i.video_streams().first().cloned())
+        else {
+            continue;
+        };
+        let i = &mut clip.interpretation;
+        let yuv = !video.is_rgb();
+        if yuv && i.color_primaries.is_none() && video.color_primaries() != ColorPrimaries::Unknown
+        {
+            i.color_primaries = Some(video.color_primaries());
+        }
+        if yuv && i.color_transfer.is_none() && video.color_transfer() != ColorTransfer::Unknown {
+            i.color_transfer = Some(video.color_transfer());
+        }
+    }
+    t
+}
+
+/// Refuses primaries or a transfer the render cannot convert to BT.709 (#2015):
+/// a name `colorspace` does not take, and PQ or HLG, which need tone mapping.
+fn check_gamut(path: &Path, clip: &Clip) -> Result<(), TimelineError> {
+    use ff_format::{ColorPrimaries, ColorTransfer};
+    let unusable = |reason: String| TimelineError::SourceUnusable {
+        path: path.display().to_string(),
+        reason,
+    };
+    let Some(video) = ff_probe::open(path)
+        .ok()
+        .and_then(|i| i.video_streams().first().cloned())
+    else {
+        return Ok(());
+    };
+    let tag = |p: ColorPrimaries, t: ColorTransfer| {
+        if video.is_rgb() {
+            (ColorPrimaries::Unknown, ColorTransfer::Unknown)
+        } else {
+            (p, t)
+        }
+    };
+    let (tagged_p, tagged_t) = tag(video.color_primaries(), video.color_transfer());
+    let primaries = clip.interpretation.color_primaries.unwrap_or(tagged_p);
+    let transfer = clip.interpretation.color_transfer.unwrap_or(tagged_t);
+    if matches!(transfer, ColorTransfer::Pq | ColorTransfer::Hlg) {
+        return Err(unusable(if ff_filter::filter_available("zscale") {
+            format!("its transfer is {transfer:?}, and tone mapping it is not supported")
+        } else {
+            format!(
+                "its transfer is {transfer:?}, which needs tone mapping by zscale; this \
+                 FFmpeg build has no zscale (built without zimg)"
+            )
+        }));
+    }
+    if primaries != ColorPrimaries::Unknown
+        && crate::derive::colorspace_primaries(primaries).is_none()
+    {
+        return Err(unusable(format!(
+            "its primaries {primaries:?} cannot be converted"
+        )));
+    }
+    if transfer != ColorTransfer::Unknown && crate::derive::colorspace_transfer(transfer).is_none()
+    {
+        return Err(unusable(format!(
+            "its transfer {transfer:?} cannot be converted"
+        )));
+    }
+    let mut probe = clip.clone();
+    probe.interpretation.color_primaries = Some(primaries);
+    probe.interpretation.color_transfer = Some(transfer);
+    if crate::derive::gamut_step(&probe).is_none() {
+        return Ok(());
+    }
+    // `colorspace` takes three-component YUV of even size: it would drop an alpha
+    // channel, fail on an RGB source and on an odd frame, so those are refused here
+    // rather than rendered wrong or failing in the graph.
+    if video.has_alpha() {
+        return Err(unusable(
+            "its gamut is converted, which would lose its alpha channel".to_string(),
+        ));
+    }
+    if video.is_rgb() {
+        return Err(unusable(
+            "its gamut is overridden, but it is RGB and only YUV is converted".to_string(),
+        ));
+    }
+    if video.width() % 2 != 0 || video.height() % 2 != 0 {
+        return Err(unusable(format!(
+            "its gamut is converted, which needs an even frame size, not {}x{}",
+            video.width(),
+            video.height()
+        )));
+    }
+    Ok(())
+}
+
 /// Refuses a matrix override no route can convert from (#1986).
 fn check_color_space(path: &Path, space: ff_format::ColorSpace) -> Result<(), TimelineError> {
     use ff_format::ColorSpace;
@@ -1368,16 +1475,28 @@ fn check_color_space(path: &Path, space: ff_format::ColorSpace) -> Result<(), Ti
 /// there. A file that cannot be probed, or a tag no route can convert, is left as
 /// it is.
 fn resolve_matrix(clip: &mut Clip) {
-    use ff_format::ColorSpace;
-    if clip.interpretation.color_space.is_some() {
-        return;
-    }
+    use ff_format::{ColorPrimaries, ColorSpace, ColorTransfer};
     let Some(info) = clip.source_path().and_then(|p| ff_probe::open(p).ok()) else {
         return;
     };
     let Some(video) = info.video_streams().first() else {
         return;
     };
+    // The gamut and curve too, from the tags, so the conversion step every route
+    // derives sees them (#2015). An untagged file is BT.709 and needs none, and an
+    // RGB image is shown as it is: `colorspace` converts YUV only. Asked of the
+    // pixel descriptor, so a 10- or 12-bit format the probe names `Other` counts.
+    let i = &mut clip.interpretation;
+    let yuv = !video.is_rgb();
+    if yuv && i.color_primaries.is_none() && video.color_primaries() != ColorPrimaries::Unknown {
+        i.color_primaries = Some(video.color_primaries());
+    }
+    if yuv && i.color_transfer.is_none() && video.color_transfer() != ColorTransfer::Unknown {
+        i.color_transfer = Some(video.color_transfer());
+    }
+    if clip.interpretation.color_space.is_some() {
+        return;
+    }
     clip.interpretation.color_space = Some(match video.color_space() {
         space @ (ColorSpace::Bt709 | ColorSpace::Bt470bg | ColorSpace::Smpte170m) => space,
         _ if video.height() < 720 => ColorSpace::Smpte170m,

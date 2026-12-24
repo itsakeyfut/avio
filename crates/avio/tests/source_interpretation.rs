@@ -326,6 +326,8 @@ fn interpret_source_should_set_every_clip_of_the_file_and_undo_as_one() {
         alpha_mode: None,
         channels: None,
         color_space: None,
+        color_primaries: None,
+        color_transfer: None,
     };
     let mut editor = avio::Editor::new(timeline.clone());
     editor
@@ -381,6 +383,8 @@ fn set_interpretation_should_refuse_a_ratio_that_is_not_positive() {
                 alpha_mode: None,
                 channels: None,
                 color_space: None,
+                color_primaries: None,
+                color_transfer: None,
             },
         };
         assert!(
@@ -406,6 +410,8 @@ fn interpret_source_should_leave_a_proxy_use_alone_and_accept_an_unused_path() {
         alpha_mode: None,
         channels: None,
         color_space: None,
+        color_primaries: None,
+        color_transfer: None,
     };
     let next = avio::apply(
         &timeline,
@@ -450,6 +456,8 @@ fn interpret_source_should_be_refused_whole_when_a_clip_is_on_a_locked_track() {
         alpha_mode: None,
         channels: None,
         color_space: None,
+        color_primaries: None,
+        color_transfer: None,
     };
     let result = avio::apply(
         &locked,
@@ -473,6 +481,8 @@ fn the_interpretation_should_survive_a_save_and_an_older_project_should_load_wit
         alpha_mode: None,
         channels: None,
         color_space: None,
+        color_primaries: None,
+        color_transfer: None,
     };
     let timeline = Timeline::builder()
         .canvas(64, 64)
