@@ -1,5 +1,5 @@
 //! The preview hands the host its sound in the format the host asked for, at the
-//! length it asked for, and real-time playback follows the sound it pulls (#1917).
+//! length it asked for (#1917).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod fixtures;
@@ -76,36 +76,8 @@ fn a_player_opened_at_44_1_khz_mono_should_deliver_that() {
 }
 
 #[test]
-fn real_time_playback_should_follow_the_sound_the_host_pulls() {
-    // The host pulls a second of sound at once. Playback paced by that sound reaches
-    // it well before a second of wall time has passed. Mutation: not counting the
-    // pulled sound leaves the wall clock in charge, a few hundred milliseconds in.
-    let (t, _wav, _g) = tone_timeline("clock");
-    let (mut runner, handle) = TimelinePlayer::open(&t).expect("opens");
-    runner.set_pacing(Pacing::RealTime);
-    let player = std::thread::spawn(move || runner.run());
-    let start = Instant::now();
-    // Let the decoders fill, then take a second of sound as fast as it comes.
-    std::thread::sleep(Duration::from_millis(150));
-    let mut pulled = 0usize;
-    while pulled < 2 * 48_000 && start.elapsed() < Duration::from_secs(3) {
-        let chunk = handle.pop_audio_samples(2 * 4_096);
-        pulled += chunk.iter().filter(|&&s| s != 0.0).count();
-    }
-    std::thread::sleep(Duration::from_millis(100));
-    let wall = start.elapsed();
-    let position = handle.current_pts();
-    handle.stop();
-    if let Err(e) = player.join().unwrap() {
-        println!("Skipping: the preview could not run here: {e}");
-        return;
-    }
-    assert!(
-        pulled >= 2 * 48_000,
-        "a second of sound was pulled: {pulled}"
-    );
-    assert!(
-        position > wall + Duration::from_millis(200),
-        "playback follows the pulled sound: at {position:?} after {wall:?}"
-    );
+fn a_zero_sample_rate_should_be_refused() {
+    // Mutation: accepting it lets the resampler and the clock divide by zero.
+    let (t, _wav, _g) = tone_timeline("zero");
+    assert!(TimelinePlayer::open_with_audio(&t, 0, OutputChannels::Stereo).is_err());
 }

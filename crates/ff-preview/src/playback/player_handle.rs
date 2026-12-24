@@ -163,8 +163,8 @@ impl PlayerHandle {
     ///
     /// Always returns `n` values, as an audio callback needs: what has not been
     /// decoded yet, everything while paused or stopped, and everything for a player
-    /// with no sound, is silence (#1917). Only the samples actually mixed advance the
-    /// audio master clock.
+    /// with no sound, is silence (#1917). On a single-file player only the samples
+    /// actually taken advance its audio master clock.
     #[must_use]
     pub fn pop_audio_samples(&self, n: usize) -> Vec<f32> {
         let mut out = if self.paused.load(Ordering::Relaxed) || self.stopped.load(Ordering::Relaxed)
@@ -182,20 +182,13 @@ impl PlayerHandle {
         if n == 0 {
             return Vec::new();
         }
-        // Mixer path — used when the handle was created by ScenePlayer. The sound
-        // handed out is counted, and real-time playback follows the count (#1917).
-        if let Some(shared) = &self.audio_mixer {
-            let mut guard = shared
+        // Mixer path — used when the handle was created by ScenePlayer. Its
+        // playback runs on the wall clock, so nothing is counted here.
+        if let Some(mixer) = &self.audio_mixer {
+            return mixer
                 .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let mixed = guard.mix(n);
-            if let Some(sc) = &self.samples_consumed {
-                sc.fetch_add(
-                    (mixed.len() / usize::from(guard.channels.max(1))) as u64,
-                    Ordering::Relaxed,
-                );
-            }
-            return mixed;
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .mix(n);
         }
         // Legacy ring-buffer path — used by PlayerRunner (single-track audio).
         let Some(buf) = &self.audio_buf else {

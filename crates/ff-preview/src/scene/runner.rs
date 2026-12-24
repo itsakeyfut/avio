@@ -66,9 +66,6 @@ pub struct SceneRunner {
     pub(super) fps: f64,
     pub(super) rate: f64,
     pub(super) clock: MasterClock,
-    /// The counter of sound frames the host has pulled, and their rate, when the
-    /// scene has sound: the clock real-time playback follows (#1917).
-    pub(super) audio_clock: Option<(Arc<std::sync::atomic::AtomicU64>, u32)>,
     /// Media PTS to re-anchor the System clock to when `PlayerCommand::Play`
     /// is received from a paused state. Updated on every seek and after every
     /// presented frame so that accumulated wall-clock time during pause does
@@ -164,12 +161,13 @@ impl SceneRunner {
     pub fn set_pacing(&mut self, pacing: Pacing) {
         let current = self.clock.current_pts();
         self.clock = match pacing {
-            // A wall clock only runs forward; reverse playback keeps its own
-            // stepping and never reads the clock's rate.
-            Pacing::RealTime => {
-                let rate = if self.rate > 0.0 { self.rate } else { 1.0 };
-                real_time_clock(self.audio_clock.as_ref(), current, rate)
-            }
+            Pacing::RealTime => MasterClock::System {
+                started_at: std::time::Instant::now(),
+                base_pts: current,
+                // A wall clock only runs forward; reverse playback keeps its own
+                // stepping and never reads the clock's rate.
+                rate: if self.rate > 0.0 { self.rate } else { 1.0 },
+            },
             Pacing::Unpaced => MasterClock::Stepped { pts: current },
         };
     }
@@ -986,7 +984,6 @@ impl SceneRunner {
                                 self.resume_pts = gap_pts;
                                 let _ =
                                     self.event_tx.try_send(PlayerEvent::PositionUpdate(gap_pts));
-                                self.clock.activate_fallback_if_no_audio(gap_pts);
                                 if let Some(sink) = self.sink.as_mut() {
                                     match &gap_composited {
                                         Some((rgba, cw, ch)) => {
@@ -1187,9 +1184,6 @@ impl SceneRunner {
                     let _ = self
                         .event_tx
                         .try_send(PlayerEvent::PositionUpdate(timeline_pts));
-                    // A host that never pulls sound leaves the audio clock at
-                    // zero; after a frame it runs on the wall clock instead (#1917).
-                    self.clock.activate_fallback_if_no_audio(timeline_pts);
                 }
             }
         }
@@ -1451,32 +1445,6 @@ fn early_stop_shortfall(
     let last = last_src_pts.unwrap_or(in_point);
     let shortfall = expected.saturating_sub(last);
     (shortfall > tolerance).then_some(shortfall)
-}
-
-/// The clock real-time playback runs on (#1917). With sound, it is the sound the
-/// host has pulled, so playback follows the device; until the first pull, and after
-/// the sound ends, it runs on the wall clock (see `activate_fallback_if_no_audio`).
-/// Without sound, it is the wall clock.
-pub(super) fn real_time_clock(
-    audio: Option<&(Arc<std::sync::atomic::AtomicU64>, u32)>,
-    base: Duration,
-    rate: f64,
-) -> MasterClock {
-    match audio {
-        Some((samples_consumed, sample_rate)) => MasterClock::Audio {
-            samples_consumed: Arc::clone(samples_consumed),
-            sample_rate: *sample_rate,
-            rate,
-            samples_base: samples_consumed.load(std::sync::atomic::Ordering::Relaxed),
-            pts_base: base,
-            fallback: None,
-        },
-        None => MasterClock::System {
-            started_at: std::time::Instant::now(),
-            base_pts: base,
-            rate,
-        },
-    }
 }
 
 #[cfg(test)]
