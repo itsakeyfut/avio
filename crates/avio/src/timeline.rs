@@ -671,7 +671,10 @@ impl Timeline {
             if !track.is_active(any_solo) {
                 continue;
             }
-            for clip in &track.clips {
+            for (clip_index, clip) in track.clips.iter().enumerate() {
+                if kind == TrackKind::Audio {
+                    check_speed_ramp(&track.name, clip_index, clip)?;
+                }
                 if let Some(path) = clip.source_path() {
                     if !path.exists() {
                         return Err(TimelineError::ClipNotFound {
@@ -1278,6 +1281,18 @@ pub(crate) fn sound_on_index_clock(clip: &Clip) -> std::borrow::Cow<'_, Clip> {
     stretched.in_point = Some(own(clip.in_point.unwrap_or_default()));
     stretched.out_point = clip.out_point.map(own);
     stretched.speed = clip.speed * k;
+    // A ramp ignores `speed`, so its curve carries the same compensation.
+    stretched.speed_track = clip.speed_track.as_ref().map(|t| {
+        t.keyframes()
+            .iter()
+            .fold(ff_filter::AnimationTrack::new(), |out, kf| {
+                out.push(ff_filter::Keyframe::new(
+                    kf.timestamp,
+                    kf.value * k,
+                    kf.easing.clone(),
+                ))
+            })
+    });
     std::borrow::Cow::Owned(stretched)
 }
 
@@ -1380,6 +1395,38 @@ pub(crate) fn with_resolved_gamut(timeline: &Timeline) -> Timeline {
 
 /// Refuses primaries or a transfer the render cannot convert to BT.709 (#2015):
 /// a name `colorspace` does not take, and PQ or HLG, which need tone mapping.
+/// Refuses a clip with sound whose speed curve leaves the range `atempo` can follow
+/// safely (#1874). Every keyframe is checked, and each segment between two is
+/// sampled on its own, because an eased segment can overshoot the values it joins
+/// and a sampling across the whole curve could step over a short segment.
+fn check_speed_ramp(track: &str, clip_index: usize, clip: &Clip) -> Result<(), TimelineError> {
+    const SAMPLES_PER_SEGMENT: u32 = 64;
+    let Some(curve) = clip.speed_track.as_ref().filter(|t| !t.is_empty()) else {
+        return Ok(());
+    };
+    let factor = clip.interpretation.frame_rate.map_or(1.0, |o| o.factor());
+    let keyframes = curve.keyframes();
+    let at_keyframes = keyframes.iter().map(|kf| kf.value * factor);
+    let inside = keyframes.windows(2).flat_map(|pair| {
+        let (a, b) = (pair[0].timestamp, pair[1].timestamp);
+        let span = b.saturating_sub(a);
+        (1..SAMPLES_PER_SEGMENT).map(move |i| {
+            curve.value_at(a + span.mul_f64(f64::from(i) / f64::from(SAMPLES_PER_SEGMENT))) * factor
+        })
+    });
+    let worst = at_keyframes
+        .chain(inside)
+        .find(|r| !(0.5..=2.0).contains(r));
+    match worst {
+        Some(rate) => Err(TimelineError::SpeedRampOutOfRange {
+            track: track.to_string(),
+            clip_index,
+            rate,
+        }),
+        None => Ok(()),
+    }
+}
+
 fn check_gamut(path: &Path, clip: &Clip) -> Result<(), TimelineError> {
     use ff_format::{ColorPrimaries, ColorTransfer};
     let unusable = |reason: String| TimelineError::SourceUnusable {

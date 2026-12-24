@@ -251,7 +251,8 @@ fn eligible_one_track(
     let mut blendable = vec![false; track.clips.len()];
     for (i, clip) in track.clips.iter().enumerate() {
         clip.source_path()?;
-        if (clip.playback_rate() - 1.0).abs() > 1e-9 {
+        // A speed ramp has no GPU retime yet, whatever its mean rate (#1874).
+        if (clip.playback_rate() - 1.0).abs() > 1e-9 || clip.speed_track.is_some() {
             return None;
         }
         // A rotated layer has no GPU placement (`layer_transform` declines it):
@@ -2027,6 +2028,26 @@ mod tests {
         let _ = std::fs::remove_file(&src);
         assert_eq!(plain, Some(vec![0]), "the source itself is eligible");
         assert_eq!(reinterpreted, None, "read at another rate it is not");
+    }
+
+    #[test]
+    fn eligible_track_should_reject_a_speed_ramp_even_at_a_mean_rate_of_one() {
+        // A curve held at 1.0 plays at a mean rate of exactly 1, so only the ramp
+        // itself can decline it. Mutation: dropping the `speed_track` check makes it
+        // eligible, and the GPU route then ignores the curve.
+        use ff_filter::{AnimationTrack, Easing, Keyframe};
+        let src = std::env::temp_dir().join("avio_eligible_ramp_probe.mp4");
+        if !probe_source_or_skip(&src, 64, 64, 30.0) {
+            return;
+        }
+        let flat = AnimationTrack::new().push(Keyframe::new(Duration::ZERO, 1.0, Easing::Linear));
+        let plain = eligible(&square_timeline(vec![Clip::new(&src)]));
+        let ramped = eligible(&square_timeline(vec![
+            Clip::new(&src).with_speed_track(flat),
+        ]));
+        let _ = std::fs::remove_file(&src);
+        assert_eq!(plain, Some(vec![0]), "the source itself is eligible");
+        assert_eq!(ramped, None, "with a speed curve it is not");
     }
 
     #[test]

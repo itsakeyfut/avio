@@ -722,7 +722,8 @@ unsafe fn build_video_composition_unsafe(
                     // the overlay consumes one movie frame per output frame (arrival order).
                     // An fps filter after setpts forces PTS-based frame selection, dropping or
                     // duplicating frames so the overlay receives the correct N/factor frames.
-                    if let crate::FilterStep::Speed { .. } = step {
+                    if let crate::FilterStep::Speed { .. } | crate::FilterStep::Retime { .. } = step
+                    {
                         let fps_filter = ff_sys::avfilter_get_by_name(c"fps".as_ptr());
                         if fps_filter.is_null() {
                             bail!(graph, "filter not found: fps (speed)");
@@ -2203,14 +2204,15 @@ unsafe fn build_audio_mix_unsafe(
                     combined_idx,
                 )
             } else {
-                // Audio mix path: `animation_entries` is empty for audio steps.
+                // An audio step's runtime parameters, `TempoRamp`'s tempo, tick with
+                // the mix's output time.
                 crate::filter_inner::add_and_link_step(
                     graph,
                     chain_end,
                     step,
                     combined_idx,
                     "eff",
-                    &mut Vec::new(),
+                    &mut animations,
                 )
             };
             if let Ok(ctx) = result {

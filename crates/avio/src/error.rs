@@ -177,6 +177,25 @@ pub enum TimelineError {
         length: std::time::Duration,
     },
 
+    /// A clip with sound ramps its speed outside 0.5 to 2.0 (#1874).
+    ///
+    /// A ramp's sound is retimed by `atempo`, whose tempo changes as the clip plays.
+    /// `atempo` does not check its buffer above 2.0, so a faster ramp would corrupt
+    /// the sound without an error, and it takes nothing below 0.5. A ramp on a video
+    /// track has no such limit.
+    #[error(
+        "clip {clip_index} on audio track \"{track}\" ramps its speed to {rate}, outside \
+         the 0.5 to 2.0 a ramp's sound supports"
+    )]
+    SpeedRampOutOfRange {
+        /// Name of the audio track the clip is on.
+        track: String,
+        /// Position of the clip within the track's clip list.
+        clip_index: usize,
+        /// The rate the curve reaches outside the range.
+        rate: f64,
+    },
+
     /// A generated (`Text`/`Solid`) clip was placed on an active track without an
     /// out-point.
     ///

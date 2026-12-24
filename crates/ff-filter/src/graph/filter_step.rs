@@ -546,6 +546,25 @@ pub enum FilterStep {
         /// Speed multiplier. Must be in [0.1, 100.0].
         factor: f64,
     },
+    /// A varying speed on the video path, as a time map: `setpts` with a
+    /// piecewise-linear function from input seconds to output seconds.
+    ///
+    /// `points` are `(input, output)` corners, both increasing, from `(0, 0)`; past
+    /// the last the function keeps its last slope. The input is expected to start at
+    /// zero (after a reset). The composition conforms the result to the canvas rate,
+    /// as it does for [`Speed`](Self::Speed).
+    Retime {
+        /// The corners of the map, `(input seconds, output seconds)`.
+        points: Vec<(f64, f64)>,
+    },
+    /// A varying speed on the audio path: one `atempo` whose `tempo` follows
+    /// `track`, sent at each tick. Pitch is kept. `atempo` takes 0.5 to 100, and its
+    /// ring buffer is not checked above 2.0, so a caller keeps the track within 0.5
+    /// to 2.0.
+    TempoRamp {
+        /// The tempo over the graph's output time.
+        track: crate::animation::AnimationTrack<f64>,
+    },
     /// EBU R128 two-pass loudness normalization.
     ///
     /// Pass 1 measures integrated loudness, true peak and loudness range with
@@ -1477,7 +1496,8 @@ impl FilterStep {
             Self::DrawText { .. } | Self::Ticker { .. } => "drawtext",
             // "setpts" is checked at build-time; the audio path uses "atempo"
             // which is verified at graph-construction time in filter_inner.
-            Self::Speed { .. } => "setpts",
+            Self::Speed { .. } | Self::Retime { .. } => "setpts",
+            Self::TempoRamp { .. } => "atempo",
             Self::FreezeFrame { .. } => "loop",
             Self::LoudnessNormalize { .. } => "ebur128",
             Self::NormalizePeak { .. } => "astats",
@@ -1876,6 +1896,10 @@ impl FilterStep {
             // Video path: divide PTS by factor to change playback speed.
             // Audio path args are built by filter_inner (chained atempo).
             Self::Speed { factor } => format!("PTS/{factor}"),
+            Self::Retime { points } => retime_expr(points),
+            Self::TempoRamp { track } => {
+                format!("tempo={:.6}", track.value_at(std::time::Duration::ZERO))
+            }
             // args() is not used by the build loop for LoudnessNormalize (two-pass
             // is handled entirely in filter_inner); provided here for completeness.
             Self::LoudnessNormalize { .. } => "peak=true:metadata=1".to_string(),
@@ -2412,6 +2436,12 @@ impl FilterStep {
             Self::GBlurAnimated { sigma } => {
                 push_scalar_entry(&mut entries, node_name, "sigma", sigma);
             }
+            Self::TempoRamp { track } => entries.push(AnimationEntry {
+                node_name: node_name.to_string(),
+                param: "tempo",
+                track: track.clone(),
+                suffix: "",
+            }),
             // `temperature`/`tint` are GPU-only; the `eq` filter has no such runtime
             // command, so they are not pushed here.
             Self::EqAnimated {
@@ -3030,4 +3060,27 @@ mod tests {
         assert_eq!(step.filter_name(), "tpad");
         assert_eq!(step.args(), "stop=-1:stop_mode=clone");
     }
+}
+
+/// The `setpts` expression of a piecewise-linear time map: the output time of input
+/// time `T`, in time-base units. A sum of clipped pieces rather than nested `if`s,
+/// so its depth does not grow with the number of corners.
+fn retime_expr(points: &[(f64, f64)]) -> String {
+    use std::fmt::Write as _;
+    let mut expr = String::from("(0");
+    let mut last_slope = 1.0;
+    for pair in points.windows(2) {
+        let ((s0, t0), (s1, t1)) = (pair[0], pair[1]);
+        let width = s1 - s0;
+        if width <= 0.0 {
+            continue;
+        }
+        last_slope = (t1 - t0) / width;
+        let _ = write!(expr, "+{last_slope:.9}*clip(T-{s0:.9},0,{width:.9})");
+    }
+    if let Some(&(s_end, _)) = points.last() {
+        let _ = write!(expr, "+{last_slope:.9}*max(T-{s_end:.9},0)");
+    }
+    expr.push_str(")/TB");
+    expr
 }

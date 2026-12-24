@@ -538,6 +538,7 @@ pub(crate) fn video_layer(
         // sound, is kept (#1997).
         let in_secs = clip.in_point.map_or(0.0, |d| d.as_secs_f64());
         let one_to_one = (clip.playback_rate() - 1.0).abs() <= 1e-9
+            && clip.speed_track.is_none()
             && frame_rate.is_finite()
             && frame_rate > 0.0
             && source_rate.is_some_and(|r| (r - frame_rate).abs() <= 1e-3);
@@ -553,7 +554,8 @@ pub(crate) fn video_layer(
         });
     }
     let rate = clip.playback_rate();
-    let unity = (rate - 1.0).abs() <= 1e-9;
+    // A ramp whose mean happens to be 1 still retimes every frame.
+    let unity = (rate - 1.0).abs() <= 1e-9 && clip.speed_track.is_none();
     let file = !still && matches!(clip.source, ClipSource::File(_));
     // Make the layer exactly as long as the clip's slots, the length the canvas ends
     // on (#1972). Only a file clip with a known length: a still holds already, and a
@@ -570,7 +572,9 @@ pub(crate) fn video_layer(
     if file && (!unity || slots.is_some()) {
         layer_effects.push(FilterStep::PadLastFrame);
     }
-    if !unity {
+    if let Some(points) = retime_points(clip) {
+        layer_effects.push(FilterStep::Retime { points });
+    } else if !unity {
         layer_effects.push(FilterStep::Speed { factor: rate });
     }
     // Holding the last frame covers a source that runs out a slot early, which
@@ -752,6 +756,70 @@ pub(crate) fn realtime_descriptor(
     }
 }
 
+/// The most corners a ramp's time map is given: enough that the linear pieces track
+/// an eased curve far inside a frame, few enough that the `setpts` expression stays
+/// short to evaluate per frame.
+const MAX_RETIME_PIECES: usize = 256;
+
+/// A ramped clip's video time map, from source seconds after its in-point to
+/// timeline seconds after its start (#1874). `None` without a speed curve.
+fn retime_points(clip: &Clip) -> Option<Vec<(f64, f64)>> {
+    let map = clip.rate_map()?;
+    // Without an out-point the source span is unknown here; mapping up to the last
+    // keyframe covers the curve, and past it the map keeps the curve's final rate.
+    let span = clip.duration().map_or_else(
+        || {
+            let last = clip.speed_track.as_ref()?.keyframes().last()?.timestamp;
+            Some(map.source_at(last.as_secs_f64()))
+        },
+        |d| Some(d.as_secs_f64()),
+    )?;
+    Some(map.retime_points(span, MAX_RETIME_PIECES))
+}
+
+/// A ramped clip's audio tempo over the mix's output time: the curve's rate times
+/// the reinterpretation factor, moved to the clip's offset (#1874).
+fn tempo_track(clip: &Clip) -> Option<AnimationTrack<f64>> {
+    const PIECES: u32 = 32;
+    let track = clip.speed_track.as_ref().filter(|t| !t.is_empty())?;
+    let factor = clip.interpretation.frame_rate.map_or(1.0, |o| o.factor());
+    // Baked into dense linear pieces, each clamped to the range `atempo` is safe in.
+    // The render refuses a curve that leaves it (`check_speed_ramp`), but what reaches
+    // the filter is bounded here whatever the check misses: linear interpolation
+    // between two values in range stays in range, which an eased segment between
+    // clamped keyframes does not, and the samples are read through `value_at`, the
+    // reading the render itself makes, so an unordered track cannot differ.
+    let tempo = |t: Duration| {
+        let v = track.value_at(t) * factor;
+        if v.is_finite() {
+            v.clamp(0.5, 2.0)
+        } else {
+            1.0
+        }
+    };
+    let mut times: Vec<Duration> = track.keyframes().iter().map(|kf| kf.timestamp).collect();
+    times.sort();
+    times.dedup();
+    let mut baked = vec![Duration::ZERO];
+    for pair in times.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        baked.extend((0..PIECES).map(|k| {
+            a + b
+                .saturating_sub(a)
+                .mul_f64(f64::from(k) / f64::from(PIECES))
+        }));
+        // The value just before a keyframe, so a held step stays a step.
+        baked.push(b.saturating_sub(Duration::from_nanos(1)));
+    }
+    baked.extend(times.last());
+    baked.sort();
+    baked.dedup();
+    let scaled = baked.into_iter().fold(AnimationTrack::new(), |t, at| {
+        t.push(Keyframe::new(at, tempo(at), ff_filter::Easing::Linear))
+    });
+    Some(crate::preset::moved(&scaled, clip.offset, true))
+}
+
 /// The 3-way-merged audio volume (dB): a per-clip volume track wins, then a static
 /// non-zero `volume_db`, then the track-level `volume` automation. This is
 /// the single interpretation the export [`audio_track`] and the preview audio
@@ -852,7 +920,9 @@ pub(crate) fn audio_track(
         effects.push(FilterStep::AResetPts);
     }
     let rate = clip.playback_rate();
-    if (rate - 1.0).abs() > 1e-9 {
+    if let Some(track) = tempo_track(clip) {
+        effects.push(FilterStep::TempoRamp { track });
+    } else if (rate - 1.0).abs() > 1e-9 {
         effects.push(FilterStep::Speed { factor: rate });
     }
     // Placed after the retime for the reason `video_layer` gives: `adelay` prepends
