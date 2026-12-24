@@ -213,8 +213,9 @@ fn a_smaller_multiply_layer_should_change_only_its_own_box() {
 
 #[test]
 fn an_under_layer_smaller_than_the_canvas_should_render_the_canvas() {
-    // Under an opaque base the layer is hidden, and the frame stays the canvas.
-    // Mutation: no placement fails the build on unequal sizes.
+    // Under an opaque base the layer is hidden on every route, and each renders the
+    // canvas. Where a placement goes is not visible here: the CPU canvas is opaque,
+    // so an Under layer cannot show on the CPU routes at all (#2060).
     let Some((top, _t)) = source("under_top", 16, 16, RED) else {
         return;
     };
@@ -227,13 +228,24 @@ fn an_under_layer_smaller_than_the_canvas_should_render_the_canvas() {
     let Some(cpu) = export(&t, true, "under") else {
         return;
     };
+    let gpu = export(&t, false, "under").unwrap();
+    let (pv_cpu, pv) = (preview(&t, true), preview(&t, false));
     assert_eq!((cpu[5].0, cpu[5].1), (64, 64));
-    for (x, y) in [(10, 10), (40, 40), (2, 60)] {
-        let p = rgb(&cpu[5].2, 64, x, y);
-        assert!(
-            (luma(p) - 126.0).abs() < 12.0,
-            "({x}, {y}) shows the base: {p:?}"
-        );
+    assert_eq!((gpu[5].0, gpu[5].1), (64, 64));
+    for (route, img) in [
+        ("cpu", &cpu[5].2),
+        ("auto", &gpu[5].2),
+        ("preview cpu", &pv_cpu),
+        ("preview", &pv),
+    ] {
+        assert_eq!(img.len(), 64 * 64 * 4, "{route}: a canvas-sized frame");
+        for (x, y) in [(10, 10), (40, 40), (2, 60)] {
+            let p = rgb(img, 64, x, y);
+            assert!(
+                (luma(p) - 126.0).abs() < 12.0,
+                "{route}: ({x}, {y}) shows the base: {p:?}"
+            );
+        }
     }
 }
 
@@ -358,6 +370,159 @@ fn an_anamorphic_source_should_scale_from_its_display_size_on_both_export_routes
         assert!(
             (126..=130).contains(&bright),
             "{route}: {bright} bright columns, not 128"
+        );
+    }
+}
+
+/// The left edge of the first run of red in row `y`, or `None`.
+fn red_left(img: &Img, y: u32) -> Option<u32> {
+    (0..img.0).find(|&x| rgb(&img.2, img.0, x, y)[0] > 150)
+}
+
+fn ramp(from: f64, to: f64, start: Duration, end: Duration) -> ff_filter::AnimationTrack<f64> {
+    use ff_filter::{AnimationTrack, Easing, Keyframe};
+    AnimationTrack::new()
+        .push(Keyframe::new(start, from, Easing::Linear))
+        .push(Keyframe::new(end, to, Easing::Linear))
+}
+
+#[test]
+fn a_clip_should_keep_moving_after_a_transition_into_it() {
+    // The incoming clip's x runs 0 to 32 over its second; after the fade it moves.
+    // Mutation: a placement that reads the position at zero freezes it at x = 0.
+    let Some((a, _a)) = source("move_a", 64, 64, BLUE) else {
+        return;
+    };
+    let Some((b, _b)) = source("move_b", 16, 16, RED) else {
+        return;
+    };
+    let t = Timeline::builder()
+        .canvas(64, 64)
+        .frame_rate(30.into())
+        .video_track(vec![
+            Clip::new(&a).trim(Duration::ZERO, SECOND),
+            Clip::new(&b)
+                .offset(SECOND)
+                .trim(Duration::ZERO, SECOND)
+                .with_x_track(ramp(0.0, 32.0, SECOND, 2 * SECOND))
+                .with_transition(XfadeTransition::Fade, Duration::from_millis(200)),
+        ])
+        .build()
+        .unwrap();
+    let Some(cpu) = export(&t, true, "move") else {
+        return;
+    };
+    let (early, late) = (red_left(&cpu[44], 8), red_left(&cpu[57], 8));
+    assert!(
+        matches!((early, late), (Some(e), Some(l)) if l >= e + 8),
+        "the clip moves after the fade: left edge {early:?} at frame 44, {late:?} at frame 57"
+    );
+}
+
+#[test]
+fn a_moving_multiply_layer_should_move_on_both_export_routes() {
+    // Mutation: a placement that reads the position at zero keeps the CPU layer at 0
+    // while the GPU route moves it.
+    let Some((top, _t)) = source("move_mul_top", 16, 16, RED) else {
+        return;
+    };
+    let layer = Clip::new(&top)
+        .with_blend_mode(BlendMode::Multiply)
+        .with_x_track(ramp(0.0, 32.0, Duration::ZERO, SECOND));
+    let Some((t, _g)) = over_grey("move_mul", layer) else {
+        return;
+    };
+    let Some(cpu) = export(&t, true, "move_mul") else {
+        return;
+    };
+    let gpu = export(&t, false, "move_mul").unwrap();
+    // Multiplied by red, the box is dark against the grey around it.
+    let dark_left = |img: &Img| (0..img.0).find(|&x| luma(rgb(&img.2, img.0, x, 8)) < 80.0);
+    for (route, frames) in [("cpu", &cpu), ("auto", &gpu)] {
+        let (e, l) = (dark_left(&frames[3]), dark_left(&frames[27]));
+        assert!(
+            matches!((e, l), (Some(e), Some(l)) if l >= e + 16),
+            "{route}: the layer moves: {e:?} at frame 3, {l:?} at frame 27"
+        );
+    }
+}
+
+#[test]
+fn a_dip_to_black_on_an_upper_track_should_leave_the_tracks_below_visible() {
+    // Two 16x16 clips on V2 over a grey base, joined by a fade through black.
+    // Outside V2's box the base stays grey through the dip. Mutation: the dip's own
+    // alpha turns the transparent surround opaque black.
+    let Some((base, _g)) = source("dip_base", 64, 64, GREY) else {
+        return;
+    };
+    let Some((a, _a)) = source("dip_a", 16, 16, RED) else {
+        return;
+    };
+    let Some((b, _b)) = source("dip_b", 16, 16, BLUE) else {
+        return;
+    };
+    let t = Timeline::builder()
+        .canvas(64, 64)
+        .frame_rate(30.into())
+        .video_track(vec![Clip::new(&base).trim(Duration::ZERO, 2 * SECOND)])
+        .video_track(vec![
+            Clip::new(&a).trim(Duration::ZERO, SECOND),
+            Clip::new(&b)
+                .offset(SECOND)
+                .trim(Duration::ZERO, SECOND)
+                .with_transition(XfadeTransition::FadeBlack, Duration::from_millis(500)),
+        ])
+        .build()
+        .unwrap();
+    let Some(cpu) = export(&t, true, "dip") else {
+        return;
+    };
+    let outside: Vec<i32> = cpu
+        .iter()
+        .map(|f| luma(rgb(&f.2, 64, 40, 40)) as i32)
+        .collect();
+    assert!(
+        outside.iter().all(|&l| (l - 126).abs() < 14),
+        "the base outside the dipping box stays grey: {outside:?}"
+    );
+    let inside: Vec<i32> = cpu
+        .iter()
+        .map(|f| luma(rgb(&f.2, 64, 8, 8)) as i32)
+        .collect();
+    assert!(
+        inside.iter().any(|&l| l < 20),
+        "the box itself dips to black: {inside:?}"
+    );
+}
+
+#[test]
+fn a_scale_should_apply_after_the_framing_on_both_export_routes() {
+    // A 32x32 clip stretched to the 64x64 canvas, then scaled by 0.5, is 32x32 on
+    // both routes. Mutation: a scale before the framing is undone by the stretch on
+    // the CPU while the GPU keeps it.
+    let Some((src, _s)) = source("fit", 32, 32, RED) else {
+        return;
+    };
+    let t = Timeline::builder()
+        .canvas(64, 64)
+        .frame_rate(30.into())
+        .video_track(vec![
+            Clip::new(&src)
+                .trim(Duration::ZERO, SECOND)
+                .with_fit(avio::FitMode::Stretch)
+                .with_scale(0.5),
+        ])
+        .build()
+        .unwrap();
+    let Some(cpu) = export(&t, true, "fit") else {
+        return;
+    };
+    let gpu = export(&t, false, "fit").unwrap();
+    for (route, img) in [("cpu", &cpu[5]), ("auto", &gpu[5])] {
+        let red = (0..64).filter(|&x| rgb(&img.2, 64, x, 8)[0] > 150).count();
+        assert!(
+            (30..=34).contains(&red),
+            "{route}: {red} red columns, not 32"
         );
     }
 }

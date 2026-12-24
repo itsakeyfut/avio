@@ -280,7 +280,7 @@ unsafe fn build_video_composition_unsafe(
     // ahead of a cross-fade (#1790). A chain that came out of a cross-fade is
     // already placed, at (0, 0).
     let mut saved_start = 0.0_f64;
-    let mut saved_xy = (0.0_f64, 0.0_f64);
+    let mut saved_xy = (AnimatedValue::Static(0.0), AnimatedValue::Static(0.0));
 
     for (idx, layer) in layers.iter().enumerate() {
         let is_last = idx == layer_count - 1;
@@ -293,10 +293,7 @@ unsafe fn build_video_composition_unsafe(
                 _ => None,
             })
             .unwrap_or(0.0);
-        let layer_xy = (
-            layer.x.value_at(Duration::ZERO),
-            layer.y.value_at(Duration::ZERO),
-        );
+        let layer_xy = (layer.x.clone(), layer.y.clone());
         // Set once the layer has been laid onto a canvas-sized frame, so a later
         // stage neither places it again nor offsets it a second time.
         let mut placed = false;
@@ -841,10 +838,11 @@ unsafe fn build_video_composition_unsafe(
                     saved_chain,
                     canvas,
                     &fps_str,
-                    saved_xy,
+                    (&saved_xy.0, &saved_xy.1),
                     saved_start,
                     idx,
                     "xa",
+                    &mut animations,
                 )
                 .and_then(|a| {
                     add_placement(
@@ -852,10 +850,11 @@ unsafe fn build_video_composition_unsafe(
                         chain_end,
                         canvas,
                         &fps_str,
-                        layer_xy,
+                        (&layer_xy.0, &layer_xy.1),
                         layer_start,
                         idx,
                         "xb",
+                        &mut animations,
                     )
                     .map(|b| (a, b))
                 })
@@ -882,14 +881,29 @@ unsafe fn build_video_composition_unsafe(
                         format!("failed to place the cross-fade layer={idx}: {e}")
                     ),
                 };
-                let ret = ff_sys::avfilter_link(side_a, 0, xfade_ctx, 0);
-                if ret < 0 {
-                    bail!(graph, format!("link failed: A→xfade[0] layer={idx}"));
-                }
-                let ret = ff_sys::avfilter_link(side_b, 0, xfade_ctx, 1);
-                if ret < 0 {
-                    bail!(graph, format!("link failed: B→xfade[1] layer={idx}"));
-                }
+                // A dip through a colour (`fadeblack`, `fadewhite`) fills every
+                // plane with the colour, alpha included, so the transparent surround
+                // of a placed layer would turn opaque and cover the tracks below. Its
+                // alpha is taken from a plain fade of the two sides' alphas instead,
+                // so the dip shows only where the clips cover.
+                let dip = matches!(
+                    transition,
+                    crate::XfadeTransition::FadeBlack | crate::XfadeTransition::FadeWhite
+                );
+                let faded = if dip {
+                    coverage_faded(graph, xfade_ctx, (side_a, side_b), duration, offset, idx)
+                } else {
+                    link(side_a, xfade_ctx, 0, "A→xfade[0]")
+                        .and_then(|()| link(side_b, xfade_ctx, 1, "B→xfade[1]"))
+                        .map(|()| xfade_ctx)
+                };
+                let faded = match faded {
+                    Ok(ctx) => ctx,
+                    Err(e) => bail!(
+                        graph,
+                        format!("failed to link the cross-fade layer={idx}: {e}")
+                    ),
+                };
                 saved_chain = std::ptr::null_mut();
                 let unpre = create_filter(
                     graph,
@@ -897,7 +911,7 @@ unsafe fn build_video_composition_unsafe(
                     &format!("xunpre{idx}"),
                     "inplace=1",
                 )
-                .and_then(|u| link(xfade_ctx, u, 0, "xfade→unpremultiply").map(|()| u));
+                .and_then(|u| link(faded, u, 0, "xfade→unpremultiply").map(|()| u));
                 chain_end = match unpre {
                     Ok(u) => u,
                     Err(e) => bail!(
@@ -925,10 +939,10 @@ unsafe fn build_video_composition_unsafe(
             // already placed by a cross-fade keeps the start of its first clip.
             saved_chain = chain_end;
             if placed {
-                saved_xy = (0.0, 0.0);
+                saved_xy = (AnimatedValue::Static(0.0), AnimatedValue::Static(0.0));
             } else {
                 saved_start = layer_start;
-                saved_xy = layer_xy;
+                saved_xy = layer_xy.clone();
             }
         } else if layer.composite_op != CompositeOp::Over {
             // Porter-Duff alpha compositing (#1222)
@@ -945,10 +959,11 @@ unsafe fn build_video_composition_unsafe(
                     chain_end,
                     (canvas_width, canvas_height),
                     &fps_str,
-                    layer_xy,
+                    (&layer_xy.0, &layer_xy.1),
                     0.0,
                     idx,
                     "op",
+                    &mut animations,
                 ) {
                     Ok(ctx) => chain_end = ctx,
                     Err(e) => bail!(graph, format!("failed to place layer={idx}: {e}")),
@@ -1209,10 +1224,11 @@ unsafe fn build_video_composition_unsafe(
                     chain_end,
                     (canvas_width, canvas_height),
                     &fps_str,
-                    layer_xy,
+                    (&layer_xy.0, &layer_xy.1),
                     0.0,
                     idx,
                     "bl",
+                    &mut animations,
                 ) {
                     Ok(ctx) => chain_end = ctx,
                     Err(e) => bail!(graph, format!("failed to place layer={idx}: {e}")),
@@ -1859,7 +1875,12 @@ unsafe fn build_realtime_composition_unsafe(
                 placements.push((idx, src_ctxs.len()));
                 src_ctxs.push(NonNull::new(place_src));
                 let mut top = top_src.as_ptr();
+                // Audio-only steps are skipped, as the blend and composite helpers
+                // skip them.
                 for (j, step) in top_steps.iter().enumerate() {
+                    if crate::filter_inner::is_audio_only(step) {
+                        continue;
+                    }
                     top = crate::filter_inner::add_and_link_step(
                         graph,
                         top,
@@ -1871,25 +1892,25 @@ unsafe fn build_realtime_composition_unsafe(
                 }
                 let top =
                     crate::filter_inner::add_format_step(graph, top, "rgba", idx, "rt_place_lfmt")?;
-                #[allow(clippy::cast_possible_truncation)]
-                let (px, py) = (
-                    layer.x.value_at(Duration::ZERO).round() as i64,
-                    layer.y.value_at(Duration::ZERO).round() as i64,
-                );
-                let ov = create_filter(
+                let ov = add_placement_overlay(
                     graph,
-                    c"overlay",
                     &format!("rt_place{idx}"),
-                    &format!("x={px}:y={py}:format=auto"),
+                    (&layer.x, &layer.y),
+                    "",
+                    &mut animations,
                 )?;
                 link(place_src, ov, 0, "placement canvas→overlay")?;
                 link(top, ov, 1, "layer→placement overlay")?;
                 crate::filter_inner::add_format_step(graph, ov, "rgba", idx, "rt_place_out")
             })();
-            match placed {
-                Ok(ctx) => (NonNull::new_unchecked(ctx), Vec::new()),
+            let placed = match placed {
+                Ok(ctx) => NonNull::new(ctx),
                 Err(e) => bail!(graph, format!("placement failed layer={idx}: {e:?}")),
-            }
+            };
+            let Some(placed) = placed else {
+                bail!(graph, format!("placement returned no filter layer={idx}"));
+            };
+            (placed, Vec::new())
         } else {
             (top_src, top_steps)
         };
@@ -4005,10 +4026,11 @@ unsafe fn add_placement(
     layer: *mut ff_sys::AVFilterContext,
     canvas: (u32, u32),
     fps_str: &str,
-    (x, y): (f64, f64),
+    (x, y): (&AnimatedValue<f64>, &AnimatedValue<f64>),
     start: f64,
     idx: usize,
     tag: &str,
+    animations: &mut Vec<AnimationEntry>,
 ) -> Result<*mut ff_sys::AVFilterContext, FilterError> {
     let (cw, ch) = canvas;
     let mut base = create_filter(
@@ -4041,15 +4063,102 @@ unsafe fn add_placement(
         idx,
         &format!("place_lfmt_{tag}"),
     )?;
-    #[allow(clippy::cast_possible_truncation)]
-    let (xi, yi) = (x.round() as i64, y.round() as i64);
-    let ov = create_filter(
+    let ov = add_placement_overlay(
         graph,
-        c"overlay",
         &format!("place_{tag}{idx}"),
-        &format!("x={xi}:y={yi}:format=auto:eof_action=endall"),
+        (x, y),
+        "eof_action=endall",
+        animations,
     )?;
     link(base, ov, 0, "placement canvas→overlay")?;
     link(top, ov, 1, "layer→placement overlay")?;
     crate::filter_inner::add_format_step(graph, ov, "rgba", idx, &format!("place_out_{tag}"))
+}
+
+/// The `overlay` that lays a layer at its position on a placement canvas, the
+/// position static or animated: a track moves the layer each frame (`eval=frame`,
+/// and `x` / `y` sent at each tick), as on the `Normal` overlay (#1790).
+///
+/// # Safety
+///
+/// `graph` must be a live graph.
+unsafe fn add_placement_overlay(
+    graph: *mut ff_sys::AVFilterGraph,
+    name: &str,
+    (x, y): (&AnimatedValue<f64>, &AnimatedValue<f64>),
+    extra: &str,
+    animations: &mut Vec<AnimationEntry>,
+) -> Result<*mut ff_sys::AVFilterContext, FilterError> {
+    #[allow(clippy::cast_possible_truncation)]
+    let at = |v: &AnimatedValue<f64>| v.value_at(Duration::ZERO).round() as i64;
+    let animated = matches!(x, AnimatedValue::Track(_)) || matches!(y, AnimatedValue::Track(_));
+    let eval = if animated { ":eval=frame" } else { "" };
+    let sep = if extra.is_empty() { "" } else { ":" };
+    let ov = create_filter(
+        graph,
+        c"overlay",
+        name,
+        &format!("x={}:y={}:format=auto{sep}{extra}{eval}", at(x), at(y)),
+    )?;
+    for (param, value) in [("x", x), ("y", y)] {
+        if let AnimatedValue::Track(track) = value {
+            animations.push(AnimationEntry {
+                node_name: name.to_string(),
+                param,
+                track: track.clone(),
+                suffix: "",
+            });
+        }
+    }
+    Ok(ov)
+}
+
+/// Links the two placed sides into `xfade_ctx` for a dip transition and returns
+/// the result with its alpha replaced by a plain cross-fade of the sides' alphas, so
+/// the dip colour shows only where the clips cover (#1790).
+///
+/// # Safety
+///
+/// Every context must be live and in `graph`.
+unsafe fn coverage_faded(
+    graph: *mut ff_sys::AVFilterGraph,
+    xfade_ctx: *mut ff_sys::AVFilterContext,
+    (side_a, side_b): (*mut ff_sys::AVFilterContext, *mut ff_sys::AVFilterContext),
+    duration: f64,
+    offset: f64,
+    idx: usize,
+) -> Result<*mut ff_sys::AVFilterContext, FilterError> {
+    let split = |side, tag: &str| -> Result<*mut ff_sys::AVFilterContext, FilterError> {
+        let sp = create_filter(graph, c"split", &format!("xdip_split_{tag}{idx}"), "2")?;
+        link(side, sp, 0, "placed side→split")?;
+        Ok(sp)
+    };
+    let (sa, sb) = (split(side_a, "a")?, split(side_b, "b")?);
+    let out_link = |from, from_pad: u32, to, to_pad: u32, what: &str| {
+        if ff_sys::avfilter_link(from, from_pad, to, to_pad) < 0 {
+            Err(FilterError::CompositionFailed {
+                reason: format!("link failed: {what}"),
+            })
+        } else {
+            Ok(())
+        }
+    };
+    out_link(sa, 0, xfade_ctx, 0, "A→xfade[0]")?;
+    out_link(sb, 0, xfade_ctx, 1, "B→xfade[1]")?;
+    let ea = create_filter(graph, c"alphaextract", &format!("xdip_alpha_a{idx}"), "")?;
+    let eb = create_filter(graph, c"alphaextract", &format!("xdip_alpha_b{idx}"), "")?;
+    out_link(sa, 1, ea, 0, "A→alphaextract")?;
+    out_link(sb, 1, eb, 0, "B→alphaextract")?;
+    let afade = create_filter(
+        graph,
+        c"xfade",
+        &format!("xdip_fade{idx}"),
+        &format!("transition=fade:duration={duration}:offset={offset}"),
+    )?;
+    link(ea, afade, 0, "alpha A→fade")?;
+    link(eb, afade, 1, "alpha B→fade")?;
+    let merge = create_filter(graph, c"alphamerge", &format!("xdip_merge{idx}"), "")?;
+    link(xfade_ctx, merge, 0, "dip→alphamerge")?;
+    link(afade, merge, 1, "coverage→alphamerge")?;
+    Ok(merge)
 }

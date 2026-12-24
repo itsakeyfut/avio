@@ -1624,21 +1624,7 @@ pub(crate) unsafe fn add_blend_normal_step(
     let mut top_ctx = top_src_ctx;
     for (j, step) in top_steps.iter().enumerate() {
         // Skip audio-only steps; they have no place in the video blend chain.
-        if matches!(
-            step,
-            FilterStep::AReverse
-                | FilterStep::AFadeIn { .. }
-                | FilterStep::AFadeOut { .. }
-                | FilterStep::ParametricEq { .. }
-                | FilterStep::ANoiseGate { .. }
-                | FilterStep::ACompressor { .. }
-                | FilterStep::StereoToMono
-                | FilterStep::ChannelMap { .. }
-                | FilterStep::AudioDelay { .. }
-                | FilterStep::ConcatAudio { .. }
-                | FilterStep::LoudnessNormalize { .. }
-                | FilterStep::NormalizePeak { .. }
-        ) {
+        if is_audio_only(step) {
             continue;
         }
         top_ctx = add_and_link_step(
@@ -1832,21 +1818,7 @@ pub(crate) unsafe fn add_blend_photographic_step(
     let mut top_ctx = top_src_ctx;
     for (j, step) in top_steps.iter().enumerate() {
         // Skip audio-only steps; they have no place in the video blend chain.
-        if matches!(
-            step,
-            FilterStep::AReverse
-                | FilterStep::AFadeIn { .. }
-                | FilterStep::AFadeOut { .. }
-                | FilterStep::ParametricEq { .. }
-                | FilterStep::ANoiseGate { .. }
-                | FilterStep::ACompressor { .. }
-                | FilterStep::StereoToMono
-                | FilterStep::ChannelMap { .. }
-                | FilterStep::AudioDelay { .. }
-                | FilterStep::ConcatAudio { .. }
-                | FilterStep::LoudnessNormalize { .. }
-                | FilterStep::NormalizePeak { .. }
-        ) {
+        if is_audio_only(step) {
             continue;
         }
         // Non-Normal blend paths don't surface effect animation (discarded sink).
@@ -1955,21 +1927,7 @@ pub(super) unsafe fn add_blend_under_step(
 
     let mut top_ctx = top_src_ctx;
     for (j, step) in top_steps.iter().enumerate() {
-        if matches!(
-            step,
-            FilterStep::AReverse
-                | FilterStep::AFadeIn { .. }
-                | FilterStep::AFadeOut { .. }
-                | FilterStep::ParametricEq { .. }
-                | FilterStep::ANoiseGate { .. }
-                | FilterStep::ACompressor { .. }
-                | FilterStep::StereoToMono
-                | FilterStep::ChannelMap { .. }
-                | FilterStep::AudioDelay { .. }
-                | FilterStep::ConcatAudio { .. }
-                | FilterStep::LoudnessNormalize { .. }
-                | FilterStep::NormalizePeak { .. }
-        ) {
+        if is_audio_only(step) {
             continue;
         }
         // Non-Normal blend paths don't surface effect animation (discarded sink).
@@ -2083,21 +2041,7 @@ pub(super) unsafe fn add_blend_expr_step(
 
     let mut top_ctx = top_src_ctx;
     for (j, step) in top_steps.iter().enumerate() {
-        if matches!(
-            step,
-            FilterStep::AReverse
-                | FilterStep::AFadeIn { .. }
-                | FilterStep::AFadeOut { .. }
-                | FilterStep::ParametricEq { .. }
-                | FilterStep::ANoiseGate { .. }
-                | FilterStep::ACompressor { .. }
-                | FilterStep::StereoToMono
-                | FilterStep::ChannelMap { .. }
-                | FilterStep::AudioDelay { .. }
-                | FilterStep::ConcatAudio { .. }
-                | FilterStep::LoudnessNormalize { .. }
-                | FilterStep::NormalizePeak { .. }
-        ) {
+        if is_audio_only(step) {
             continue;
         }
         // Non-Normal blend paths don't surface effect animation (discarded sink).
@@ -2569,21 +2513,7 @@ pub(super) unsafe fn add_alphamerge_step(
     let mut matte_ctx = matte_src_ctx;
     for (j, step) in matte_steps.iter().enumerate() {
         // Skip audio-only steps; they have no place in the matte chain.
-        if matches!(
-            step,
-            FilterStep::AReverse
-                | FilterStep::AFadeIn { .. }
-                | FilterStep::AFadeOut { .. }
-                | FilterStep::ParametricEq { .. }
-                | FilterStep::ANoiseGate { .. }
-                | FilterStep::ACompressor { .. }
-                | FilterStep::StereoToMono
-                | FilterStep::ChannelMap { .. }
-                | FilterStep::AudioDelay { .. }
-                | FilterStep::ConcatAudio { .. }
-                | FilterStep::LoudnessNormalize { .. }
-                | FilterStep::NormalizePeak { .. }
-        ) {
+        if is_audio_only(step) {
             continue;
         }
         matte_ctx = add_and_link_step(
@@ -3816,4 +3746,24 @@ pub(super) unsafe fn add_sidechain_compress_step(
          attack_ms={attack_ms} release_ms={release_ms} index={index}"
     );
     Ok(sc_ctx)
+}
+
+/// Whether `step` works on sound only, so a video chain built from a layer's steps
+/// skips it.
+pub(crate) fn is_audio_only(step: &FilterStep) -> bool {
+    matches!(
+        step,
+        FilterStep::AReverse
+            | FilterStep::AFadeIn { .. }
+            | FilterStep::AFadeOut { .. }
+            | FilterStep::ParametricEq { .. }
+            | FilterStep::ANoiseGate { .. }
+            | FilterStep::ACompressor { .. }
+            | FilterStep::StereoToMono
+            | FilterStep::ChannelMap { .. }
+            | FilterStep::AudioDelay { .. }
+            | FilterStep::ConcatAudio { .. }
+            | FilterStep::LoudnessNormalize { .. }
+            | FilterStep::NormalizePeak { .. }
+    )
 }

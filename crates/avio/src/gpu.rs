@@ -590,9 +590,9 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
             height: round_u32(height.value_at(t)),
             algorithm: map_scale_algo(*algorithm),
         }),
-        // `ScaleBy` is the static scale `derive` lifted off the layer scalar so the
-        // CPU applies it after the head of the picture; the GPU scales on the
-        // transform, after the whole layer, which is the same point for a factor.
+        // `ScaleBy` is the static scale `derive` lifted off the layer scalar and put
+        // after the layer's effects on the CPU, which is where the GPU scales: on the
+        // transform, after the whole layer.
         FilterStep::ScaleBy { x, y } => StepClass::Scale(*x as f32, *y as f32),
         // `RotateAnimated` is the rotation `derive` lifted off the layer scalar,
         // so it goes back onto the transform rather than into the
