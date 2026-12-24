@@ -113,3 +113,7 @@ serde_json = "1.0.149"
 
 [lints]
 workspace = true
+
+[[test]]
+name = "ycbcr_matrix"
+required-features = ["gpu", "preview"]
