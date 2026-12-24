@@ -101,6 +101,8 @@ fn extract_single_video_stream(stream: ff_sys::StreamRef<'_>) -> VideoStreamInfo
         .color_range(color_range)
         .color_primaries(color_primaries)
         .color_transfer(color_transfer)
+        .has_alpha(ff_sys::pix_fmt_has_alpha(codecpar.format()))
+        .is_rgb(ff_sys::pix_fmt_is_rgb(codecpar.format()))
         .sample_aspect_ratio(sample_aspect_ratio);
     if let Some(order) = field_order_from_av(codecpar.field_order()) {
         builder = builder.field_order(order);

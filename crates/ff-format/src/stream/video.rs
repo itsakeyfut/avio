@@ -76,6 +76,10 @@ pub struct VideoStreamInfo {
     color_primaries: ColorPrimaries,
     /// Transfer characteristic
     color_transfer: ColorTransfer,
+    /// Whether the stored pixels carry alpha, whatever `pixel_format` names
+    has_alpha: bool,
+    /// Whether the stored pixels are RGB rather than YUV, whatever `pixel_format` names
+    is_rgb: bool,
     /// Sample (pixel) aspect ratio, or `None` when the file does not record one.
     sample_aspect_ratio: Option<Rational>,
     /// Field order, or `None` when the file does not record one.
@@ -216,6 +220,23 @@ impl VideoStreamInfo {
     #[inline]
     pub const fn color_transfer(&self) -> ColorTransfer {
         self.color_transfer
+    }
+
+    /// Whether the stream's pixels carry alpha, read from the format's descriptor,
+    /// so it answers for a format [`pixel_format`](Self::pixel_format) reports as
+    /// `Other` too.
+    #[must_use]
+    #[inline]
+    pub const fn has_alpha(&self) -> bool {
+        self.has_alpha
+    }
+
+    /// Whether the stream's pixels are RGB rather than YUV, read from the format's
+    /// descriptor; see [`has_alpha`](Self::has_alpha).
+    #[must_use]
+    #[inline]
+    pub const fn is_rgb(&self) -> bool {
+        self.is_rgb
     }
 
     /// Returns the sample (pixel) aspect ratio: how wide one stored pixel is
@@ -378,6 +399,8 @@ impl Default for VideoStreamInfo {
             color_range: ColorRange::default(),
             color_primaries: ColorPrimaries::default(),
             color_transfer: ColorTransfer::Unknown,
+            has_alpha: false,
+            is_rgb: false,
             sample_aspect_ratio: None,
             field_order: None,
             decoder_available: None,
@@ -402,6 +425,8 @@ pub struct VideoStreamInfoBuilder {
     color_range: ColorRange,
     color_primaries: ColorPrimaries,
     color_transfer: ColorTransfer,
+    has_alpha: bool,
+    is_rgb: bool,
     sample_aspect_ratio: Option<Rational>,
     field_order: Option<FieldOrder>,
     decoder_available: Option<bool>,
@@ -513,6 +538,20 @@ impl VideoStreamInfoBuilder {
         self
     }
 
+    /// Sets whether the pixels carry alpha.
+    #[must_use]
+    pub fn has_alpha(mut self, alpha: bool) -> Self {
+        self.has_alpha = alpha;
+        self
+    }
+
+    /// Sets whether the pixels are RGB.
+    #[must_use]
+    pub fn is_rgb(mut self, rgb: bool) -> Self {
+        self.is_rgb = rgb;
+        self
+    }
+
     /// Sets the sample (pixel) aspect ratio. A ratio that is not positive is
     /// stored as `None`, `FFmpeg`'s `0/1` for "not recorded".
     #[must_use]
@@ -546,6 +585,8 @@ impl VideoStreamInfoBuilder {
             color_range: self.color_range,
             color_primaries: self.color_primaries,
             color_transfer: self.color_transfer,
+            has_alpha: self.has_alpha,
+            is_rgb: self.is_rgb,
             sample_aspect_ratio: self.sample_aspect_ratio,
             field_order: self.field_order,
             decoder_available: self.decoder_available,

@@ -59,17 +59,32 @@ fn source(
     primaries: ColorPrimaries,
     transfer: ColorTransfer,
 ) -> Option<(PathBuf, FileGuard)> {
+    source_in(tag, primaries, transfer, PixelFormat::Yuv444p, false)
+}
+
+/// As [`source`], in `format`, with a second of sound when `sound`.
+fn source_in(
+    tag: &str,
+    primaries: ColorPrimaries,
+    transfer: ColorTransfer,
+    format: PixelFormat,
+    sound: bool,
+) -> Option<(PathBuf, FileGuard)> {
     let path = test_output_path(&format!("gamut_{tag}.mkv"));
     let guard = FileGuard::new(path.clone());
-    let mut encoder = VideoEncoder::create(&path)
+    let mut builder = VideoEncoder::create(&path)
         .video(64, 64, 30.0)
         .video_codec(VideoCodec::Ffv1)
-        .pixel_format(PixelFormat::Yuv444p)
+        .pixel_format(format)
         .color_space(ColorSpace::Bt709)
         .color_primaries(primaries)
-        .color_transfer(transfer)
-        .build()
-        .ok()?;
+        .color_transfer(transfer);
+    if sound {
+        builder = builder
+            .audio(48_000, 2)
+            .audio_codec(ff_encode::AudioCodec::Flac);
+    }
+    let mut encoder = builder.build().ok()?;
     let rgba: Vec<u8> = in_bt2020()
         .into_iter()
         .chain([255])
@@ -80,6 +95,13 @@ fn source(
         encoder
             .push_video(&VideoFrame::from_rgba(64, 64, rgba.clone()).ok()?)
             .ok()?;
+    }
+    if sound {
+        for _ in 0..47 {
+            encoder
+                .push_audio(&fixtures::silent_audio_frame(1024, 48_000))
+                .ok()?;
+        }
     }
     encoder.finish().ok()?;
     ff_decode::VideoDecoder::open(&path).build().ok()?;
@@ -221,4 +243,81 @@ fn an_hdr_transfer_should_be_refused_on_a_build_without_zscale() {
         }
         other => panic!("expected the PQ source refused, got {other:?}"),
     }
+}
+
+#[test]
+fn a_10_bit_444_source_should_be_converted_by_its_tag() {
+    // The probe names this format `Other`. Mutation: taking tags only from a format
+    // `PixelFormat` names as YUV leaves it unconverted, its BT.2020 values shown.
+    let Some((src, _g)) = source_in(
+        "ten_bit",
+        ColorPrimaries::Bt2020,
+        ColorTransfer::Bt709,
+        PixelFormat::Yuv444p10le,
+        false,
+    ) else {
+        return;
+    };
+    let Some(export) = exported(&timeline(Clip::new(&src)), "ten_bit", true) else {
+        return;
+    };
+    assert!(
+        off(export) <= TOLERANCE,
+        "export shows {export:?}, want {WANT:?}"
+    );
+}
+
+#[test]
+fn an_hdr_file_used_for_its_sound_should_render() {
+    // Its picture is never shown, so its transfer is neither converted nor refused.
+    // Mutation: checking every clip's video tags refuses the export.
+    let Some((pq, _g)) = source_in(
+        "pq_sound",
+        ColorPrimaries::Bt2020,
+        ColorTransfer::Pq,
+        PixelFormat::Yuv444p,
+        true,
+    ) else {
+        return;
+    };
+    let Some((plain, _g2)) = source("plain", ColorPrimaries::Bt709, ColorTransfer::Bt709) else {
+        return;
+    };
+    let half = Duration::from_millis(500);
+    let t = Timeline::builder()
+        .canvas(64, 64)
+        .frame_rate(30.into())
+        .video_track(vec![Clip::new(&plain).trim(Duration::ZERO, half)])
+        .audio_track(vec![Clip::new(&pq).trim(Duration::ZERO, half)])
+        .build()
+        .unwrap();
+    let out = test_output_path("gamut_out_pq_sound.mp4");
+    let _go = FileGuard::new(out.clone());
+    match t.render(&out, EncoderConfig::builder().build()) {
+        Ok(()) | Err(TimelineError::Filter(FilterError::BuildFailed)) => {}
+        Err(e) => panic!("a file used for its sound renders: {e}"),
+    }
+}
+
+#[test]
+fn a_source_with_alpha_should_not_be_converted_silently() {
+    // `colorspace` has no alpha, so the conversion would make the clip opaque.
+    // Mutation: no check renders it with its transparency lost.
+    let Some((src, _g)) = source_in(
+        "alpha",
+        ColorPrimaries::Bt2020,
+        ColorTransfer::Bt709,
+        PixelFormat::Yuva444p10le,
+        false,
+    ) else {
+        return;
+    };
+    let out = test_output_path("gamut_out_alpha.mp4");
+    let _go = FileGuard::new(out.clone());
+    let result =
+        timeline(Clip::new(&src)).render_forcing_cpu(&out, EncoderConfig::builder().build());
+    assert!(
+        matches!(result, Err(TimelineError::SourceUnusable { ref reason, .. }) if reason.contains("alpha")),
+        "{result:?}"
+    );
 }

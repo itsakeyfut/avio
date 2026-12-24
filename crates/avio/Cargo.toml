@@ -116,4 +116,6 @@ workspace = true
 
 [[test]]
 name = "ycbcr_matrix"
+
+name = "gamut_conversion"
 required-features = ["gpu", "preview"]

@@ -229,6 +229,11 @@ pub fn pix_fmt_has_alpha(_format: AVPixelFormat) -> bool {
     false
 }
 
+#[must_use]
+pub fn pix_fmt_is_rgb(_format: AVPixelFormat) -> bool {
+    false
+}
+
 pub const AVChannelOrder_AV_CHANNEL_ORDER_UNSPEC: AVChannelOrder = 0;
 pub const AVChannelOrder_AV_CHANNEL_ORDER_NATIVE: AVChannelOrder = 1;
 

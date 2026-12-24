@@ -575,6 +575,21 @@ pub fn pix_fmt_has_alpha(format: crate::AVPixelFormat) -> bool {
     flags & u64::from(crate::AV_PIX_FMT_FLAG_ALPHA) != 0
 }
 
+/// Whether pixels of `format` are RGB (or BGR, or planar GBR) rather than YUV;
+/// `false` for a format with no pixel descriptor.
+#[must_use]
+pub fn pix_fmt_is_rgb(format: crate::AVPixelFormat) -> bool {
+    // SAFETY: as in `pix_fmt_has_alpha`: a pointer into the static descriptor table,
+    //         or null, which is checked before `flags` is read.
+    let desc = unsafe { ffi_av_pix_fmt_desc_get(format) };
+    if desc.is_null() {
+        return false;
+    }
+    // SAFETY: `desc` is non-null (checked); `flags` is a plain field.
+    let flags = unsafe { (*desc).flags };
+    flags & u64::from(crate::AV_PIX_FMT_FLAG_RGB) != 0
+}
+
 /// Returns the pixel height of video plane `plane` for `format`, or `None` if
 /// the format has no pixel descriptor.
 ///

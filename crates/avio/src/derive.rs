@@ -267,8 +267,9 @@ pub(crate) fn picture_head_steps(clip: &Clip, display_size: Option<(u32, u32)>) 
 ///
 /// First at the head of the picture, so every effect sees BT.709. The layer is
 /// already in the BT.709 matrix and the limited range (#1986), which is what the
-/// step is told it receives. A name `colorspace` does not take, and an HDR
-/// transfer, are refused by the render before this is reached.
+/// step is told it receives. A name `colorspace` does not take, an HDR transfer, and
+/// a source with alpha, of odd size or RGB, are refused by the export before this
+/// is reached.
 pub(crate) fn gamut_step(clip: &Clip) -> Option<FilterStep> {
     use ff_format::{ColorPrimaries, ColorTransfer};
     let primaries = clip
@@ -288,7 +289,9 @@ pub(crate) fn gamut_step(clip: &Clip) -> Option<FilterStep> {
                 ColorTransfer::Bt709 | ColorTransfer::Srgb | ColorTransfer::Unknown
             )
     };
-    if bt709(primaries, transfer) {
+    // PQ and HLG need tone mapping, which the export refuses; the preview, which
+    // has no such error, shows them unconverted.
+    if bt709(primaries, transfer) || matches!(transfer, ColorTransfer::Pq | ColorTransfer::Hlg) {
         return None;
     }
     let primaries = colorspace_primaries(primaries).unwrap_or("bt709");
