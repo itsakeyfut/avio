@@ -184,7 +184,7 @@ impl EffectPreset {
             return Err(PresetError::RawStep { index });
         }
         for file in preset.files() {
-            if is_remote_or_device(file) {
+            if is_unsafe_path(file) {
                 return Err(PresetError::UnsafePath {
                     path: file.to_string(),
                 });
@@ -235,9 +235,10 @@ pub enum PresetError {
         /// Position of the effect in the preset.
         index: usize,
     },
-    /// An effect names a file on a network share or a device, which checking for it
-    /// would already reach out to.
-    #[error("the preset names {path}, a network or device path")]
+    /// An effect names a path a shared preset may not: on a network share or a
+    /// device, which checking for it would already reach out to, or with a quote or
+    /// a control character, which the filter reads differently.
+    #[error("the preset names {path}, a path a shared preset may not use")]
     UnsafePath {
         /// The path as the preset gives it.
         path: String,
@@ -250,21 +251,32 @@ pub enum PresetError {
     },
 }
 
-/// Whether `path` is on a network share or names a device: `\\host\share`,
-/// `//host/share`, a verbatim UNC path or a device namespace path.
+/// Whether `path` is one a shared preset must not name: one with a quote or a
+/// control character, which the filter's option parser reads differently from the
+/// path checked here, and on Windows anything but a drive-qualified or relative
+/// path. That refuses network shares and device namespaces however they are
+/// spelled (`\\host\share`, `//host/share`, mixed separators, `\\?\UNC\`,
+/// `\\.\`, `\??\`), and a rooted path with no drive, which Windows can read as one.
 #[cfg(feature = "serde")]
-fn is_remote_or_device(path: &str) -> bool {
-    use std::path::{Component, Prefix};
-    if path.starts_with(r"\\") || path.starts_with("//") {
+fn is_unsafe_path(path: &str) -> bool {
+    if path.chars().any(|c| c == '\'' || c.is_control()) {
         return true;
     }
-    matches!(
-        std::path::Path::new(path).components().next(),
-        Some(Component::Prefix(p)) if matches!(
-            p.kind(),
-            Prefix::UNC(..) | Prefix::VerbatimUNC(..) | Prefix::DeviceNS(..)
-        )
-    )
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        let normal = path.replace('/', "\\");
+        if normal.starts_with("\\\\") || normal.starts_with("\\??\\") {
+            return true;
+        }
+        match std::path::Path::new(&normal).components().next() {
+            Some(Component::Prefix(p)) => !matches!(p.kind(), Prefix::Disk(_)),
+            Some(Component::RootDir) => true,
+            _ => false,
+        }
+    }
+    #[cfg(not(windows))]
+    false
 }
 
 /// `track` with every keyframe moved by `by`, later when `later`, else earlier.
@@ -516,16 +528,35 @@ mod tests {
             EffectPreset::load(&path),
             Err(PresetError::MissingFile { .. })
         ));
-        // A network path is refused before anything touches it.
-        let mut remote = preset.clone();
-        remote.effects.push(ClipEffect::new(EffectKind::Lut {
-            path: r"\\host\share\look.cube".to_string(),
-        }));
-        remote.save(&path).unwrap();
-        assert!(matches!(
-            EffectPreset::load(&path),
-            Err(PresetError::UnsafePath { .. })
-        ));
+        // A network or device path is refused before anything touches it, however
+        // it is spelled, and so is a quote the filter would read differently.
+        let mut refused = vec!["look'.cube"];
+        if cfg!(windows) {
+            refused.extend([
+                r"\\host\share\look.cube",
+                "//host/share/look.cube",
+                r"/\host\share\look.cube",
+                r"\/host/share/look.cube",
+                r"\\?\UNC\host\share\look.cube",
+                r"\??\UNC\host\share\look.cube",
+                r"\\.\device",
+                r"\rooted\look.cube",
+            ]);
+        }
+        for bad in refused {
+            let mut remote = preset.clone();
+            remote.effects.push(ClipEffect::new(EffectKind::Lut {
+                path: bad.to_string(),
+            }));
+            remote.save(&path).unwrap();
+            assert!(
+                matches!(
+                    EffectPreset::load(&path),
+                    Err(PresetError::UnsafePath { .. })
+                ),
+                "{bad}"
+            );
+        }
         // A raw filter step is refused unless the host trusts the file.
         let mut raw = preset.clone();
         raw.effects.push(ClipEffect::new(EffectKind::Raw {
