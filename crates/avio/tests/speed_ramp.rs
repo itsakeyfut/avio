@@ -95,6 +95,12 @@ fn render(t: Timeline, tag: &str) -> Option<(std::path::PathBuf, FileGuard)> {
             println!("Skipping {tag}: the graph could not be built here");
             None
         }
+        Err(TimelineError::Filter(FilterError::CompositionFailed { ref reason }))
+            if reason.contains("filter not found") =>
+        {
+            println!("Skipping {tag}: this build lacks a filter the composition needs: {reason}");
+            None
+        }
         Err(e) => panic!("{tag}: render failed: {e}"),
     }
 }
