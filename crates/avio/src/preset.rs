@@ -253,29 +253,36 @@ pub enum PresetError {
 
 /// Whether `path` is one a shared preset must not name: one with a quote, a control
 /// character or leading or trailing space, which the filter's option parser reads
-/// differently from the path checked here, and on Windows anything but a drive-qualified or relative
-/// path. That refuses network shares and device namespaces however they are
-/// spelled (`\\host\share`, `//host/share`, mixed separators, `\\?\UNC\`,
-/// `\\.\`, `\??\`), and a rooted path with no drive, which Windows can read as one.
+/// differently from the path checked here, or one a Windows host would reach out
+/// for (see [`is_windows_remote`]).
 #[cfg(feature = "serde")]
 fn is_unsafe_path(path: &str) -> bool {
-    if path.trim() != path || path.chars().any(|c| c == '\'' || c.is_control()) {
+    path.trim() != path
+        || path.chars().any(|c| c == '\'' || c.is_control())
+        || is_windows_remote(path)
+}
+
+/// On Windows, anything but a drive-qualified or relative path. That refuses
+/// network shares and device namespaces however they are spelled (`\\host\share`,
+/// `//host/share`, mixed separators, `\\?\UNC\`, `\\.\`, `\??\`), and a rooted
+/// path with no drive, which Windows can read as one.
+#[cfg(all(feature = "serde", windows))]
+fn is_windows_remote(path: &str) -> bool {
+    use std::path::{Component, Prefix};
+    let normal = path.replace('/', "\\");
+    if normal.starts_with("\\\\") || normal.starts_with("\\??\\") {
         return true;
     }
-    #[cfg(windows)]
-    {
-        use std::path::{Component, Prefix};
-        let normal = path.replace('/', "\\");
-        if normal.starts_with("\\\\") || normal.starts_with("\\??\\") {
-            return true;
-        }
-        match std::path::Path::new(&normal).components().next() {
-            Some(Component::Prefix(p)) => !matches!(p.kind(), Prefix::Disk(_)),
-            Some(Component::RootDir) => true,
-            _ => false,
-        }
+    match std::path::Path::new(&normal).components().next() {
+        Some(Component::Prefix(p)) => !matches!(p.kind(), Prefix::Disk(_)),
+        Some(Component::RootDir) => true,
+        _ => false,
     }
-    #[cfg(not(windows))]
+}
+
+/// No platform but Windows reads a path as a network share.
+#[cfg(all(feature = "serde", not(windows)))]
+fn is_windows_remote(_path: &str) -> bool {
     false
 }
 
