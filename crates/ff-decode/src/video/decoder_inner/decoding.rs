@@ -204,6 +204,9 @@ impl VideoDecoderInner {
             } else {
                 let mut frame = self.av_frame_to_video_frame(&self.frame)?;
                 frame.set_color_range(self.source_range());
+                frame.set_color_space(crate::shared::color_range::matrix_space(
+                    self.source_matrix(src_height),
+                ));
                 Ok(frame)
             }
         }

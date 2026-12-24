@@ -138,6 +138,11 @@ pub struct VideoLayer {
     /// record; `None` reads their own. Whichever it is, the layer is converted to the
     /// limited range the composition works in before anything else touches it.
     pub source_range: Option<ff_format::ColorRange>,
+    /// The YCbCr matrix a file or image source was encoded with. `Some` converts the
+    /// layer from it to BT.709, the matrix the composition and its output work in, in
+    /// the same step that converts the range (#1986). `None` leaves the values as they
+    /// are.
+    pub source_matrix: Option<ff_format::ColorSpace>,
 }
 
 /// Composes multiple video layers onto a solid-colour canvas.
@@ -348,6 +353,7 @@ mod tests {
         let result = MultiTrackComposer::new(0, 1080)
             .add_layer(VideoLayer {
                 source_range: None,
+                source_matrix: None,
                 source: LayerSource::File("clip.mp4".into()),
                 proxy: None,
                 x: AnimatedValue::Static(0.0),
@@ -369,6 +375,7 @@ mod tests {
         let result = MultiTrackComposer::new(1920, 0)
             .add_layer(VideoLayer {
                 source_range: None,
+                source_matrix: None,
                 source: LayerSource::File("clip.mp4".into()),
                 proxy: None,
                 x: AnimatedValue::Static(0.0),
@@ -399,6 +406,7 @@ mod tests {
         let result = MultiTrackComposer::new(1920, 1080)
             .add_layer(VideoLayer {
                 source_range: None,
+                source_matrix: None,
                 source: LayerSource::File("nonexistent_640x480.mp4".into()),
                 proxy: None,
                 x: AnimatedValue::Static(100.0),
@@ -438,6 +446,7 @@ mod tests {
         let result = MultiTrackComposer::new(1920, 1080)
             .add_layer(VideoLayer {
                 source_range: None,
+                source_matrix: None,
                 source: LayerSource::File("nonexistent.mp4".into()),
                 proxy: Some(ProxySource {
                     path: "nonexistent_proxy_quarter.mp4".into(),
@@ -472,6 +481,7 @@ mod tests {
         let result = MultiTrackComposer::new(1920, 1080)
             .add_layer(VideoLayer {
                 source_range: None,
+                source_matrix: None,
                 source: LayerSource::File("nonexistent.mp4".into()),
                 proxy: None,
                 x: AnimatedValue::Static(0.0),
@@ -500,6 +510,7 @@ mod tests {
         let result = MultiTrackComposer::new(1920, 1080)
             .add_layer(VideoLayer {
                 source_range: None,
+                source_matrix: None,
                 source: LayerSource::File("nonexistent.mp4".into()),
                 proxy: None,
                 x: AnimatedValue::Static(0.0),

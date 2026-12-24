@@ -39,7 +39,15 @@ pub(crate) struct SwsRgbaConverter {
     ctx: Option<ff_sys::ScaleContext>,
     /// Cached `(src_w, src_h, format, dst_w, dst_h, input range)` so a change of
     /// geometry or range rebuilds the context, which fixes both when it is set up.
-    cache_key: Option<(u32, u32, PixelFormat, u32, u32, ff_format::ColorRange)>,
+    cache_key: Option<(
+        u32,
+        u32,
+        PixelFormat,
+        u32,
+        u32,
+        ff_format::ColorRange,
+        ff_sys::SwsMatrix,
+    )>,
 }
 
 impl SwsRgbaConverter {
@@ -82,7 +90,17 @@ impl SwsRgbaConverter {
         }
         let fmt = frame.format();
         let range = frame.color_range();
-        let key = (src_w, src_h, fmt, dst_w, dst_h, range);
+        // The decoder resolves the matrix (override, tag, height) and tags the frame;
+        // a frame from elsewhere is read by the same height rule (#1986).
+        let matrix = match frame.color_space() {
+            ff_format::ColorSpace::Bt709 => ff_sys::SwsMatrix::Bt709,
+            ff_format::ColorSpace::Bt470bg | ff_format::ColorSpace::Smpte170m => {
+                ff_sys::SwsMatrix::Bt601
+            }
+            _ if src_h < 720 => ff_sys::SwsMatrix::Bt601,
+            _ => ff_sys::SwsMatrix::Bt709,
+        };
+        let key = (src_w, src_h, fmt, dst_w, dst_h, range, matrix);
 
         if self.cache_key.as_ref() != Some(&key) {
             let src_fmt = pixel_format_to_av(fmt);
@@ -96,7 +114,11 @@ impl SwsRgbaConverter {
                 dst_w as i32,
                 dst_h as i32,
                 dst_fmt,
-                ff_sys::swscale::scale_flags::FAST_BILINEAR,
+                // Exact rounding, as the decoder's own conversion uses, so the
+                // preview shows the colour the export writes (#1986).
+                ff_sys::swscale::scale_flags::FAST_BILINEAR
+                    | ff_sys::swscale::scale_flags::ACCURATE_RND
+                    | ff_sys::swscale::scale_flags::FULL_CHR_H_INT,
             ) {
                 Ok(mut ctx) => {
                     // A context reads every input as limited until told otherwise
@@ -110,6 +132,9 @@ impl SwsRgbaConverter {
                         log::warn!(
                             "input range not applied format={fmt:?} range={range:?} error={e}"
                         );
+                    }
+                    if let Err(e) = ctx.set_input_matrix(matrix) {
+                        log::warn!("matrix not applied format={fmt:?} matrix={matrix:?} error={e}");
                     }
                     self.ctx = Some(ctx);
                 }

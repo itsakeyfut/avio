@@ -83,6 +83,7 @@ fn one_clip_scene() -> Scene {
                 pitch: 0.0,
                 pan: AnimatedValue::Static(0.0),
                 source_range: None,
+                source_matrix: None,
                 frame_index_rate: None,
                 channel_route: None,
             }],

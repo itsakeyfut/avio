@@ -131,6 +131,9 @@ pub struct ScenePlacement {
     /// The colour range to read the source as, in place of what its file records;
     /// `None` reads the file's own.
     pub source_range: Option<ff_format::ColorRange>,
+    /// The YCbCr matrix to read the source with, in place of what its file records;
+    /// `None` reads the file's own, and an untagged file by its height (#1986).
+    pub source_matrix: Option<ff_format::ColorSpace>,
     /// Set to place the file's frames by index, frame `n` at `n / rate`, whatever
     /// its own timestamps; `in_point` and `out_point` are then on that clock and the
     /// sound is stretched to start and end with the picture (#1988).

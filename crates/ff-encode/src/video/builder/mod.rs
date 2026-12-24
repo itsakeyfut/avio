@@ -962,6 +962,7 @@ mod tests {
                 last_src_width: None,
                 last_src_height: None,
                 last_src_format: None,
+                output_matrix: ff_sys::SwsMatrix::Bt709,
                 two_pass: false,
                 pass1_codec_ctx: None,
                 buffered_frames: Vec::new(),

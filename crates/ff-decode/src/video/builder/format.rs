@@ -41,6 +41,16 @@ impl VideoDecoderBuilder {
         self.color_range = Some(range);
         self
     }
+
+    /// Reads the source's YCbCr values with `space`, in place of the matrix its
+    /// frames record. A converted frame is converted from that matrix. Without it a
+    /// frame's own tag is used, and an untagged frame is read as BT.601 below 720
+    /// lines and BT.709 from there (#1986). For a file whose tag is wrong.
+    #[must_use]
+    pub fn color_space(mut self, space: ff_format::ColorSpace) -> Self {
+        self.color_space = Some(space);
+        self
+    }
 }
 
 #[cfg(test)]

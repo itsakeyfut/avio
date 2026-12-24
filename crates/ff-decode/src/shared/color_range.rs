@@ -15,6 +15,48 @@ pub(crate) fn frame_color_range(frame: &ff_sys::Frame) -> ColorRange {
     }
 }
 
+/// The YCbCr matrix a frame's values are to be read with (#1986): `override_`,
+/// else the frame's tag, else the conventional assumption by height, BT.601 below
+/// 720 lines and BT.709 from there.
+///
+/// An override or tag naming a matrix libswscale cannot convert (BT.2020, `YCgCo`)
+/// falls through to the next rule.
+pub(crate) fn frame_matrix(
+    frame: &ff_sys::Frame,
+    override_: Option<ff_format::ColorSpace>,
+    height: u32,
+) -> ff_sys::SwsMatrix {
+    use ff_format::ColorSpace;
+    let named = |space: ColorSpace| match space {
+        ColorSpace::Bt709 => Some(ff_sys::SwsMatrix::Bt709),
+        ColorSpace::Bt470bg | ColorSpace::Smpte170m => Some(ff_sys::SwsMatrix::Bt601),
+        _ => None,
+    };
+    let tagged = match frame.colorspace() {
+        ff_sys::AVColorSpace_AVCOL_SPC_BT709 => Some(ff_sys::SwsMatrix::Bt709),
+        ff_sys::AVColorSpace_AVCOL_SPC_BT470BG | ff_sys::AVColorSpace_AVCOL_SPC_SMPTE170M => {
+            Some(ff_sys::SwsMatrix::Bt601)
+        }
+        _ => None,
+    };
+    override_
+        .and_then(named)
+        .or(tagged)
+        .unwrap_or(if height < 720 {
+            ff_sys::SwsMatrix::Bt601
+        } else {
+            ff_sys::SwsMatrix::Bt709
+        })
+}
+
+/// The tag for a matrix, as a frame carries it: BT.601 is written as SMPTE 170M.
+pub(crate) fn matrix_space(matrix: ff_sys::SwsMatrix) -> ff_format::ColorSpace {
+    match matrix {
+        ff_sys::SwsMatrix::Bt709 => ff_format::ColorSpace::Bt709,
+        ff_sys::SwsMatrix::Bt601 => ff_format::ColorSpace::Smpte170m,
+    }
+}
+
 /// Whether `fmt` is one of the full-range JPEG YUV formats.
 pub(crate) fn is_jpeg_format(fmt: AVPixelFormat) -> bool {
     fmt == ff_sys::AVPixelFormat_AV_PIX_FMT_YUVJ420P

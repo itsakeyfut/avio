@@ -591,6 +591,10 @@ impl ClipSource {
         if let Some(range) = clip.interpretation.color_range {
             builder = builder.color_range(range);
         }
+        // And the matrix, resolved by the render as the CPU route's is (#1986).
+        if let Some(space) = clip.interpretation.color_space {
+            builder = builder.color_space(space);
+        }
         let mut decoder = builder.build()?;
         // Eligibility guarantees a positive, finite rate, so the conform maths is well
         // defined; fall back to the timeline rate defensively.

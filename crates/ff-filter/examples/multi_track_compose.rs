@@ -85,6 +85,7 @@ fn main() {
     let mut video_graph = match MultiTrackComposer::new(args.width, args.height)
         .add_layer(VideoLayer {
             source_range: None,
+            source_matrix: None,
             source: LayerSource::File(args.base.clone()),
             proxy: None,
             x: AnimatedValue::Static(0.0),
@@ -99,6 +100,7 @@ fn main() {
         })
         .add_layer(VideoLayer {
             source_range: None,
+            source_matrix: None,
             source: LayerSource::File(args.overlay.clone()),
             proxy: None,
             x: AnimatedValue::Static(f64::from(overlay_x)),

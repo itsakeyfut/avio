@@ -33,7 +33,7 @@
 use std::fmt;
 
 use crate::error::FrameError;
-use crate::{ColorRange, PixelFormat, PooledBuffer, Timestamp};
+use crate::{ColorRange, ColorSpace, PixelFormat, PooledBuffer, Timestamp};
 
 mod planar;
 
@@ -83,6 +83,8 @@ pub struct VideoFrame {
     key_frame: bool,
     /// The range the YUV values were recorded in; `Unknown` until a decoder says.
     color_range: ColorRange,
+    /// The YCbCr matrix the values were encoded with; `Unknown` until a decoder says.
+    color_space: ColorSpace,
 }
 
 impl VideoFrame {
@@ -161,6 +163,7 @@ impl VideoFrame {
             timestamp,
             key_frame,
             color_range: ColorRange::Unknown,
+            color_space: ColorSpace::Unknown,
         })
     }
 
@@ -201,6 +204,7 @@ impl VideoFrame {
             timestamp: Timestamp::default(),
             key_frame: false,
             color_range: ColorRange::Unknown,
+            color_space: ColorSpace::Unknown,
         })
     }
 
@@ -291,6 +295,7 @@ impl VideoFrame {
             timestamp,
             key_frame: true,
             color_range: ColorRange::Unknown,
+            color_space: ColorSpace::Unknown,
         }
     }
 
@@ -435,6 +440,21 @@ impl VideoFrame {
     #[inline]
     pub fn set_color_range(&mut self, range: ColorRange) {
         self.color_range = range;
+    }
+
+    /// Returns the YCbCr matrix the frame's values were encoded with, as the decoder
+    /// that produced it resolved it, or [`ColorSpace::Unknown`] when nothing said. A
+    /// converter to RGB reads it to pick its coefficients (#1986).
+    #[must_use]
+    #[inline]
+    pub const fn color_space(&self) -> ColorSpace {
+        self.color_space
+    }
+
+    /// Sets the YCbCr matrix the frame's values were encoded with.
+    #[inline]
+    pub fn set_color_space(&mut self, space: ColorSpace) {
+        self.color_space = space;
     }
 
     /// Returns the number of planes in this frame.
@@ -733,6 +753,7 @@ impl fmt::Debug for VideoFrame {
             .field("timestamp", &self.timestamp)
             .field("key_frame", &self.key_frame)
             .field("color_range", &self.color_range)
+            .field("color_space", &self.color_space)
             .field("num_planes", &self.planes.len())
             .field(
                 "plane_sizes",
@@ -779,6 +800,7 @@ impl Default for VideoFrame {
             timestamp: Timestamp::default(),
             key_frame: false,
             color_range: ColorRange::Unknown,
+            color_space: ColorSpace::Unknown,
         }
     }
 }

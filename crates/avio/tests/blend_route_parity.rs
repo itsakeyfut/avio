@@ -38,7 +38,11 @@ const TOL_MEAN: f64 = 4.0;
 /// `ColorDodge` is `B / (1 - A)`, whose derivative at the fixture's colours is about
 /// 4.6 output levels per input level, so the one level the two routes differ on their
 /// inputs comes out as seven. `Freeze`, `HardOverlay` and `Multiply128` amplify the
-/// same way. Measured: 7, 7, 5 and 5.
+/// same way. `Reflect` is `A^2 / (1 - B)`, the same division, and `Xor` works on the
+/// bits of the levels, so one input level apart can be several output levels apart.
+/// Since every route converts with BT.709 (#1986), whose red and blue coefficients
+/// are larger than BT.601's, the two routes' inputs differ by a level more often.
+/// Measured: 7, 7, 5, 5, 5 and 5.
 const TOL_SENSITIVE: f64 = 8.0;
 
 /// The bound for one mode: wider only where the formula itself amplifies the input
@@ -48,7 +52,9 @@ fn tolerance(mode: BlendMode) -> f64 {
         BlendMode::ColorDodge
         | BlendMode::Freeze
         | BlendMode::HardOverlay
-        | BlendMode::Multiply128 => TOL_SENSITIVE,
+        | BlendMode::Multiply128
+        | BlendMode::Reflect
+        | BlendMode::Xor => TOL_SENSITIVE,
         _ => TOL_MEAN,
     }
 }

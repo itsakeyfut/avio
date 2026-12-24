@@ -606,6 +606,7 @@ pub(crate) fn video_layer(
     };
     VideoLayer {
         source_range: clip.interpretation.color_range,
+        source_matrix: clip.interpretation.color_space,
         source,
         proxy,
         x: transform.x,

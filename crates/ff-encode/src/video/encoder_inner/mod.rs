@@ -92,6 +92,10 @@ pub(super) struct VideoEncoderInner {
     /// Last source frame format (for SwsContext reuse optimization)
     pub(super) last_src_format: Option<AVPixelFormat>,
 
+    /// The YCbCr matrix an RGB frame is converted to YUV with: the stream's
+    /// colour-space tag when it names BT.601, else BT.709 (#1986).
+    pub(super) output_matrix: ff_sys::SwsMatrix,
+
     /// Whether two-pass encoding is active.
     pub(super) two_pass: bool,
 
@@ -212,6 +216,7 @@ impl VideoEncoderInner {
                 last_src_width: None,
                 last_src_height: None,
                 last_src_format: None,
+                output_matrix: output_matrix(config.color_space, config.video_height),
                 two_pass: config.two_pass,
                 pass1_codec_ctx: None,
                 buffered_frames: Vec::new(),
@@ -685,6 +690,20 @@ impl Drop for VideoEncoderInner {
 //         are created and destroyed on the same thread (via std::thread::spawn).
 unsafe impl Send for VideoEncoderInner {}
 
+/// The matrix RGB frames are written with (#1986): the one the stream is tagged
+/// with, and for an untagged stream the one every reader in the workspace assumes
+/// for it, BT.601 below 720 lines and BT.709 from there. A file this encoder writes
+/// is therefore read back with the matrix it was written in.
+fn output_matrix(tag: Option<ff_format::ColorSpace>, height: Option<u32>) -> ff_sys::SwsMatrix {
+    use ff_format::ColorSpace;
+    match tag {
+        Some(ColorSpace::Bt470bg | ColorSpace::Smpte170m) => ff_sys::SwsMatrix::Bt601,
+        Some(ColorSpace::Bt709) => ff_sys::SwsMatrix::Bt709,
+        _ if height.is_some_and(|h| h < 720) => ff_sys::SwsMatrix::Bt601,
+        _ => ff_sys::SwsMatrix::Bt709,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1134,6 +1153,7 @@ mod tests {
             last_src_width: None,
             last_src_height: None,
             last_src_format: None,
+            output_matrix: ff_sys::SwsMatrix::Bt709,
             two_pass: false,
             pass1_codec_ctx: None,
             buffered_frames: Vec::new(),
