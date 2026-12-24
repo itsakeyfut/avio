@@ -68,6 +68,36 @@ pub(crate) fn is_jpeg_format(fmt: AVPixelFormat) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn frame_matrix_should_prefer_the_override_then_the_tag_then_the_height() {
+        // Mutation: the tag winning over the override, or the boundary at 719/721
+        // lines, picks the other matrix in one of these.
+        use ff_format::ColorSpace;
+        use ff_sys::SwsMatrix::{Bt601, Bt709};
+        let mut f = ff_sys::Frame::new().expect("frame allocation should succeed");
+        f.set_colorspace(ff_sys::AVColorSpace_AVCOL_SPC_UNSPECIFIED);
+        assert_eq!(frame_matrix(&f, None, 719), Bt601, "untagged SD");
+        assert_eq!(frame_matrix(&f, None, 720), Bt709, "untagged HD");
+        f.set_colorspace(ff_sys::AVColorSpace_AVCOL_SPC_BT709);
+        assert_eq!(frame_matrix(&f, None, 480), Bt709, "a tag beats the height");
+        assert_eq!(
+            frame_matrix(&f, Some(ColorSpace::Smpte170m), 1080),
+            Bt601,
+            "an override beats the tag"
+        );
+        f.set_colorspace(ff_sys::AVColorSpace_AVCOL_SPC_BT2020_NCL);
+        assert_eq!(
+            frame_matrix(&f, None, 1080),
+            Bt709,
+            "an unconvertible tag falls through"
+        );
+        assert_eq!(
+            frame_matrix(&f, Some(ColorSpace::Bt2020Ncl), 480),
+            Bt601,
+            "and so does an unconvertible override"
+        );
+    }
+
     fn frame(format: AVPixelFormat, range: ff_sys::AVColorRange) -> ff_sys::Frame {
         let mut frame = ff_sys::Frame::new().expect("frame allocation should succeed");
         frame.set_format(format);

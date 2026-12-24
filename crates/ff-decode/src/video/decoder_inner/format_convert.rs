@@ -304,7 +304,12 @@ impl VideoDecoderInner {
 
             dst_frame.set_pts(self.frame.pts());
 
-            let video_frame = self.av_frame_to_video_frame(&dst_frame)?;
+            let mut video_frame = self.av_frame_to_video_frame(&dst_frame)?;
+            // A YUV output keeps the source's matrix, so it says which: a converter to
+            // RGB downstream (the preview's) reads it rather than guessing (#1986).
+            if Self::convert_pixel_format(dst_format).is_yuv() {
+                video_frame.set_color_space(crate::shared::color_range::matrix_space(matrix));
+            }
 
             Ok(video_frame)
         }

@@ -54,7 +54,8 @@ pub struct Interpretation {
     /// BT.709, the matrix the export is written and tagged in; without an override
     /// the file's tag is used, and an untagged file is read as BT.601 below 720 lines
     /// and BT.709 from there. [`ColorSpace::Bt709`], [`ColorSpace::Bt470bg`] and
-    /// [`ColorSpace::Smpte170m`] are accepted; the render refuses any other.
+    /// [`ColorSpace::Smpte170m`] are accepted; the render refuses any other, and the
+    /// preview, which reports no such error, reads it as no override.
     pub color_space: Option<ColorSpace>,
 }
 

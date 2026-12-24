@@ -181,7 +181,13 @@ fn previewed(t: &Timeline, cpu: bool) -> Option<[u8; 3]> {
     } else {
         TimelinePlayer::open(t)
     };
-    let (mut runner, handle) = opened.ok()?;
+    // Only the GPU preview may be absent, on a machine with no adapter; the CPU
+    // preview has to run, or a broken route would read as skipped.
+    let (mut runner, handle) = if cpu {
+        opened.expect("the CPU preview opens")
+    } else {
+        opened.ok()?
+    };
     if !cpu && !runner.has_gpu_compositor() {
         return None;
     }
@@ -192,8 +198,13 @@ fn previewed(t: &Timeline, cpu: bool) -> Option<[u8; 3]> {
         handle,
         seen: 0,
     }));
-    let _ = runner.run();
-    *out.lock().unwrap()
+    let ran = runner.run();
+    let sampled = *out.lock().unwrap();
+    if cpu {
+        ran.expect("the CPU preview runs");
+        assert!(sampled.is_some(), "the CPU preview delivered its frames");
+    }
+    sampled
 }
 
 fn assert_near(label: &str, got: [u8; 3], want: [u8; 3]) {
@@ -206,7 +217,9 @@ fn assert_near(label: &str, got: [u8; 3], want: [u8; 3]) {
     assert!(off <= TOLERANCE, "{label}: got {got:?}, wrote {want:?}");
 }
 
-/// Renders `clip` on every route that can run here and returns each route's colour.
+/// Renders `clip` on every route that can run here and returns each route's colour,
+/// empty where this build cannot export at all. Once the CPU export runs, the CPU
+/// preview must too; only the GPU routes may be missing.
 fn every_route(label: &str, clip: &Clip) -> Vec<(String, [u8; 3])> {
     let t = timeline(clip.clone());
     let mut got = Vec::new();
@@ -218,6 +231,10 @@ fn every_route(label: &str, clip: &Clip) -> Vec<(String, [u8; 3])> {
     ] {
         match colour {
             Some(c) => got.push((format!("{label} {route}"), c)),
+            None if route == "export cpu" => {
+                println!("Skipping {label}: this build cannot export");
+                return Vec::new();
+            }
             None => println!("{label}: {route} skipped"),
         }
     }
@@ -283,6 +300,36 @@ fn a_matrix_no_route_can_convert_should_be_refused() {
     let result = timeline(clip).render_forcing_cpu(&out, EncoderConfig::builder().build());
     assert!(
         matches!(result, Err(TimelineError::SourceUnusable { .. })),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn an_output_matrix_other_than_bt709_should_be_refused() {
+    // Every route writes BT.709; a BT.601 tag would mislabel the CPU route's values
+    // while the encoder converted the GPU route's. Mutation: no check lets the two
+    // exports disagree.
+    let Some((src, _g)) = source("tag", Some(ColorSpace::Bt709)) else {
+        return;
+    };
+    let out = test_output_path("ycbcr_tag.mp4");
+    let _g2 = FileGuard::new(out.clone());
+    let config = EncoderConfig::builder()
+        .color(
+            ff_format::ColorPrimaries::Bt709,
+            ff_format::ColorTransfer::Bt709,
+            ColorSpace::Smpte170m,
+            ff_format::ColorRange::Limited,
+        )
+        .build();
+    let result = timeline(Clip::new(&src)).render_forcing_cpu(&out, config);
+    assert!(
+        matches!(
+            result,
+            Err(TimelineError::Encode(
+                ff_encode::EncodeError::InvalidConfig { .. }
+            ))
+        ),
         "{result:?}"
     );
 }

@@ -26,7 +26,6 @@ use crate::graph::types::{DrawTextOptions, Rgb, ScaleAlgorithm};
 use super::multi_track_composer::{LayerSource, VideoLayer};
 use super::multi_track_mixer::AudioTrack;
 
-/// The `setparams` name for a range, or `None` for one that names nothing.
 /// Makes every converter the graph inserts on its own read and write YUV as BT.709,
 /// the matrix each layer is converted to, with exact rounding (#1986). Without it
 /// libavfilter's converters use BT.601, so a blend or an effect that needs RGB or
@@ -36,15 +35,21 @@ use super::multi_track_mixer::AudioTrack;
 ///
 /// `graph` is a live graph from `avfilter_graph_alloc` that has not been configured.
 unsafe fn use_bt709_converters(graph: *mut ff_sys::AVFilterGraph) {
-    // SAFETY: `graph` is live (the caller's contract). `scale_sws_opts` is one of the
-    // graph's string options, so `avfilter_graph_free` releases it through
-    // `av_opt_free`, which frees with `av_free`, matching `av_strdup`. A null result
-    // (no memory) leaves the default converters, which is not unsafe.
-    unsafe {
-        (*graph).scale_sws_opts = ff_sys::av_strdup(
+    // SAFETY: `graph` is live (the caller's contract) and begins with its AVClass, so
+    // it is an AVOptions object. `av_opt_set` copies the value into the graph's
+    // `scale_sws_opts` string option, which `avfilter_graph_free` releases; both
+    // strings are static and NUL-terminated.
+    let ret = unsafe {
+        ff_sys::av_opt_set(
+            graph.cast(),
+            c"scale_sws_opts".as_ptr(),
             c"in_color_matrix=bt709:out_color_matrix=bt709:flags=accurate_rnd+full_chroma_int"
                 .as_ptr(),
-        );
+            0,
+        )
+    };
+    if ret < 0 {
+        log::warn!("graph converters left at BT.601 code={ret}");
     }
 }
 
@@ -57,6 +62,7 @@ fn matrix_token(space: ff_format::ColorSpace) -> Option<&'static str> {
     }
 }
 
+/// The `setparams` name for a range, or `None` for one that names nothing.
 fn range_token(range: ff_format::ColorRange) -> Option<&'static str> {
     match range {
         ff_format::ColorRange::Limited => Some("tv"),

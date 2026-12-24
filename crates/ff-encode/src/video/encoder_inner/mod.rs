@@ -709,6 +709,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn output_matrix_should_follow_the_tag_then_the_height() {
+        // The matrix every reader assumes for the file the encoder writes (#1986).
+        // Mutation: the untagged default fixed at BT.709 writes an SD file in a
+        // matrix its readers do not assume.
+        use ff_format::ColorSpace;
+        use ff_sys::SwsMatrix::{Bt601, Bt709};
+        assert_eq!(
+            output_matrix(Some(ColorSpace::Smpte170m), Some(1080)),
+            Bt601
+        );
+        assert_eq!(output_matrix(Some(ColorSpace::Bt709), Some(480)), Bt709);
+        assert_eq!(output_matrix(None, Some(719)), Bt601);
+        assert_eq!(output_matrix(None, Some(720)), Bt709);
+        assert_eq!(output_matrix(Some(ColorSpace::Bt2020Ncl), Some(480)), Bt601);
+    }
+
+    #[test]
     fn test_h264_encoder_candidates_auto() {
         let inner = create_dummy_encoder_inner();
         let candidates = inner.select_h264_encoder_candidates(crate::HardwareEncoder::Auto);
