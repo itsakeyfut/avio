@@ -75,9 +75,13 @@ pub fn silence_cut_regions(
     let footprint_end = clip_footprint(c).map(|f| c.offset + f);
     let to_timeline = |source: Duration| -> Option<Duration> {
         let elapsed = source.checked_sub(in_point)?;
-        Duration::try_from_secs_f64(elapsed.as_secs_f64() / speed)
-            .ok()
-            .map(|d| c.offset + d)
+        // A ramp is mapped through its curve, not its mean rate (#1874).
+        let secs = if c.speed_track.is_some() {
+            c.timeline_elapsed(elapsed.as_secs_f64())
+        } else {
+            elapsed.as_secs_f64() / speed
+        };
+        Duration::try_from_secs_f64(secs).ok().map(|d| c.offset + d)
     };
 
     let mut regions: Vec<Range<Duration>> = Vec::new();
@@ -191,6 +195,26 @@ mod tests {
         let (t, c) = one_clip(clip);
         let r = silence_cut_regions(&t, c, &[silence(14.0, 18.0)], &RAW).unwrap();
         assert_eq!(r, vec![secs(8.0)..secs(16.0)]);
+    }
+
+    #[test]
+    fn regions_should_map_source_time_through_a_speed_ramp() {
+        // From 1x to 2x over 2 s: after t seconds the clip has consumed t + t^2/4 of
+        // source, so silence at source 0.5..1.5 s sits at about 0.449..1.162 s.
+        // Mutation: the mean rate puts it at 0.300..0.900 s.
+        use ff_filter::{AnimationTrack, Easing, Keyframe};
+        let ramp = AnimationTrack::new()
+            .push(Keyframe::new(Duration::ZERO, 1.0, Easing::Linear))
+            .push(Keyframe::new(secs(2.0), 2.0, Easing::Linear));
+        let (t, c) = one_clip(
+            Clip::new("talk.wav")
+                .trim(Duration::ZERO, secs(5.0))
+                .with_speed_track(ramp),
+        );
+        let r = silence_cut_regions(&t, c, &[silence(0.5, 1.5)], &RAW).unwrap();
+        let (start, end) = (r[0].start.as_secs_f64(), r[0].end.as_secs_f64());
+        assert!((start - (6f64.sqrt() - 2.0)).abs() < 1e-3, "{start}");
+        assert!((end - (10f64.sqrt() - 2.0)).abs() < 1e-3, "{end}");
     }
 
     #[test]

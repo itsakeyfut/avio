@@ -803,7 +803,7 @@ pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditErr
             let group = c.group;
             // The addressed clip takes what the caller asked for, unclamped; only
             // the members it carries are clamped to what they can hold.
-            c.in_point = *in_point;
+            set_in_point(c, *in_point);
             c.out_point = *out_point;
             if let Some(g) = group {
                 for member in collect_group_ids(&next, g) {
@@ -812,7 +812,7 @@ pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditErr
                     }
                     if let Some(m) = find_clip_mut(&mut next, member) {
                         let (new_in, new_out) = trimmed_edges(m, d_in, d_out);
-                        m.in_point = new_in;
+                        set_in_point(m, new_in);
                         m.out_point = new_out;
                     }
                 }
@@ -1699,10 +1699,38 @@ fn trimmed_edges(
     (new_in, new_out)
 }
 
+/// Moves `clip`'s in-point to `in_point`, and a speed curve with it (#1874).
+///
+/// The curve is anchored at the clip's start, so cutting the head away would replay
+/// the curve on later material. It is cut where the removed source ended, the way a
+/// split cuts it, so the material kept plays at the speeds it had. Extending the head
+/// moves the curve later by the time the new material takes at the curve's first rate.
+fn set_in_point(clip: &mut Clip, in_point: Option<Duration>) {
+    let old = clip.in_point.unwrap_or(Duration::ZERO).as_secs_f64();
+    let new = in_point.unwrap_or(Duration::ZERO).as_secs_f64();
+    if clip.speed_track.is_some() && (new - old).abs() > 0.0 {
+        let by = signed_timeline(clip, new - old);
+        let track = clip.speed_track.take().unwrap_or_default();
+        clip.speed_track = Duration::try_from_secs_f64(by.abs()).ok().map(|d| {
+            if by > 0.0 {
+                crate::time_remap::curve_from(&track, d)
+            } else {
+                crate::preset::moved(&track, d, true)
+            }
+        });
+    }
+    clip.in_point = in_point;
+}
+
 /// The timeline time a ramped clip takes to consume `source` seconds from its start,
-/// negative for a negative change.
+/// negative for a negative change. Material before the start plays at the curve's
+/// first rate, as a curve holds its first value before its first keyframe.
 fn signed_timeline(clip: &Clip, source: f64) -> f64 {
-    clip.timeline_elapsed(source.abs()).copysign(source)
+    if source >= 0.0 {
+        return clip.timeline_elapsed(source);
+    }
+    let first = clip.source_elapsed(1e-6) / 1e-6;
+    -(source.abs() / first.max(crate::MIN_SPEED))
 }
 
 /// [`trimmed_edges`] for a member with a speed curve: each timeline delta is turned
@@ -1749,7 +1777,7 @@ fn ripple_trim_one(
     };
     let clip_offset = clips[idx].offset;
     let old_footprint = clip_footprint(&clips[idx]);
-    clips[idx].in_point = in_point;
+    set_in_point(&mut clips[idx], in_point);
     clips[idx].out_point = out_point;
     let new_footprint = clip_footprint(&clips[idx]);
     // Shift later same-track clips by the change in footprint: shrink pulls them
@@ -2144,7 +2172,12 @@ fn split_clip(orig: &Clip, at: Duration) -> Option<(Clip, Clip)> {
     right.speed_track = orig
         .speed_track
         .as_ref()
-        .map(|t| crate::preset::moved(t, elapsed, false));
+        .map(|t| crate::time_remap::curve_from(t, elapsed));
+    // The left half's length is read off its source span, so it needs the in-point
+    // an untrimmed clip leaves unset.
+    if orig.speed_track.is_some() {
+        left.in_point = Some(in_pt);
+    }
 
     Some((left, right))
 }
@@ -4528,6 +4561,123 @@ mod tests {
             (total.as_secs_f64() - 3.0).abs() < 1e-6,
             "the halves keep the length"
         );
+    }
+
+    fn ramp_1x_to_2x_over_1s() -> ff_filter::AnimationTrack<f64> {
+        use ff_filter::{AnimationTrack, Easing, Keyframe};
+        AnimationTrack::new()
+            .push(Keyframe::new(Duration::ZERO, 1.0, Easing::Linear))
+            .push(Keyframe::new(Duration::from_secs(1), 2.0, Easing::Linear))
+    }
+
+    #[test]
+    fn a_head_trim_should_keep_the_speeds_of_the_material_a_ramp_keeps() {
+        // 5 s of source ramping 1x to 2x over 1 s lasts 1 + 3.5 / 2 = 2.75 s. Cutting
+        // the first 1.5 s of source, which the curve took 1 s to play, leaves 3.5 s at
+        // 2x: 1.75 s. A grouped unramped clip moves its in-point by the same 1 s and
+        // lasts as long. Mutation: a curve left anchored replays the ramp on the kept
+        // material, 2.0 s, and the pair falls out of step.
+        let t = Timeline::builder()
+            .canvas(1920, 1080)
+            .frame_rate(30.into())
+            .video_track(vec![
+                Clip::new("v.mp4")
+                    .trim(Duration::ZERO, Duration::from_secs(5))
+                    .with_speed_track(ramp_1x_to_2x_over_1s()),
+            ])
+            .audio_track(vec![
+                Clip::new("a.wav").trim(Duration::ZERO, Duration::from_millis(2_750)),
+            ])
+            .build()
+            .unwrap();
+        let (v, a) = (
+            t.video_tracks()[0].clips[0].id,
+            t.audio_tracks()[0].clips[0].id,
+        );
+        let t = apply(&t, &Command::GroupClips { clips: vec![v, a] }).unwrap();
+        let out = apply(
+            &t,
+            &Command::TrimClip {
+                clip: v,
+                in_point: Some(Duration::from_millis(1_500)),
+                out_point: Some(Duration::from_secs(5)),
+            },
+        )
+        .unwrap();
+        let video = &out.video_tracks()[0].clips[0];
+        let audio = &out.audio_tracks()[0].clips[0];
+        let (vf, af) = (
+            clip_footprint(video).unwrap(),
+            clip_footprint(audio).unwrap(),
+        );
+        assert!((vf.as_secs_f64() - 1.75).abs() < 1e-6, "video {vf:?}");
+        assert!((af.as_secs_f64() - 1.75).abs() < 1e-6, "audio {af:?}");
+        let curve = video.speed_track.as_ref().unwrap();
+        assert!((curve.value_at(Duration::ZERO) - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn split_clip_should_give_an_untrimmed_ramps_left_half_its_length() {
+        // An untrimmed clip has no in-point; its left half must still count its length
+        // from the start of the file. Mutation: leaving the in-point unset gives the
+        // left half no source span, so its rate falls back to the curve's start.
+        let t = Timeline::builder()
+            .canvas(1920, 1080)
+            .frame_rate(30.into())
+            .video_track(vec![
+                Clip::new("v.mp4").with_speed_track(ramp_1x_to_2x_over_1s()),
+            ])
+            .build()
+            .unwrap();
+        let v = t.video_tracks()[0].clips[0].id;
+        let out = apply(
+            &t,
+            &Command::SplitClip {
+                clip: v,
+                at: Duration::from_millis(500),
+            },
+        )
+        .unwrap();
+        let left = &out.video_tracks()[0].clips[0];
+        assert_eq!(left.in_point, Some(Duration::ZERO));
+        let f = clip_footprint(left).unwrap();
+        assert!((f.as_secs_f64() - 0.5).abs() < 1e-6, "{f:?}");
+    }
+
+    #[test]
+    fn split_clip_should_keep_the_length_of_an_eased_ramp() {
+        // Cut inside an eased segment, the halves together last as long as the whole.
+        // Mutation: moving the keyframes restarts the easing and adds up to 30 ms.
+        use ff_filter::{AnimationTrack, Easing, Keyframe};
+        let eased = AnimationTrack::new()
+            .push(Keyframe::new(Duration::ZERO, 1.0, Easing::EaseIn))
+            .push(Keyframe::new(Duration::from_secs(1), 2.0, Easing::Linear));
+        let t = Timeline::builder()
+            .canvas(1920, 1080)
+            .frame_rate(30.into())
+            .video_track(vec![
+                Clip::new("v.mp4")
+                    .trim(Duration::ZERO, Duration::from_secs(5))
+                    .with_speed_track(eased),
+            ])
+            .build()
+            .unwrap();
+        let whole = clip_footprint(&t.video_tracks()[0].clips[0]).unwrap();
+        let v = t.video_tracks()[0].clips[0].id;
+        for ms in [250, 500, 750] {
+            let out = apply(
+                &t,
+                &Command::SplitClip {
+                    clip: v,
+                    at: Duration::from_millis(ms),
+                },
+            )
+            .unwrap();
+            let c = &out.video_tracks()[0].clips;
+            let sum = clip_footprint(&c[0]).unwrap() + clip_footprint(&c[1]).unwrap();
+            let gap = (sum.as_secs_f64() - whole.as_secs_f64()).abs();
+            assert!(gap < 1e-3, "cut at {ms} ms: {sum:?} against {whole:?}");
+        }
     }
 
     #[test]

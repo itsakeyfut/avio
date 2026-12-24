@@ -1281,6 +1281,18 @@ pub(crate) fn sound_on_index_clock(clip: &Clip) -> std::borrow::Cow<'_, Clip> {
     stretched.in_point = Some(own(clip.in_point.unwrap_or_default()));
     stretched.out_point = clip.out_point.map(own);
     stretched.speed = clip.speed * k;
+    // A ramp ignores `speed`, so its curve carries the same compensation.
+    stretched.speed_track = clip.speed_track.as_ref().map(|t| {
+        t.keyframes()
+            .iter()
+            .fold(ff_filter::AnimationTrack::new(), |out, kf| {
+                out.push(ff_filter::Keyframe::new(
+                    kf.timestamp,
+                    kf.value * k,
+                    kf.easing.clone(),
+                ))
+            })
+    });
     std::borrow::Cow::Owned(stretched)
 }
 

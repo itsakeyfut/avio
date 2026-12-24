@@ -780,22 +780,43 @@ fn retime_points(clip: &Clip) -> Option<Vec<(f64, f64)>> {
 /// A ramped clip's audio tempo over the mix's output time: the curve's rate times
 /// the reinterpretation factor, moved to the clip's offset (#1874).
 fn tempo_track(clip: &Clip) -> Option<AnimationTrack<f64>> {
+    const PIECES: u32 = 32;
     let track = clip.speed_track.as_ref().filter(|t| !t.is_empty())?;
     let factor = clip.interpretation.frame_rate.map_or(1.0, |o| o.factor());
-    // Clamped as well as checked by the render (`check_speed_ramp`): `atempo` is not
-    // safe above 2.0, so the value that reaches it is bounded here too.
-    let scaled = track
-        .keyframes()
-        .iter()
-        .fold(AnimationTrack::new(), |t, kf| {
-            let v = kf.value * factor;
-            let v = if v.is_finite() {
-                v.clamp(0.5, 2.0)
-            } else {
-                1.0
-            };
-            t.push(ff_filter::Keyframe::new(kf.timestamp, v, kf.easing.clone()))
-        });
+    // Baked into dense linear pieces, each clamped to the range `atempo` is safe in.
+    // The render refuses a curve that leaves it (`check_speed_ramp`), but what reaches
+    // the filter is bounded here whatever the check misses: linear interpolation
+    // between two values in range stays in range, which an eased segment between
+    // clamped keyframes does not, and the samples are read through `value_at`, the
+    // reading the render itself makes, so an unordered track cannot differ.
+    let tempo = |t: Duration| {
+        let v = track.value_at(t) * factor;
+        if v.is_finite() {
+            v.clamp(0.5, 2.0)
+        } else {
+            1.0
+        }
+    };
+    let mut times: Vec<Duration> = track.keyframes().iter().map(|kf| kf.timestamp).collect();
+    times.sort();
+    times.dedup();
+    let mut baked = vec![Duration::ZERO];
+    for pair in times.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        baked.extend((0..PIECES).map(|k| {
+            a + b
+                .saturating_sub(a)
+                .mul_f64(f64::from(k) / f64::from(PIECES))
+        }));
+        // The value just before a keyframe, so a held step stays a step.
+        baked.push(b.saturating_sub(Duration::from_nanos(1)));
+    }
+    baked.extend(times.last());
+    baked.sort();
+    baked.dedup();
+    let scaled = baked.into_iter().fold(AnimationTrack::new(), |t, at| {
+        t.push(Keyframe::new(at, tempo(at), ff_filter::Easing::Linear))
+    });
     Some(crate::preset::moved(&scaled, clip.offset, true))
 }
 

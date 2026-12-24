@@ -249,3 +249,29 @@ fn a_short_spike_between_samples_should_still_be_refused() {
         "{err}"
     );
 }
+
+#[test]
+fn a_ramp_placed_later_should_retime_from_its_own_start() {
+    // A ramp at 2 s ends its sound at 3.25 s: the curve runs in the clip's own time
+    // and the tempo is moved to its offset. Mutation: a tempo left at timeline zero
+    // has run its ramp before the clip starts and plays it all at 2x, ending at 3.0 s.
+    let wav = test_output_path("speed_ramp_offset_tone.wav");
+    let _w = FileGuard::new(wav.clone());
+    write_tone_wav(&wav, 48_000, 2, 16, 2.0);
+    let t = Timeline::builder()
+        .canvas(64, 64)
+        .frame_rate(30.into())
+        .audio_track(vec![
+            Clip::new(&wav)
+                .trim(Duration::ZERO, Duration::from_secs(2))
+                .offset(Duration::from_secs(2))
+                .with_speed_track(ramp()),
+        ])
+        .build()
+        .unwrap();
+    let Some((out, _o)) = render(t, "offset") else {
+        return;
+    };
+    let end = last_sound_secs(&out, 0.05).expect("the tone is heard");
+    assert!((end - 3.25).abs() < 0.06, "sound ends at {end:.3} s");
+}

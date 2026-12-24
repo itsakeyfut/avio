@@ -1271,7 +1271,11 @@ impl Clip {
     pub fn playback_rate(&self) -> f64 {
         let factor = self.interpretation.frame_rate.map_or(1.0, |o| o.factor());
         if let Some(map) = self.rate_map() {
-            let source = self.duration().map(|d| d.as_secs_f64());
+            // An unset in-point is the start of the file, as everywhere else.
+            let source = self
+                .out_point
+                .and_then(|o| o.checked_sub(self.in_point.unwrap_or(Duration::ZERO)))
+                .map(|d| d.as_secs_f64());
             let mean = match source {
                 Some(s) if s > 0.0 => s / map.timeline_at(s),
                 _ => map.source_at(1e-6) / 1e-6,

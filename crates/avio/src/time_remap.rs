@@ -11,7 +11,9 @@
 //! other reads [`RateMap`], so the edit path, the export and the preview cannot
 //! disagree on where a clip ends.
 
-use ff_filter::AnimationTrack;
+use std::time::Duration;
+
+use ff_filter::{AnimationTrack, Easing, Keyframe};
 
 use crate::clip::MIN_SPEED;
 
@@ -35,13 +37,19 @@ impl RateMap {
     /// rate multiplied by `factor` (the frame-rate reinterpretation) and floored at
     /// [`MIN_SPEED`], as a constant speed is.
     pub(crate) fn new(track: &AnimationTrack<f64>, factor: f64) -> Self {
-        let rate = |t: f64| {
-            let r = track.value_at(std::time::Duration::from_secs_f64(t.max(0.0))) * factor;
+        let clean = |r: f64| {
             if r.is_finite() {
                 r.max(MIN_SPEED)
             } else {
                 MIN_SPEED
             }
+        };
+        let rate = |t: f64| clean(track.value_at(Duration::from_secs_f64(t.max(0.0))) * factor);
+        // The rate just before `t`. A keyframe's value starts at its timestamp, so a
+        // held segment's end read at the timestamp itself would take the next value.
+        let rate_before = |t: f64| {
+            let at = Duration::from_secs_f64(t.max(0.0)).saturating_sub(Duration::from_nanos(1));
+            clean(track.value_at(at) * factor)
         };
         let mut breaks: Vec<f64> = track
             .keyframes()
@@ -56,7 +64,7 @@ impl RateMap {
             let step = (end - start) / f64::from(PIECES_PER_SEGMENT);
             for i in 0..PIECES_PER_SEGMENT {
                 let (a, b) = (start + step * f64::from(i), start + step * f64::from(i + 1));
-                let area = (b - a) / 6.0 * (rate(a) + 4.0 * rate(a.midpoint(b)) + rate(b));
+                let area = (b - a) / 6.0 * (rate(a) + 4.0 * rate(a.midpoint(b)) + rate_before(b));
                 let last = points.last().map_or(0.0, |p| p.1);
                 points.push((b, last + area));
             }
@@ -110,11 +118,46 @@ impl RateMap {
     }
 }
 
+/// The part of `track` from `by` on, moved to start at zero: the curve the right
+/// half of a cut at `by` plays.
+///
+/// A linear or held segment crossing the cut is cut exactly by moving its keyframes.
+/// An eased one is not, because its easing would restart at the cut, so the rest of
+/// that segment is resampled into linear pieces that follow the original curve.
+pub(crate) fn curve_from(track: &AnimationTrack<f64>, by: Duration) -> AnimationTrack<f64> {
+    const RESAMPLE: u32 = 32;
+    let keyframes = track.keyframes();
+    let next = keyframes.iter().position(|kf| kf.timestamp > by);
+    let crossing = next
+        .and_then(|i| i.checked_sub(1))
+        .map(|i| &keyframes[i])
+        .filter(|kf| !matches!(kf.easing, Easing::Linear | Easing::Hold));
+    let (Some(_), Some(i)) = (crossing, next) else {
+        return crate::preset::moved(track, by, false);
+    };
+    let end = keyframes[i].timestamp;
+    let span = end.saturating_sub(by);
+    let mut out = AnimationTrack::new();
+    for k in 0..RESAMPLE {
+        let into = span.mul_f64(f64::from(k) / f64::from(RESAMPLE));
+        out = out.push(Keyframe::new(
+            into,
+            track.value_at(by + into),
+            Easing::Linear,
+        ));
+    }
+    keyframes[i..].iter().fold(out, |t, kf| {
+        t.push(Keyframe::new(
+            kf.timestamp.saturating_sub(by),
+            kf.value,
+            kf.easing.clone(),
+        ))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ff_filter::{Easing, Keyframe};
-    use std::time::Duration;
 
     fn ramp(from: f64, to: f64, over: f64) -> AnimationTrack<f64> {
         AnimationTrack::new()
@@ -143,6 +186,41 @@ mod tests {
         let map = RateMap::new(&ramp(0.5, 4.0, 1.5), 1.0);
         for s in [0.0, 0.1, 0.7, 1.9, 4.2, 9.0] {
             assert!((map.source_at(map.timeline_at(s)) - s).abs() < 1e-9, "{s}");
+        }
+    }
+
+    #[test]
+    fn a_held_segment_should_consume_its_held_rate_to_its_end() {
+        // Held at 1x for 60 s, then 2x. Mutation: reading the segment's end at the
+        // next keyframe's timestamp adds 60 / 32 / 6 s of source.
+        let hold = AnimationTrack::new()
+            .push(Keyframe::new(Duration::ZERO, 1.0, Easing::Hold))
+            .push(Keyframe::new(Duration::from_secs(60), 2.0, Easing::Hold));
+        let map = RateMap::new(&hold, 1.0);
+        assert!(
+            (map.source_at(60.0) - 60.0).abs() < 1e-6,
+            "{}",
+            map.source_at(60.0)
+        );
+        assert!((map.source_at(61.0) - 62.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_curve_cut_inside_an_eased_segment_should_keep_its_rates() {
+        // Mutation: moving the keyframes restarts the easing at the cut.
+        let eased = AnimationTrack::new()
+            .push(Keyframe::new(Duration::ZERO, 1.0, Easing::EaseIn))
+            .push(Keyframe::new(Duration::from_secs(1), 2.0, Easing::Linear));
+        let cut = Duration::from_millis(500);
+        let rest = curve_from(&eased, cut);
+        for ms in [0u64, 100, 250, 400, 600] {
+            let t = Duration::from_millis(ms);
+            let want = eased.value_at(cut + t);
+            assert!(
+                (rest.value_at(t) - want).abs() < 2e-3,
+                "{ms} ms: {} vs {want}",
+                rest.value_at(t)
+            );
         }
     }
 
