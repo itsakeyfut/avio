@@ -55,6 +55,9 @@ pub enum ClipSource {
     Text(TextSpec),
     /// A generated solid-color fill.
     Solid(Color),
+    /// A vector shape, drawn at canvas resolution (#1906). Like `Text` and `Solid`
+    /// it has no end of its own and needs an out-point.
+    Shape(ff_format::ShapeSpec),
 }
 
 impl ClipSource {
@@ -72,7 +75,10 @@ impl ClipSource {
     pub const fn serves_track_kind(&self, kind: TrackKind) -> bool {
         !matches!(
             (self, kind),
-            (Self::Text(_) | Self::Solid(_), TrackKind::Audio)
+            (
+                Self::Text(_) | Self::Solid(_) | Self::Shape(_),
+                TrackKind::Audio
+            )
         )
     }
 }
@@ -426,6 +432,13 @@ impl Clip {
         Self::from_source(ClipSource::Solid(color))
     }
 
+    /// A clip that draws `shape`, in canvas pixels (#1906). Give it an out-point, as
+    /// for any generated source.
+    #[must_use]
+    pub fn shape(shape: ff_format::ShapeSpec) -> Self {
+        Self::from_source(ClipSource::Shape(shape))
+    }
+
     /// Returns the source file path when this clip is backed by a file, or `None`
     /// for a generated ([`Text`](ClipSource::Text)/[`Solid`](ClipSource::Solid))
     /// source.
@@ -433,7 +446,7 @@ impl Clip {
     pub fn source_path(&self) -> Option<&Path> {
         match &self.source {
             ClipSource::File(path) => Some(path.as_path()),
-            ClipSource::Text(_) | ClipSource::Solid(_) => None,
+            ClipSource::Text(_) | ClipSource::Solid(_) | ClipSource::Shape(_) => None,
         }
     }
 

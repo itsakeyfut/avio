@@ -100,6 +100,11 @@ impl TimelinePlayer {
         // its override (#2015). The conversion is a raw filter step, which the GPU
         // compositor does not map, so such a layer takes the CPU path.
         let timeline = &crate::timeline::with_resolved_gamut(timeline);
+        // A shape plays as the still the export composites, written now (#1906).
+        crate::shape::write_stills(timeline).map_err(|e| PreviewError::Ffmpeg {
+            code: -1,
+            message: e.to_string(),
+        })?;
         let (mut runner, handle) =
             ScenePlayer::open_with_audio(&timeline.to_scene(), sample_rate, channels)?;
         let gpu_attached = Self::attach_gpu_compositor(&mut runner, force_cpu);

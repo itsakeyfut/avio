@@ -61,9 +61,10 @@ pub use ff_format::{
     ChannelLayout, ChapterInfo, ChapterInfoBuilder, Color, ColorPrimaries, ColorRange, ColorSpace,
     ColorTransfer, ContainerInfo, ContainerInfoBuilder, ErrorSeverity, FieldOrder, FormatError,
     FrameError, Hdr10Metadata, MasteringDisplay, MediaError, MediaInfo, MediaInfoBuilder,
-    NetworkOptions, PixelFormat, Rational, SampleFormat, SubtitleCodec, SubtitleStreamInfo,
-    SubtitleStreamInfoBuilder, Tempo, TempoError, TextSpec, TextStyle, Timecode, TimecodeError,
-    Timestamp, VideoCodec, VideoFrame, VideoStreamInfo, VideoStreamInfoBuilder,
+    NetworkOptions, PixelFormat, Rational, SampleFormat, ShapeKind, ShapeSpec, SubtitleCodec,
+    SubtitleStreamInfo, SubtitleStreamInfoBuilder, Tempo, TempoError, TextSpec, TextStyle,
+    Timecode, TimecodeError, Timestamp, VideoCodec, VideoFrame, VideoStreamInfo,
+    VideoStreamInfoBuilder,
 };
 
 // probe (media metadata)
@@ -134,6 +135,7 @@ mod marker;
 mod preset;
 #[cfg(feature = "serde")]
 mod project;
+mod shape;
 mod silence_cut;
 mod source_use;
 mod timeline;

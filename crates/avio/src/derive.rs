@@ -679,6 +679,10 @@ pub(crate) fn video_layer(
         ClipSource::File(path) => LayerSource::File(path.clone()),
         ClipSource::Text(spec) => LayerSource::Text(spec.clone()),
         ClipSource::Solid(color) => LayerSource::Solid(*color),
+        // Drawn once to a still at canvas size, which the render writes first (#1906).
+        ClipSource::Shape(spec) => {
+            LayerSource::Still(crate::shape::still_path(spec, canvas_width, canvas_height))
+        }
     };
     VideoLayer {
         source_range: clip.interpretation.color_range,
