@@ -330,3 +330,28 @@ fn codec_options_of_another_codec_should_be_refused() {
         "{result:?}"
     );
 }
+
+#[test]
+fn a_default_export_should_be_tagged_bt709_limited() {
+    // Every route writes BT.709 limited (#1986), so that is what an export says it is
+    // without being asked. Mutation: not tagging leaves the stream unspecified, and a
+    // player reads a 64-line file as BT.601.
+    let Some((src, _g)) = source("default_tags") else {
+        return;
+    };
+    let Some((out, _go)) = render(
+        &timeline(&src, None),
+        EncoderConfig::builder().build(),
+        "default_tags",
+    ) else {
+        return;
+    };
+    let info = ff_probe::open(&out).unwrap();
+    let video = &info.video_streams()[0];
+    assert_eq!(video.color_primaries(), ColorPrimaries::Bt709);
+    assert_eq!(video.color_space(), ColorSpace::Bt709);
+    assert_eq!(video.color_range(), ColorRange::Limited);
+    let bytes = std::fs::read(&out).unwrap();
+    let colr = atom_at(&bytes, b"colr").expect("a colr atom");
+    assert_eq!(&bytes[colr + 4..colr + 14], b"nclx\x00\x01\x00\x01\x00\x01");
+}

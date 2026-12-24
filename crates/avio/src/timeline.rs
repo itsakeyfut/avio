@@ -1039,10 +1039,15 @@ impl Timeline {
         // The pass-through settings first: they borrow `config`, and the bitrate mode
         // is moved out of it after.
         // Every route converts to BT.709 and the encoder writes RGB in it (#1986),
-        // so the output's matrix is tagged as that unless the config says otherwise.
+        // in the limited range the composition works in, so a default export is
+        // tagged as exactly that (#1888); a tag the config sets replaces it.
         let mut enc_builder = config
             .apply_output_settings(
-                VideoEncoder::create(output).color_space(ff_format::ColorSpace::Bt709),
+                VideoEncoder::create(output)
+                    .color_primaries(ff_format::ColorPrimaries::Bt709)
+                    .color_transfer(ff_format::ColorTransfer::Bt709)
+                    .color_space(ff_format::ColorSpace::Bt709)
+                    .color_range(ff_format::ColorRange::Limited),
             )
             .video(canvas_width, canvas_height, fps)
             .video_codec(config.video_codec)
