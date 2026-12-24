@@ -132,6 +132,7 @@ mod ids;
 mod interpretation;
 mod marker;
 #[cfg(feature = "serde")]
+mod preset;
 mod project;
 mod silence_cut;
 mod source_use;
@@ -163,6 +164,7 @@ pub use interpretation::{
 };
 pub use marker::Marker;
 #[cfg(feature = "serde")]
+pub use preset::{EffectPreset, PresetAutomation, PresetError};
 pub use project::{PROJECT_FORMAT_VERSION, Project, ProjectError};
 pub use silence_cut::{SilenceCut, silence_cut_command, silence_cut_regions};
 pub use source_use::{SourceRole, SourceUse};
