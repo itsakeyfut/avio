@@ -45,7 +45,7 @@ pub mod graph;
 pub use analysis::{LoudnessMeter, LoudnessResult, QualityMetrics};
 pub use animation::{AnimatedValue, AnimationEntry, AnimationTrack, Easing, Keyframe, Lerp};
 pub use blend::BlendMode;
-pub use capability::{TEXT_FILTER, text_rendering_available};
+pub use capability::{TEXT_FILTER, filter_available, text_rendering_available};
 pub use composite::CompositeOp;
 pub use effects::{
     AnalyzeOptions, Interpolation, LensProfile, NoiseType, StabilizeOptions, Stabilizer,

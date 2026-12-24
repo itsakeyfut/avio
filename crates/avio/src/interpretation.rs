@@ -6,7 +6,9 @@
 
 use std::path::Path;
 
-use ff_format::{AlphaMode, ColorRange, ColorSpace, FieldOrder, Rational};
+use ff_format::{
+    AlphaMode, ColorPrimaries, ColorRange, ColorSpace, ColorTransfer, FieldOrder, Rational,
+};
 
 use crate::clip::Clip;
 use crate::edit::EditError;
@@ -57,6 +59,15 @@ pub struct Interpretation {
     /// [`ColorSpace::Smpte170m`] are accepted; the render refuses any other, and the
     /// preview, which reports no such error, reads it as no override.
     pub color_space: Option<ColorSpace>,
+    /// The colour primaries the source was graded in, for a file whose tag is wrong
+    /// or missing (#2015). A source whose primaries or transfer are not BT.709 is
+    /// converted to BT.709, the gamut and curve the export is written in; without an
+    /// override the file's tag is used, and an untagged file is taken as BT.709.
+    pub color_primaries: Option<ColorPrimaries>,
+    /// The transfer characteristic the source was encoded with; see
+    /// [`color_primaries`](Self::color_primaries). An HDR transfer (PQ or HLG) needs
+    /// tone mapping, which the render refuses on a build without `zscale`.
+    pub color_transfer: Option<ColorTransfer>,
 }
 
 /// Two of a source's audio channels routed to stereo, each counted from zero.
@@ -310,6 +321,23 @@ mod tests {
         let loaded: Interpretation = serde_json::from_str(&saved).unwrap();
         assert_eq!(loaded.channels, Some(ChannelRoute { left: 2, right: 3 }));
         assert_eq!(ChannelRoute::mono(2), ChannelRoute { left: 2, right: 2 });
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_gamut_override_should_survive_save_and_reload() {
+        // Mutation: leaving a field out of the struct loses its override on reload.
+        let interpretation = Interpretation {
+            color_primaries: Some(ColorPrimaries::Bt2020),
+            color_transfer: Some(ColorTransfer::Bt2020_10),
+            ..Interpretation::default()
+        };
+        let saved = serde_json::to_string(&interpretation).unwrap();
+        let loaded: Interpretation = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.color_primaries, Some(ColorPrimaries::Bt2020));
+        assert_eq!(loaded.color_transfer, Some(ColorTransfer::Bt2020_10));
+        let older: Interpretation = serde_json::from_str("{}").unwrap();
+        assert_eq!((older.color_primaries, older.color_transfer), (None, None));
     }
 
     #[cfg(feature = "serde")]

@@ -1829,6 +1829,11 @@ impl CodecParameters<'_> {
     }
 
     #[must_use]
+    pub fn color_trc(&self) -> AVColorTransferCharacteristic {
+        0
+    }
+
+    #[must_use]
     pub fn ch_layout(&self) -> AVChannelLayout {
         AVChannelLayout::default()
     }

@@ -255,10 +255,83 @@ pub(crate) fn picture_head_steps(clip: &Clip, display_size: Option<(u32, u32)>) 
     let unpremultiply = (clip.interpretation.alpha_mode
         == Some(ff_format::AlphaMode::Premultiplied))
     .then_some(FilterStep::Unpremultiply);
-    unpremultiply
+    gamut_step(clip)
         .into_iter()
+        .chain(unpremultiply)
         .chain(square_pixels_step(display_size))
         .collect()
+}
+
+/// The step that converts a source graded in other primaries or with another
+/// transfer to BT.709, or `None` for a BT.709 source (#2015).
+///
+/// First at the head of the picture, so every effect sees BT.709. The layer is
+/// already in the BT.709 matrix and the limited range (#1986), which is what the
+/// step is told it receives. A name `colorspace` does not take, and an HDR
+/// transfer, are refused by the render before this is reached.
+pub(crate) fn gamut_step(clip: &Clip) -> Option<FilterStep> {
+    use ff_format::{ColorPrimaries, ColorTransfer};
+    let primaries = clip
+        .interpretation
+        .color_primaries
+        .unwrap_or(ColorPrimaries::Bt709);
+    let transfer = clip
+        .interpretation
+        .color_transfer
+        .unwrap_or(ColorTransfer::Bt709);
+    // sRGB is BT.709's primaries with the curve images are made for, and every route
+    // shows an sRGB image as it is, so it needs no conversion.
+    let bt709 = |p: ColorPrimaries, t: ColorTransfer| {
+        matches!(p, ColorPrimaries::Bt709 | ColorPrimaries::Unknown)
+            && matches!(
+                t,
+                ColorTransfer::Bt709 | ColorTransfer::Srgb | ColorTransfer::Unknown
+            )
+    };
+    if bt709(primaries, transfer) {
+        return None;
+    }
+    let primaries = colorspace_primaries(primaries).unwrap_or("bt709");
+    let transfer = colorspace_transfer(transfer).unwrap_or("bt709");
+    Some(FilterStep::Raw {
+        filter: "colorspace".to_string(),
+        args: format!("all=bt709:iprimaries={primaries}:itrc={transfer}:ispace=bt709:irange=tv"),
+    })
+}
+
+/// `colorspace`'s name for primaries, or `None` for primaries it does not take
+/// (`libavfilter/vf_colorspace.c`).
+pub(crate) fn colorspace_primaries(p: ff_format::ColorPrimaries) -> Option<&'static str> {
+    use ff_format::ColorPrimaries;
+    Some(match p {
+        ColorPrimaries::Bt709 => "bt709",
+        ColorPrimaries::Bt470bg => "bt470bg",
+        ColorPrimaries::Smpte170m => "smpte170m",
+        ColorPrimaries::Smpte240m => "smpte240m",
+        ColorPrimaries::Film => "film",
+        ColorPrimaries::DciP3 => "smpte431",
+        ColorPrimaries::DisplayP3 => "smpte432",
+        ColorPrimaries::Bt2020 => "bt2020",
+        _ => return None,
+    })
+}
+
+/// `colorspace`'s name for an SDR transfer, or `None` for one it does not take,
+/// PQ and HLG among them (`libavfilter/vf_colorspace.c`).
+pub(crate) fn colorspace_transfer(t: ff_format::ColorTransfer) -> Option<&'static str> {
+    use ff_format::ColorTransfer;
+    Some(match t {
+        ColorTransfer::Bt709 => "bt709",
+        ColorTransfer::Gamma22 => "gamma22",
+        ColorTransfer::Gamma28 => "gamma28",
+        ColorTransfer::Smpte170m => "smpte170m",
+        ColorTransfer::Smpte240m => "smpte240m",
+        ColorTransfer::Linear => "linear",
+        ColorTransfer::Srgb => "iec61966-2-1",
+        ColorTransfer::Bt2020_10 => "bt2020-10",
+        ColorTransfer::Bt2020_12 => "bt2020-12",
+        _ => return None,
+    })
 }
 
 /// The step that turns a clip whose pixels are not square into square pixels at its

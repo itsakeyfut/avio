@@ -28,6 +28,13 @@ pub fn text_rendering_available() -> bool {
     crate::filter_inner::have_filter(c"drawtext")
 }
 
+/// Whether the linked `FFmpeg` build has the filter `name`, such as `zscale`, which
+/// several packages are built without (#2015). A name with a NUL byte is never one.
+#[must_use]
+pub fn filter_available(name: &str) -> bool {
+    std::ffi::CString::new(name).is_ok_and(|n| crate::filter_inner::have_filter(&n))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{TEXT_FILTER, text_rendering_available};
