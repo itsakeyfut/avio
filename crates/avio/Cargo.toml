@@ -121,3 +121,7 @@ required-features = ["gpu", "preview"]
 [[test]]
 name = "gamut_conversion"
 required-features = ["gpu", "preview"]
+
+[[test]]
+name = "shape_clips"
+required-features = ["gpu", "preview"]

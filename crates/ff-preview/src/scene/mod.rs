@@ -93,6 +93,12 @@ fn generated_held_frame(source: &SceneSource, cw: u32, ch: u32, fps: f64) -> Opt
         SceneSource::Text(spec) => {
             TextSource::new(spec, cw, ch, fps).map(|mut s| pull_first(&mut s))
         }
+        // The same raster the export writes as its still, so no filter is needed.
+        SceneSource::Shape(spec) => {
+            return VideoFrame::from_rgba(cw, ch, spec.rasterize(cw, ch))
+                .map_err(|e| log::warn!("shape raster invalid, rendering nothing, error={e}"))
+                .ok();
+        }
         SceneSource::File(_) => return None,
     };
     match pulled {

@@ -587,6 +587,9 @@ impl Timeline {
                     .max(0.0) as u64
             });
 
+        // A shape is composited as a still at canvas size, written here before the
+        // derivation names it (#1906).
+        crate::shape::write_stills(&self)?;
         let Timeline {
             canvas_width,
             canvas_height,
@@ -2432,6 +2435,8 @@ fn video_placement(
             crate::clip::ClipSource::File(path) => ff_preview::SceneSource::File(path.clone()),
             crate::clip::ClipSource::Text(spec) => ff_preview::SceneSource::Text(spec.clone()),
             crate::clip::ClipSource::Solid(color) => ff_preview::SceneSource::Solid(*color),
+            // Held like Solid and Text, from the raster the export's still holds (#1906).
+            crate::clip::ClipSource::Shape(spec) => ff_preview::SceneSource::Shape(spec.clone()),
         },
         offset: clip.offset,
         in_point: clip.in_point.unwrap_or(Duration::ZERO),

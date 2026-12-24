@@ -66,6 +66,7 @@ pub mod media_error;
 pub mod network;
 pub mod pixel;
 pub mod sample;
+pub mod shape;
 pub mod stream;
 pub mod subtitle;
 pub mod text;
@@ -85,6 +86,7 @@ pub use media_error::{ErrorSeverity, MediaError};
 pub use network::NetworkOptions;
 pub use pixel::PixelFormat;
 pub use sample::SampleFormat;
+pub use shape::{ShapeKind, ShapeSpec};
 pub use stream::{
     AudioStreamInfo, AudioStreamInfoBuilder, FieldOrder, SubtitleStreamInfo,
     SubtitleStreamInfoBuilder, VideoStreamInfo, VideoStreamInfoBuilder,

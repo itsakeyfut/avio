@@ -99,7 +99,7 @@ fn video_handle(clip: &Clip) -> Option<Duration> {
     // so the authored duration is always available.
     let path = match &clip.source {
         ClipSource::File(path) => path.as_path(),
-        ClipSource::Text(_) | ClipSource::Solid(_) => return None,
+        ClipSource::Text(_) | ClipSource::Solid(_) | ClipSource::Shape(_) => return None,
     };
     let Some(out_point) = clip.out_point else {
         // Already running to end-of-file: nothing sits behind it. Not `None`, which
