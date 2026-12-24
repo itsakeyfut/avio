@@ -7,7 +7,7 @@
 //! ([`SceneRunner`](ff_preview::SceneRunner)) stays in `ff-preview` as a
 //! model-agnostic `Scene` consumer.
 
-use ff_preview::{PlayerHandle, PreviewError, ScenePlayer, SceneRunner};
+use ff_preview::{OutputChannels, PlayerHandle, PreviewError, ScenePlayer, SceneRunner};
 
 use crate::timeline::Timeline;
 
@@ -60,7 +60,23 @@ impl TimelinePlayer {
     /// (`In`/`Out`/`Atop`/`Xor`, #1753): without it the runner would show the base
     /// frame with that layer silently missing.
     pub fn open(timeline: &Timeline) -> Result<(SceneRunner, PlayerHandle), PreviewError> {
-        Self::open_inner(timeline, false)
+        Self::open_inner(timeline, false, (48_000, OutputChannels::Stereo))
+    }
+
+    /// As [`open`](Self::open), with the sound delivered at `sample_rate` in
+    /// `channels`, which is what the host's audio device asks for (#1917). The
+    /// handle's [`pop_audio_samples`](PlayerHandle::pop_audio_samples) then yields
+    /// that format, and real-time playback follows the samples the host pulls.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`open`](Self::open).
+    pub fn open_with_audio(
+        timeline: &Timeline,
+        sample_rate: u32,
+        channels: OutputChannels,
+    ) -> Result<(SceneRunner, PlayerHandle), PreviewError> {
+        Self::open_inner(timeline, false, (sample_rate, channels))
     }
 
     /// Open `timeline` forcing the CPU compositor even when a GPU adapter is
@@ -72,18 +88,20 @@ impl TimelinePlayer {
     pub fn open_forcing_cpu(
         timeline: &Timeline,
     ) -> Result<(SceneRunner, PlayerHandle), PreviewError> {
-        Self::open_inner(timeline, true)
+        Self::open_inner(timeline, true, (48_000, OutputChannels::Stereo))
     }
 
     fn open_inner(
         timeline: &Timeline,
         force_cpu: bool,
+        (sample_rate, channels): (u32, OutputChannels),
     ) -> Result<(SceneRunner, PlayerHandle), PreviewError> {
         // The preview converts a source's gamut as the export does, from its tags or
         // its override (#2015). The conversion is a raw filter step, which the GPU
         // compositor does not map, so such a layer takes the CPU path.
         let timeline = &crate::timeline::with_resolved_gamut(timeline);
-        let (mut runner, handle) = ScenePlayer::open(&timeline.to_scene())?;
+        let (mut runner, handle) =
+            ScenePlayer::open_with_audio(&timeline.to_scene(), sample_rate, channels)?;
         let gpu_attached = Self::attach_gpu_compositor(&mut runner, force_cpu);
         if !gpu_attached && let Some(reason) = cpu_compositor_refusal(timeline) {
             return Err(PreviewError::NeedsGpuCompositor { reason });

@@ -32,14 +32,13 @@ mod types;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use crate::audio::{AudioMixer, AudioTrackHandle};
+use crate::audio::{AudioMixer, AudioTrackHandle, OutputChannels};
 use crate::error::PreviewError;
 use crate::event::PlayerEvent;
 use crate::playback::SwsRgbaConverter;
 use crate::playback::decode_buffer::DecodeBuffer;
-use crate::playback::master_clock::MasterClock;
 use crate::playback::player_handle::PlayerHandle;
 
 pub use compositor::PreviewCompositor;
@@ -257,8 +256,24 @@ impl ScenePlayer {
     /// - the scene has no video tracks, or nothing on any track to play,
     /// - a placement source file cannot be found or opened,
     /// - a placement cannot be probed for duration.
-    #[allow(clippy::too_many_lines)]
     pub fn open(scene: &Scene) -> Result<(SceneRunner, PlayerHandle), PreviewError> {
+        Self::open_with_audio(scene, 48_000, OutputChannels::Stereo)
+    }
+
+    /// As [`open`](Self::open), with the sound delivered at `sample_rate` in
+    /// `channels`, which is what the host's audio device asks for (#1917).
+    /// [`PlayerHandle::pop_audio_samples`] then yields that rate and layout, and
+    /// real-time playback follows the samples the host pulls.
+    ///
+    /// # Errors
+    ///
+    /// As [`open`](Self::open).
+    #[allow(clippy::too_many_lines)]
+    pub fn open_with_audio(
+        scene: &Scene,
+        sample_rate: u32,
+        channels: OutputChannels,
+    ) -> Result<(SceneRunner, PlayerHandle), PreviewError> {
         struct ProbeResult {
             source: SceneSource,
             in_pt: Duration,
@@ -408,7 +423,7 @@ impl ScenePlayer {
             Option<Arc<Mutex<AudioMixer>>>,
             Vec<Option<AudioTrackHandle>>,
         ) = if has_any_audio {
-            let mut mixer = AudioMixer::new(48_000);
+            let mut mixer = AudioMixer::with_channels(sample_rate, channels);
             let handles: Vec<Option<AudioTrackHandle>> = probes
                 .iter()
                 .map(|p| {
@@ -567,8 +582,9 @@ impl ScenePlayer {
                     index,
                 )?;
                 if has_audio {
-                    let mixer_ref = mixer_arc
-                        .get_or_insert_with(|| Arc::new(Mutex::new(AudioMixer::new(48_000))));
+                    let mixer_ref = mixer_arc.get_or_insert_with(|| {
+                        Arc::new(Mutex::new(AudioMixer::with_channels(sample_rate, channels)))
+                    });
                     let handle = mixer_ref
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -670,8 +686,9 @@ impl ScenePlayer {
                 let timeline_start = p.offset;
                 let timeline_end = timeline_start + clip_dur;
                 // Lazily create the mixer if no V1 clip had audio.
-                let mixer_ref =
-                    mixer_arc.get_or_insert_with(|| Arc::new(Mutex::new(AudioMixer::new(48_000))));
+                let mixer_ref = mixer_arc.get_or_insert_with(|| {
+                    Arc::new(Mutex::new(AudioMixer::with_channels(sample_rate, channels)))
+                });
                 let handle = mixer_ref
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -766,6 +783,10 @@ impl ScenePlayer {
             probes.first().map_or((0, 0), |p| (p.video_w, p.video_h));
 
         let layout_rejected = Arc::new(Mutex::new(None));
+        // The sound frames the host pulls, which real-time playback follows (#1917).
+        let audio_clock = mixer_arc
+            .as_ref()
+            .map(|_| (Arc::new(std::sync::atomic::AtomicU64::new(0)), sample_rate));
         let runner = SceneRunner {
             clips: clip_states,
             overlay_layers,
@@ -783,11 +804,8 @@ impl ScenePlayer {
             stopped: Arc::clone(&stopped),
             fps,
             rate: 1.0,
-            clock: MasterClock::System {
-                started_at: Instant::now(),
-                base_pts: Duration::ZERO,
-                rate: 1.0,
-            },
+            clock: runner::real_time_clock(audio_clock.as_ref(), Duration::ZERO, 1.0),
+            audio_clock: audio_clock.clone(),
             resume_pts: Duration::ZERO,
             sws_a: SwsRgbaConverter::new(),
             sws_b: SwsRgbaConverter::new(),
@@ -820,9 +838,11 @@ impl ScenePlayer {
             duration_millis,
             mixer_arc,
         );
-        // The runner writes a refused update here and the handle reads it (#2021).
+        // The runner writes a refused update here and the handle reads it (#2021),
+        // and the handle counts the sound it hands out for the runner's clock.
         let handle = PlayerHandle {
             layout_rejected,
+            samples_consumed: audio_clock.map(|(counter, _)| counter),
             ..handle
         };
 

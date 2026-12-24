@@ -92,7 +92,7 @@ fn player_runner_run_should_deliver_frames_to_sink() {
 }
 
 #[test]
-fn pop_audio_samples_should_return_empty_when_paused() {
+fn pop_audio_samples_should_return_silence_when_paused() {
     let path = test_video_path();
     let (_runner, handle) = match PreviewPlayer::open(&path) {
         Ok(p) => p.split(),
@@ -102,15 +102,15 @@ fn pop_audio_samples_should_return_empty_when_paused() {
         }
     };
     handle.pause();
+    // An audio callback needs the length it asked for, so a paused player hands it
+    // silence (#1917). Mutation: returning early leaves the callback short.
     let samples = handle.pop_audio_samples(1024);
-    assert!(
-        samples.is_empty(),
-        "pop_audio_samples() must return empty while paused"
-    );
+    assert_eq!(samples.len(), 1024);
+    assert!(samples.iter().all(|&s| s == 0.0), "paused is silent");
 }
 
 #[test]
-fn pop_audio_samples_should_return_empty_when_stopped() {
+fn pop_audio_samples_should_return_silence_when_stopped() {
     let path = test_video_path();
     let (_runner, handle) = match PreviewPlayer::open(&path) {
         Ok(p) => p.split(),
@@ -121,10 +121,12 @@ fn pop_audio_samples_should_return_empty_when_stopped() {
     };
     handle.stop();
     let samples = handle.pop_audio_samples(1024);
-    assert!(
-        samples.is_empty(),
-        "pop_audio_samples() must return empty while stopped"
+    assert_eq!(
+        samples.len(),
+        1024,
+        "a stopped player still fills the request (#1917)"
     );
+    assert!(samples.iter().all(|&s| s == 0.0), "stopped is silent");
 }
 
 #[test]
