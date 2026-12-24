@@ -251,15 +251,15 @@ pub enum PresetError {
     },
 }
 
-/// Whether `path` is one a shared preset must not name: one with a quote or a
-/// control character, which the filter's option parser reads differently from the
-/// path checked here, and on Windows anything but a drive-qualified or relative
+/// Whether `path` is one a shared preset must not name: one with a quote, a control
+/// character or leading or trailing space, which the filter's option parser reads
+/// differently from the path checked here, and on Windows anything but a drive-qualified or relative
 /// path. That refuses network shares and device namespaces however they are
 /// spelled (`\\host\share`, `//host/share`, mixed separators, `\\?\UNC\`,
 /// `\\.\`, `\??\`), and a rooted path with no drive, which Windows can read as one.
 #[cfg(feature = "serde")]
 fn is_unsafe_path(path: &str) -> bool {
-    if path.chars().any(|c| c == '\'' || c.is_control()) {
+    if path.trim() != path || path.chars().any(|c| c == '\'' || c.is_control()) {
         return true;
     }
     #[cfg(windows)]
@@ -530,7 +530,7 @@ mod tests {
         ));
         // A network or device path is refused before anything touches it, however
         // it is spelled, and so is a quote the filter would read differently.
-        let mut refused = vec!["look'.cube"];
+        let mut refused = vec!["look'.cube", " //host/share/look.cube", "look.cube "];
         if cfg!(windows) {
             refused.extend([
                 r"\\host\share\look.cube",
