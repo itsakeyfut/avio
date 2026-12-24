@@ -540,6 +540,67 @@ fn lift_to_animated(p: &Param) -> AnimatedValue<f64> {
 }
 
 impl EffectKind {
+    /// Every keyframeable parameter of the kind, for a pass that moves them all, such
+    /// as re-anchoring a preset's keyframes (#1886).
+    ///
+    /// Exhaustive with no `_` arm: a new variant fails to compile until its
+    /// parameters are listed, so none is left behind when keyframes move.
+    pub(crate) fn params_mut(&mut self) -> Vec<&mut Param> {
+        match self {
+            EffectKind::ColorCorrect {
+                brightness,
+                contrast,
+                saturation,
+                temperature,
+                tint,
+            } => vec![brightness, contrast, saturation, temperature, tint],
+            EffectKind::Blur { radius } => vec![radius],
+            EffectKind::Sharpen { amount } | EffectKind::Vignette { amount } => vec![amount],
+            EffectKind::FilmGrain {
+                luma_strength,
+                chroma_strength,
+            } => vec![luma_strength, chroma_strength],
+            EffectKind::Glow {
+                threshold,
+                radius,
+                intensity,
+            } => vec![threshold, radius, intensity],
+            EffectKind::ColorWheels {
+                shadows_lift,
+                midtones_gamma,
+                highlights_gain,
+            } => shadows_lift
+                .iter_mut()
+                .chain(midtones_gamma.iter_mut())
+                .chain(highlights_gain.iter_mut())
+                .collect(),
+            EffectKind::Hsl {
+                hue_shift,
+                saturation,
+                lightness,
+            } => vec![hue_shift, saturation, lightness],
+            EffectKind::ChromaKey {
+                similarity,
+                softness,
+                ..
+            } => vec![similarity, softness],
+            EffectKind::ShapeMask {
+                x,
+                y,
+                width,
+                height,
+                ..
+            } => vec![x, y, width, height],
+            EffectKind::MotionBlur { shutter_angle, .. } => vec![shutter_angle],
+            EffectKind::Volume { gain_db } => vec![gain_db],
+            EffectKind::Curves { .. }
+            | EffectKind::Lut { .. }
+            | EffectKind::LumaMask { .. }
+            | EffectKind::Raw { .. }
+            | EffectKind::AudioRaw { .. } => Vec::new(),
+        }
+    }
+
     /// Which media stream this kind applies to (#1712).
     ///
     /// A clip keeps one effect list for both domains; each derive path selects its own

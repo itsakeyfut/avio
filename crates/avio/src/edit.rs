@@ -241,6 +241,24 @@ pub enum Command {
         /// The new source.
         source: ClipSource,
     },
+    /// Apply `preset` to the clip with id `clip` (#1886): its effects are appended
+    /// after the clip's own with fresh ids, and its automation tracks are set with
+    /// their keyframes anchored at the clip's start.
+    ///
+    /// A preset carrying a track for a property the clip already animates is
+    /// refused with [`EditError::PresetTrackConflict`] and nothing changes. To apply
+    /// one preset to several clips as one undo step, put one command per clip in a
+    /// [`Command::Batch`]. The command reads no file; a preset loaded from one is
+    /// checked for the files it needs by
+    /// [`EffectPreset::load`](crate::EffectPreset::load), and a host holding one it
+    /// did not load checks [`EffectPreset::files`](crate::EffectPreset::files)
+    /// itself.
+    ApplyPreset {
+        /// Clip to apply it to.
+        clip: ClipId,
+        /// The preset, copied onto the clip. Boxed to keep `Command` small.
+        preset: Box<crate::preset::EffectPreset>,
+    },
     /// Split the clip with id `clip` at timeline position `at` into two contiguous
     /// clips (a razor cut).
     ///
@@ -649,6 +667,17 @@ pub enum EditError {
     /// A pixel aspect ratio override was not positive, so it describes no picture.
     #[error("invalid pixel aspect ratio: {0}")]
     InvalidPixelAspectRatio(Rational),
+    /// A preset carries an automation track for a property the clip already
+    /// animates (#1886). Nothing was applied: replacing the clip's own keyframes would
+    /// lose them, and merging two tracks has no single right answer.
+    #[error("clip {clip:?} already animates {property}, which the preset also animates")]
+    PresetTrackConflict {
+        /// The clip.
+        clip: ClipId,
+        /// The property both animate: `volume`, `pitch`, `opacity`, `x`, `y`,
+        /// `scale` or `rotation`.
+        property: &'static str,
+    },
     /// The command at `index` of a [`Command::Batch`] failed, so the whole batch was
     /// rejected and nothing changed.
     ///
@@ -1102,6 +1131,39 @@ pub fn apply(timeline: &Timeline, command: &Command) -> Result<Timeline, EditErr
             });
             next.next_effect_id += 1;
         }
+        Command::ApplyPreset { clip, preset } => {
+            let first_id = next.next_effect_id;
+            let c = find_clip_mut(&mut next, *clip).ok_or(EditError::ClipNotFound { id: *clip })?;
+            let offset = c.offset;
+            // Refused before anything changes, so a conflict leaves the clip whole.
+            for (property, track, existing) in preset.automation_at(c, offset) {
+                if track.is_some() && existing.is_some() {
+                    return Err(EditError::PresetTrackConflict {
+                        clip: *clip,
+                        property,
+                    });
+                }
+            }
+            for (_, track, existing) in preset.automation_at(c, offset) {
+                if track.is_some() {
+                    *existing = track;
+                }
+            }
+            let kinds = preset.effects_at(offset);
+            let added = kinds.len() as u64;
+            for (n, (kind, enabled)) in kinds
+                .into_iter()
+                .zip(preset.effects.iter().map(|e| e.enabled))
+                .enumerate()
+            {
+                c.effects.push(ClipEffect {
+                    id: EffectId::from_raw(first_id + n as u64),
+                    enabled,
+                    kind,
+                });
+            }
+            next.next_effect_id += added;
+        }
         Command::RemoveEffect { clip, effect } => {
             let c = find_clip_mut(&mut next, *clip).ok_or(EditError::ClipNotFound { id: *clip })?;
             let idx = c.effects.iter().position(|e| e.id == *effect).ok_or(
@@ -1314,6 +1376,7 @@ fn locked_target(timeline: &Timeline, command: &Command) -> Option<TrackId> {
         | Command::SetClip { clip, .. }
         | Command::SetInterpretation { clip, .. }
         | Command::AddEffect { clip, .. }
+        | Command::ApplyPreset { clip, .. }
         | Command::RemoveEffect { clip, .. }
         | Command::SetEffectKind { clip, .. }
         | Command::SetEffectEnabled { clip, .. }

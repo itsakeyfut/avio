@@ -131,6 +131,7 @@ mod gpu_transition;
 mod ids;
 mod interpretation;
 mod marker;
+mod preset;
 #[cfg(feature = "serde")]
 mod project;
 mod silence_cut;
@@ -162,6 +163,7 @@ pub use interpretation::{
     ChannelRoute, FrameRateOverride, FrameTiming, Interpretation, Interpreted, SourceInterpretation,
 };
 pub use marker::Marker;
+pub use preset::{EffectPreset, PresetAutomation, PresetError};
 #[cfg(feature = "serde")]
 pub use project::{PROJECT_FORMAT_VERSION, Project, ProjectError};
 pub use silence_cut::{SilenceCut, silence_cut_command, silence_cut_regions};
