@@ -15,6 +15,7 @@
 /// - `color_trc = SMPTE ST 2084 (PQ)`
 /// - `colorspace = BT.2020 NCL`
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Hdr10Metadata {
     /// Maximum Content Light Level in nits (e.g. 1000).
     pub max_cll: u16,
@@ -22,6 +23,36 @@ pub struct Hdr10Metadata {
     pub max_fall: u16,
     /// Mastering display colour volume (SMPTE ST 2086).
     pub mastering_display: MasteringDisplay,
+}
+
+impl Hdr10Metadata {
+    /// Creates HDR10 static metadata from its light levels (in nits) and mastering
+    /// display. Every field is set from an argument.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use ff_format::hdr::{Hdr10Metadata, MasteringDisplay};
+    ///
+    /// let display = MasteringDisplay::new(
+    ///     (17000, 8500),
+    ///     (13250, 34500),
+    ///     (7500, 3000),
+    ///     (15635, 16450),
+    ///     50,
+    ///     10_000_000,
+    /// );
+    /// let meta = Hdr10Metadata::new(1000, 400, display);
+    /// assert_eq!(meta.max_cll, 1000);
+    /// ```
+    #[must_use]
+    pub const fn new(max_cll: u16, max_fall: u16, mastering_display: MasteringDisplay) -> Self {
+        Self {
+            max_cll,
+            max_fall,
+            mastering_display,
+        }
+    }
 }
 
 /// Mastering display colour volume (SMPTE ST 2086).
@@ -37,16 +68,17 @@ pub struct Hdr10Metadata {
 /// ```
 /// use ff_format::hdr::MasteringDisplay;
 ///
-/// let md = MasteringDisplay {
-///     red_x: 17000,   red_y: 8500,
-///     green_x: 13250, green_y: 34500,
-///     blue_x: 7500,   blue_y: 3000,
-///     white_x: 15635, white_y: 16450,
-///     min_luminance: 50,          // 0.005 nits
-///     max_luminance: 10_000_000,  // 1000 nits
-/// };
+/// let md = MasteringDisplay::new(
+///     (17000, 8500),
+///     (13250, 34500),
+///     (7500, 3000),
+///     (15635, 16450),
+///     50,         // 0.005 nits
+///     10_000_000, // 1000 nits
+/// );
 /// ```
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MasteringDisplay {
     /// Red primary x coordinate (×50000).
     pub red_x: u16,
@@ -68,4 +100,51 @@ pub struct MasteringDisplay {
     pub min_luminance: u32,
     /// Maximum display luminance (×10000, in nits).
     pub max_luminance: u32,
+}
+
+impl MasteringDisplay {
+    /// Creates a mastering display description from its primaries, white point and
+    /// luminance range.
+    ///
+    /// Each of `red`, `green`, `blue` and `white` is an `(x, y)` chromaticity pair
+    /// (×50000). `min_luminance` and `max_luminance` are ×10000, in nits. Every field
+    /// is set from an argument.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use ff_format::hdr::MasteringDisplay;
+    ///
+    /// let md = MasteringDisplay::new(
+    ///     (17000, 8500),
+    ///     (13250, 34500),
+    ///     (7500, 3000),
+    ///     (15635, 16450),
+    ///     50,
+    ///     10_000_000,
+    /// );
+    /// assert_eq!(md.green_y, 34500);
+    /// ```
+    #[must_use]
+    pub const fn new(
+        red: (u16, u16),
+        green: (u16, u16),
+        blue: (u16, u16),
+        white: (u16, u16),
+        min_luminance: u32,
+        max_luminance: u32,
+    ) -> Self {
+        Self {
+            red_x: red.0,
+            red_y: red.1,
+            green_x: green.0,
+            green_y: green.1,
+            blue_x: blue.0,
+            blue_y: blue.1,
+            white_x: white.0,
+            white_y: white.1,
+            min_luminance,
+            max_luminance,
+        }
+    }
 }

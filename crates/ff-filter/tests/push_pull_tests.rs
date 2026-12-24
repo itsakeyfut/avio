@@ -1502,17 +1502,9 @@ fn xfade_fade_at_half_progress_should_blend_pixels_not_threshold_them() {
 
 #[test]
 fn push_video_through_drawtext_should_return_frame_with_same_dimensions() {
-    let opts = DrawTextOptions {
-        text: "Hello".to_string(),
-        x: "10".to_string(),
-        y: "10".to_string(),
-        font_size: 24,
-        font_color: "white".to_string(),
-        font_file: None,
-        opacity: 1.0,
-        box_color: None,
-        box_border_width: 0,
-    };
+    let mut opts = DrawTextOptions::new("Hello");
+    opts.x = "10".to_string();
+    opts.y = "10".to_string();
     let mut graph = match FilterGraph::builder().drawtext(opts).build() {
         Ok(g) => g,
         Err(e) => {
@@ -1540,17 +1532,11 @@ fn push_video_through_drawtext_should_return_frame_with_same_dimensions() {
 
 #[test]
 fn push_video_through_drawtext_with_box_should_return_frame_with_same_dimensions() {
-    let opts = DrawTextOptions {
-        text: "Hello".to_string(),
-        x: "10".to_string(),
-        y: "10".to_string(),
-        font_size: 24,
-        font_color: "white".to_string(),
-        font_file: None,
-        opacity: 1.0,
-        box_color: Some("black@0.5".to_string()),
-        box_border_width: 5,
-    };
+    let mut opts = DrawTextOptions::new("Hello");
+    opts.x = "10".to_string();
+    opts.y = "10".to_string();
+    opts.box_color = Some("black@0.5".to_string());
+    opts.box_border_width = 5;
     let mut graph = match FilterGraph::builder().drawtext(opts).build() {
         Ok(g) => g,
         Err(e) => {

@@ -688,23 +688,22 @@ pub(crate) fn video_layer(
             LayerSource::Still(crate::shape::still_path(spec, canvas_width, canvas_height))
         }
     };
-    VideoLayer {
-        source_range: clip.interpretation.color_range,
-        source_matrix: clip.interpretation.color_space,
-        source,
-        proxy,
-        x: transform.x,
-        y: transform.y,
-        // Neutralized when scale/rotation is animated (the animation lives in
-        // `effects` as `ScaleAnimated`/`RotateAnimated`); unchanged when static.
-        scale_x,
-        scale_y,
-        rotation,
-        opacity: transform.opacity,
-        blend_mode: transform.blend_mode,
-        composite_op: transform.composite_op,
-        effects: layer_effects,
-    }
+    let mut layer = VideoLayer::new(source);
+    layer.source_range = clip.interpretation.color_range;
+    layer.source_matrix = clip.interpretation.color_space;
+    layer.proxy = proxy;
+    layer.x = transform.x;
+    layer.y = transform.y;
+    // Neutralized when scale/rotation is animated (the animation lives in
+    // `effects` as `ScaleAnimated`/`RotateAnimated`); unchanged when static.
+    layer.scale_x = scale_x;
+    layer.scale_y = scale_y;
+    layer.rotation = rotation;
+    layer.opacity = transform.opacity;
+    layer.blend_mode = transform.blend_mode;
+    layer.composite_op = transform.composite_op;
+    layer.effects = layer_effects;
+    layer
 }
 
 /// Derives the preview [`RealtimeLayerDescriptor`] for one clip.
@@ -742,18 +741,18 @@ pub(crate) fn realtime_descriptor(
         effects.push(step);
     }
     effects.extend(clip.video_effect_chain());
-    RealtimeLayerDescriptor {
-        effects,
-        opacity: transform.opacity,
-        x: transform.x,
-        y: transform.y,
-        // Neutralized when animated (the animation lives in `effects`); else unchanged.
-        scale_x,
-        scale_y,
-        rotation,
-        blend_mode: transform.blend_mode,
-        composite_op: transform.composite_op,
-    }
+    let mut desc = RealtimeLayerDescriptor::default();
+    desc.effects = effects;
+    desc.opacity = transform.opacity;
+    desc.x = transform.x;
+    desc.y = transform.y;
+    // Neutralized when animated (the animation lives in `effects`); else unchanged.
+    desc.scale_x = scale_x;
+    desc.scale_y = scale_y;
+    desc.rotation = rotation;
+    desc.blend_mode = transform.blend_mode;
+    desc.composite_op = transform.composite_op;
+    desc
 }
 
 /// The most corners a ramp's time map is given: enough that the linear pieces track
@@ -984,14 +983,11 @@ pub(crate) fn audio_track(
     // The clip's typed audio effects run last, in list order (#1712).
     effects.extend(clip.audio_effect_chain());
 
-    AudioTrack {
-        source: source_path,
-        volume,
-        pan: audio_pan(clip, automation),
-        effects,
-        sample_rate: 48_000,
-        channel_layout: ChannelLayout::Stereo,
-    }
+    let mut track = AudioTrack::new(source_path, 48_000, ChannelLayout::Stereo);
+    track.volume = volume;
+    track.pan = audio_pan(clip, automation);
+    track.effects = effects;
+    track
 }
 
 #[cfg(test)]

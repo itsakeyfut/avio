@@ -78,50 +78,16 @@ fn multi_track_composition_should_produce_valid_mp4_output() {
     }
 
     let mut composer = match MultiTrackComposer::new(CANVAS_W, CANVAS_H)
-        .add_layer(VideoLayer {
-            source_range: None,
-            source_matrix: None,
-            source: LayerSource::File(src1_path.clone()),
-            proxy: None,
-            x: AnimatedValue::Static(0.0),
-            y: AnimatedValue::Static(0.0),
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            opacity: AnimatedValue::Static(1.0),
-            blend_mode: ff_filter::BlendMode::Normal,
-            composite_op: ff_filter::CompositeOp::Over,
-            effects: vec![],
+        .add_layer(VideoLayer::new(LayerSource::File(src1_path.clone())))
+        .add_layer({
+            let mut layer = VideoLayer::new(LayerSource::File(src2_path.clone()));
+            layer.x = AnimatedValue::Static(160.0);
+            layer
         })
-        .add_layer(VideoLayer {
-            source_range: None,
-            source_matrix: None,
-            source: LayerSource::File(src2_path.clone()),
-            proxy: None,
-            x: AnimatedValue::Static(160.0),
-            y: AnimatedValue::Static(0.0),
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            opacity: AnimatedValue::Static(1.0),
-            blend_mode: ff_filter::BlendMode::Normal,
-            composite_op: ff_filter::CompositeOp::Over,
-            effects: vec![],
-        })
-        .add_layer(VideoLayer {
-            source_range: None,
-            source_matrix: None,
-            source: LayerSource::File(src3_path.clone()),
-            proxy: None,
-            x: AnimatedValue::Static(0.0),
-            y: AnimatedValue::Static(134.0),
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            opacity: AnimatedValue::Static(1.0),
-            blend_mode: ff_filter::BlendMode::Normal,
-            composite_op: ff_filter::CompositeOp::Over,
-            effects: vec![],
+        .add_layer({
+            let mut layer = VideoLayer::new(LayerSource::File(src3_path.clone()));
+            layer.y = AnimatedValue::Static(134.0);
+            layer
         })
         .build()
     {
@@ -133,21 +99,15 @@ fn multi_track_composition_should_produce_valid_mp4_output() {
     };
 
     let mut mixer = match MultiTrackAudioMixer::new(SAMPLE_RATE, ChannelLayout::Stereo)
-        .add_track(AudioTrack {
-            source: src1_path.clone(),
-            volume: AnimatedValue::Static(0.0),
-            pan: AnimatedValue::Static(0.0),
-            effects: vec![],
-            sample_rate: SAMPLE_RATE,
-            channel_layout: ChannelLayout::Stereo,
-        })
-        .add_track(AudioTrack {
-            source: src2_path.clone(),
-            volume: AnimatedValue::Static(-3.0),
-            pan: AnimatedValue::Static(0.0),
-            effects: vec![],
-            sample_rate: SAMPLE_RATE,
-            channel_layout: ChannelLayout::Stereo,
+        .add_track(AudioTrack::new(
+            src1_path.clone(),
+            SAMPLE_RATE,
+            ChannelLayout::Stereo,
+        ))
+        .add_track({
+            let mut track = AudioTrack::new(src2_path.clone(), SAMPLE_RATE, ChannelLayout::Stereo);
+            track.volume = AnimatedValue::Static(-3.0);
+            track
         })
         .build()
     {
@@ -536,35 +496,11 @@ fn animated_opacity_fade_should_darken_composite_over_time() {
         .push(Keyframe::new(end_pts, 0.0_f64, Easing::Linear));
 
     let mut composer = match MultiTrackComposer::new(W, H)
-        .add_layer(VideoLayer {
-            source_range: None,
-            source_matrix: None,
-            source: LayerSource::File(bg_path.clone()),
-            proxy: None,
-            x: AnimatedValue::Static(0.0),
-            y: AnimatedValue::Static(0.0),
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            opacity: AnimatedValue::Static(1.0),
-            blend_mode: ff_filter::BlendMode::Normal,
-            composite_op: ff_filter::CompositeOp::Over,
-            effects: vec![],
-        })
-        .add_layer(VideoLayer {
-            source_range: None,
-            source_matrix: None,
-            source: LayerSource::File(layer_path.clone()),
-            proxy: None,
-            x: AnimatedValue::Static(0.0),
-            y: AnimatedValue::Static(0.0),
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            opacity: AnimatedValue::Track(opacity_track),
-            blend_mode: ff_filter::BlendMode::Normal,
-            composite_op: ff_filter::CompositeOp::Over,
-            effects: vec![],
+        .add_layer(VideoLayer::new(LayerSource::File(bg_path.clone())))
+        .add_layer({
+            let mut layer = VideoLayer::new(LayerSource::File(layer_path.clone()));
+            layer.opacity = AnimatedValue::Track(opacity_track);
+            layer
         })
         .build()
     {
@@ -677,36 +613,11 @@ fn compositor_should_evaluate_per_frame_scale_and_rotation() {
         .push(Keyframe::new(end_pts, 360.0_f64, Easing::Linear));
 
     let mut composer = match MultiTrackComposer::new(W, H)
-        .add_layer(VideoLayer {
-            source_range: None,
-            source_matrix: None,
-            source: LayerSource::File(bg_path.clone()),
-            proxy: None,
-            x: AnimatedValue::Static(0.0),
-            y: AnimatedValue::Static(0.0),
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            opacity: AnimatedValue::Static(1.0),
-            blend_mode: ff_filter::BlendMode::Normal,
-            composite_op: ff_filter::CompositeOp::Over,
-            effects: vec![],
-        })
-        .add_layer(VideoLayer {
-            source_range: None,
-            source_matrix: None,
-            source: LayerSource::File(layer_path.clone()),
-            proxy: None,
-            x: AnimatedValue::Static(0.0),
-            y: AnimatedValue::Static(0.0),
+        .add_layer(VideoLayer::new(LayerSource::File(bg_path.clone())))
+        .add_layer({
+            let mut layer = VideoLayer::new(LayerSource::File(layer_path.clone()));
             // Neutral scalars: the animation lives in `effects`.
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            opacity: AnimatedValue::Static(1.0),
-            blend_mode: ff_filter::BlendMode::Normal,
-            composite_op: ff_filter::CompositeOp::Over,
-            effects: vec![
+            layer.effects = vec![
                 FilterStep::RotateAnimated {
                     angle: AnimatedValue::Track(rot_track),
                     fill_color: "black".to_string(),
@@ -716,7 +627,8 @@ fn compositor_should_evaluate_per_frame_scale_and_rotation() {
                     height: AnimatedValue::Track(h_track),
                     algorithm: ff_filter::ScaleAlgorithm::Bicubic,
                 },
-            ],
+            ];
+            layer
         })
         .build()
     {
@@ -854,13 +766,10 @@ fn volume_automation_should_increase_audio_amplitude_over_time() {
         .push(Keyframe::new(total_duration, 0.0_f64, Easing::Linear));
 
     let mut mixer = match MultiTrackAudioMixer::new(SAMPLE_RATE, ChannelLayout::Stereo)
-        .add_track(AudioTrack {
-            source: src_path.clone(),
-            volume: AnimatedValue::Track(vol_track),
-            pan: AnimatedValue::Static(0.0),
-            effects: vec![],
-            sample_rate: SAMPLE_RATE,
-            channel_layout: ChannelLayout::Stereo,
+        .add_track({
+            let mut track = AudioTrack::new(src_path.clone(), SAMPLE_RATE, ChannelLayout::Stereo);
+            track.volume = AnimatedValue::Track(vol_track);
+            track
         })
         .build()
     {
@@ -983,13 +892,10 @@ fn export_mixer_should_apply_clip_pan() {
     }
 
     let mut mixer = match MultiTrackAudioMixer::new(SAMPLE_RATE, ChannelLayout::Stereo)
-        .add_track(AudioTrack {
-            source: src_path.clone(),
-            volume: AnimatedValue::Static(0.0),
-            pan: AnimatedValue::Static(-1.0), // full left
-            effects: vec![],
-            sample_rate: SAMPLE_RATE,
-            channel_layout: ChannelLayout::Stereo,
+        .add_track({
+            let mut track = AudioTrack::new(src_path.clone(), SAMPLE_RATE, ChannelLayout::Stereo);
+            track.pan = AnimatedValue::Static(-1.0); // full left
+            track
         })
         .build()
     {
@@ -1066,21 +972,7 @@ fn multi_track_composition_should_produce_yuv420p_frames() {
     }
 
     let mut composer = match MultiTrackComposer::new(W, H)
-        .add_layer(VideoLayer {
-            source_range: None,
-            source_matrix: None,
-            source: LayerSource::File(src_path.clone()),
-            proxy: None,
-            x: AnimatedValue::Static(0.0),
-            y: AnimatedValue::Static(0.0),
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            opacity: AnimatedValue::Static(1.0),
-            blend_mode: ff_filter::BlendMode::Normal,
-            composite_op: ff_filter::CompositeOp::Over,
-            effects: vec![],
-        })
+        .add_layer(VideoLayer::new(LayerSource::File(src_path.clone())))
         .build()
     {
         Ok(g) => g,
@@ -1118,21 +1010,10 @@ fn multi_track_composition_should_produce_yuv420p_frames() {
 /// and runs before any `FFmpeg` call, so it is asserted without a probe gate.
 #[test]
 fn composite_op_in_layer_should_be_rejected_at_build() {
-    let layer = VideoLayer {
-        source_range: None,
-        source_matrix: None,
-        source: LayerSource::Lavfi("color=c=white:s=64x64:r=25:d=1".to_string()),
-        proxy: None,
-        x: AnimatedValue::Static(0.0),
-        y: AnimatedValue::Static(0.0),
-        scale_x: AnimatedValue::Static(1.0),
-        scale_y: AnimatedValue::Static(1.0),
-        rotation: AnimatedValue::Static(0.0),
-        opacity: AnimatedValue::Static(1.0),
-        blend_mode: ff_filter::BlendMode::Normal,
-        composite_op: ff_filter::CompositeOp::In,
-        effects: vec![],
-    };
+    let mut layer = VideoLayer::new(LayerSource::Lavfi(
+        "color=c=white:s=64x64:r=25:d=1".to_string(),
+    ));
+    layer.composite_op = ff_filter::CompositeOp::In;
     let built = MultiTrackComposer::new(64, 64).add_layer(layer).build();
     assert!(
         matches!(
@@ -1152,21 +1033,11 @@ fn composite_op_in_layer_should_be_rejected_at_build() {
 /// the `In` test above.
 #[test]
 fn composite_op_under_layer_with_opacity_should_build_and_produce_frame() {
-    let layer = VideoLayer {
-        source_range: None,
-        source_matrix: None,
-        source: LayerSource::Lavfi("color=c=white:s=64x64:r=25:d=1".to_string()),
-        proxy: None,
-        x: AnimatedValue::Static(0.0),
-        y: AnimatedValue::Static(0.0),
-        scale_x: AnimatedValue::Static(1.0),
-        scale_y: AnimatedValue::Static(1.0),
-        rotation: AnimatedValue::Static(0.0),
-        opacity: AnimatedValue::Static(0.5),
-        blend_mode: ff_filter::BlendMode::Normal,
-        composite_op: ff_filter::CompositeOp::Under,
-        effects: vec![],
-    };
+    let mut layer = VideoLayer::new(LayerSource::Lavfi(
+        "color=c=white:s=64x64:r=25:d=1".to_string(),
+    ));
+    layer.opacity = AnimatedValue::Static(0.5);
+    layer.composite_op = ff_filter::CompositeOp::Under;
     let mut graph = match MultiTrackComposer::new(64, 64).add_layer(layer).build() {
         Ok(g) => g,
         Err(e) => {
@@ -1201,28 +1072,17 @@ fn composite_op_under_layer_with_opacity_should_build_and_produce_frame() {
 /// filters, so build/pull failure → skip.
 #[test]
 fn trim_and_offset_effects_should_build_and_produce_frame() {
-    let layer = VideoLayer {
-        source_range: None,
-        source_matrix: None,
-        source: LayerSource::Lavfi("color=c=white:s=64x64:r=25:d=2".to_string()),
-        proxy: None,
-        x: AnimatedValue::Static(0.0),
-        y: AnimatedValue::Static(0.0),
-        scale_x: AnimatedValue::Static(1.0),
-        scale_y: AnimatedValue::Static(1.0),
-        rotation: AnimatedValue::Static(0.0),
-        opacity: AnimatedValue::Static(1.0),
-        blend_mode: ff_filter::BlendMode::Normal,
-        composite_op: ff_filter::CompositeOp::Over,
-        effects: vec![
-            FilterStep::Trim {
-                start: Some(0.5),
-                end: Some(1.5),
-            },
-            FilterStep::ResetPts,
-            FilterStep::OffsetPts { seconds: 0.5 },
-        ],
-    };
+    let mut layer = VideoLayer::new(LayerSource::Lavfi(
+        "color=c=white:s=64x64:r=25:d=2".to_string(),
+    ));
+    layer.effects = vec![
+        FilterStep::Trim {
+            start: Some(0.5),
+            end: Some(1.5),
+        },
+        FilterStep::ResetPts,
+        FilterStep::OffsetPts { seconds: 0.5 },
+    ];
     let mut graph = match MultiTrackComposer::new(64, 64).add_layer(layer).build() {
         Ok(g) => g,
         Err(e) => {
@@ -1259,20 +1119,17 @@ fn audio_trim_and_offset_effects_should_build_mix_and_pull() {
     }
 
     let mut mixer = match MultiTrackAudioMixer::new(48_000, ChannelLayout::Stereo)
-        .add_track(AudioTrack {
-            source: src.clone(),
-            volume: AnimatedValue::Static(0.0),
-            pan: AnimatedValue::Static(0.0),
-            effects: vec![
+        .add_track({
+            let mut track = AudioTrack::new(src.clone(), 48_000, ChannelLayout::Stereo);
+            track.effects = vec![
                 FilterStep::ATrim {
                     start: Some(0.2),
                     end: Some(0.8),
                 },
                 FilterStep::AResetPts,
                 FilterStep::AudioDelay { ms: 100.0 },
-            ],
-            sample_rate: 48_000,
-            channel_layout: ChannelLayout::Stereo,
+            ];
+            track
         })
         .build()
     {
@@ -1298,40 +1155,17 @@ fn audio_trim_and_offset_effects_should_build_mix_and_pull() {
 /// from it. Two `lavfi` layers; probe-gated: build/pull failure → skip.
 #[test]
 fn xfade_effect_layer_should_build_and_produce_frame() {
-    let layer_a = VideoLayer {
-        source_range: None,
-        source_matrix: None,
-        source: LayerSource::Lavfi("color=c=red:s=64x64:r=25:d=2".to_string()),
-        proxy: None,
-        x: AnimatedValue::Static(0.0),
-        y: AnimatedValue::Static(0.0),
-        scale_x: AnimatedValue::Static(1.0),
-        scale_y: AnimatedValue::Static(1.0),
-        rotation: AnimatedValue::Static(0.0),
-        opacity: AnimatedValue::Static(1.0),
-        blend_mode: ff_filter::BlendMode::Normal,
-        composite_op: ff_filter::CompositeOp::Over,
-        effects: vec![],
-    };
-    let layer_b = VideoLayer {
-        source_range: None,
-        source_matrix: None,
-        source: LayerSource::Lavfi("color=c=blue:s=64x64:r=25:d=2".to_string()),
-        proxy: None,
-        x: AnimatedValue::Static(0.0),
-        y: AnimatedValue::Static(0.0),
-        scale_x: AnimatedValue::Static(1.0),
-        scale_y: AnimatedValue::Static(1.0),
-        rotation: AnimatedValue::Static(0.0),
-        opacity: AnimatedValue::Static(1.0),
-        blend_mode: ff_filter::BlendMode::Normal,
-        composite_op: ff_filter::CompositeOp::Over,
-        effects: vec![FilterStep::XFade {
-            transition: XfadeTransition::Dissolve,
-            duration: 0.5,
-            offset: 1.0,
-        }],
-    };
+    let layer_a = VideoLayer::new(LayerSource::Lavfi(
+        "color=c=red:s=64x64:r=25:d=2".to_string(),
+    ));
+    let mut layer_b = VideoLayer::new(LayerSource::Lavfi(
+        "color=c=blue:s=64x64:r=25:d=2".to_string(),
+    ));
+    layer_b.effects = vec![FilterStep::XFade {
+        transition: XfadeTransition::Dissolve,
+        duration: 0.5,
+        offset: 1.0,
+    }];
     let mut graph = match MultiTrackComposer::new(64, 64)
         .add_layer(layer_a)
         .add_layer(layer_b)
@@ -1362,21 +1196,7 @@ fn xfade_effect_layer_should_build_and_produce_frame() {
 fn generated_solid_and_text_layers_should_compose_and_produce_frame() {
     use ff_format::{Color, TextSpec};
 
-    let base = |source: LayerSource| VideoLayer {
-        source_range: None,
-        source_matrix: None,
-        source,
-        proxy: None,
-        x: AnimatedValue::Static(0.0),
-        y: AnimatedValue::Static(0.0),
-        scale_x: AnimatedValue::Static(1.0),
-        scale_y: AnimatedValue::Static(1.0),
-        rotation: AnimatedValue::Static(0.0),
-        opacity: AnimatedValue::Static(1.0),
-        blend_mode: ff_filter::BlendMode::Normal,
-        composite_op: ff_filter::CompositeOp::Over,
-        effects: vec![],
-    };
+    let base = |source: LayerSource| VideoLayer::new(source);
 
     let mut graph = match MultiTrackComposer::new(128, 64)
         .frame_rate(25.0)

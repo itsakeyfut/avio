@@ -6,6 +6,7 @@ use crate::FilterError;
 
 /// Options for the first stabilization pass (motion analysis).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AnalyzeOptions {
     /// Motion shakiness level 1–10 (default: 5).
     pub shakiness: u8,
@@ -37,6 +38,7 @@ pub enum Interpolation {
 
 /// Options for the second stabilization pass (transform application).
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct StabilizeOptions {
     /// Temporal smoothing radius in frames 0–500 (default: 10).
     pub smoothing: u16,

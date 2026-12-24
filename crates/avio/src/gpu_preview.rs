@@ -107,9 +107,7 @@ impl PreviewCompositor for GpuPreviewCompositor {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use ff_filter::XfadeTransition;
-    use ff_filter::{
-        AnimatedValue, BlendMode, CompositeOp, RealtimeLayer, RealtimeLayerDescriptor,
-    };
+    use ff_filter::{AnimatedValue, RealtimeLayer, RealtimeLayerDescriptor};
     use ff_format::{Color, PixelFormat, VideoFrame};
 
     use super::*;
@@ -165,17 +163,7 @@ mod tests {
     }
 
     fn identity_layer(w: u32, h: u32) -> RealtimeLayer {
-        let desc = RealtimeLayerDescriptor {
-            effects: Vec::new(),
-            opacity: AnimatedValue::Static(1.0),
-            x: AnimatedValue::Static(0.0),
-            y: AnimatedValue::Static(0.0),
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            blend_mode: BlendMode::Normal,
-            composite_op: CompositeOp::Over,
-        };
+        let desc = RealtimeLayerDescriptor::default();
         RealtimeLayer::with_dimensions(desc, w, h, PixelFormat::Rgba)
     }
 

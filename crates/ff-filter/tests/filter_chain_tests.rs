@@ -34,17 +34,11 @@ fn make_audio_frame() -> AudioFrame {
 
 #[test]
 fn full_filter_chain_should_produce_valid_output() {
-    let drawtext_opts = DrawTextOptions {
-        text: "Test".to_owned(),
-        x: "10".to_owned(),
-        y: "10".to_owned(),
-        font_size: 24,
-        font_color: "white".to_owned(),
-        font_file: None,
-        opacity: 1.0,
-        box_color: Some("black@0.5".to_owned()),
-        box_border_width: 4,
-    };
+    let mut drawtext_opts = DrawTextOptions::new("Test");
+    drawtext_opts.x = "10".to_owned();
+    drawtext_opts.y = "10".to_owned();
+    drawtext_opts.box_color = Some("black@0.5".to_owned());
+    drawtext_opts.box_border_width = 4;
 
     let mut graph = match FilterGraph::builder()
         .eq(0.1, 1.2, 1.5)

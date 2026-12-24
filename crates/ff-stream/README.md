@@ -59,9 +59,9 @@ specifies the output resolution and target bitrate. The ladder owns its own term
 use ff_stream::{AbrLadder, Rendition};
 
 AbrLadder::new("source.mp4")
-    .add_rendition(Rendition { width: 1920, height: 1080, bitrate: 6_000_000 })
-    .add_rendition(Rendition { width: 1280, height:  720, bitrate: 3_000_000 })
-    .add_rendition(Rendition { width:  854, height:  480, bitrate: 1_500_000 })
+    .add_rendition(Rendition::new(1920, 1080, 6_000_000))
+    .add_rendition(Rendition::new(1280, 720, 3_000_000))
+    .add_rendition(Rendition::new(854, 480, 1_500_000))
     .hls("hls_output/")?;
 // Writes hls_output/master.m3u8 plus a numbered sub-directory per rendition.
 ```

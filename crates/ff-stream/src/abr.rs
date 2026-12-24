@@ -25,6 +25,7 @@ use crate::error::StreamError;
 /// assert_eq!(r.bitrate, 3_000_000);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Rendition {
     /// Output width in pixels.
     pub width: u32,
@@ -67,8 +68,8 @@ impl Rendition {
 /// use ff_stream::{AbrLadder, Rendition};
 ///
 /// AbrLadder::new("source.mp4")
-///     .add_rendition(Rendition { width: 1920, height: 1080, bitrate: 6_000_000 })
-///     .add_rendition(Rendition { width: 1280, height:  720, bitrate: 3_000_000 })
+///     .add_rendition(Rendition::new(1920, 1080, 6_000_000))
+///     .add_rendition(Rendition::new(1280, 720, 3_000_000))
 ///     .hls("/var/www/hls")?;
 /// ```
 pub struct AbrLadder {

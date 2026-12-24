@@ -114,16 +114,13 @@ fn main() {
             println!("Effect:  drawtext  (text={text:?}  x={x}  y={y}  size={font_size})");
             println!("Output:  {out_name}");
             FilterGraphBuilder::new()
-                .drawtext(DrawTextOptions {
-                    text: text.clone(),
-                    x: x.clone(),
-                    y: y.clone(),
-                    font_size,
-                    font_color: font_color.clone(),
-                    font_file: None,
-                    opacity: 1.0,
-                    box_color: None,
-                    box_border_width: 0,
+                .drawtext({
+                    let mut opts = DrawTextOptions::new(text.clone());
+                    opts.x = x.clone();
+                    opts.y = y.clone();
+                    opts.font_size = font_size;
+                    opts.font_color = font_color.clone();
+                    opts
                 })
                 .build()
         }
@@ -135,16 +132,15 @@ fn main() {
             );
             println!("Output:  {out_name}");
             FilterGraphBuilder::new()
-                .drawtext(DrawTextOptions {
-                    text: text.clone(),
-                    x: x.clone(),
-                    y: y.clone(),
-                    font_size,
-                    font_color: font_color.clone(),
-                    font_file: None,
-                    opacity: 1.0,
-                    box_color: Some("black@0.5".to_owned()),
-                    box_border_width: 6,
+                .drawtext({
+                    let mut opts = DrawTextOptions::new(text.clone());
+                    opts.x = x.clone();
+                    opts.y = y.clone();
+                    opts.font_size = font_size;
+                    opts.font_color = font_color.clone();
+                    opts.box_color = Some("black@0.5".to_owned());
+                    opts.box_border_width = 6;
+                    opts
                 })
                 .build()
         }

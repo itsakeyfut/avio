@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use ff_decode::VideoDecoder;
 use ff_encode::VideoEncoder;
 use ff_filter::{
-    AnimatedValue, AnimationTrack, FilterGraph, FilterStep, MultiTrackAudioMixer,
-    MultiTrackComposer, ProxySource, VideoLayer,
+    AnimationTrack, FilterGraph, FilterStep, MultiTrackAudioMixer, MultiTrackComposer, ProxySource,
+    VideoLayer,
 };
 use ff_format::{
     AudioFrame, Beats, ChannelLayout, Rational, Tempo, Timecode, TimecodeError, Timestamp,
@@ -937,22 +937,9 @@ impl Timeline {
             }
             // Lavfi overlay sits above all regular tracks.
             if let Some(ref lavfi_str) = lavfi_overlay {
-                use ff_filter::{BlendMode, CompositeOp, LayerSource};
-                composer = composer.add_layer(VideoLayer {
-                    source_range: None,
-                    source_matrix: None,
-                    source: LayerSource::Lavfi(lavfi_str.clone()),
-                    proxy: None,
-                    x: AnimatedValue::Static(0.0),
-                    y: AnimatedValue::Static(0.0),
-                    scale_x: AnimatedValue::Static(1.0),
-                    scale_y: AnimatedValue::Static(1.0),
-                    rotation: AnimatedValue::Static(0.0),
-                    opacity: AnimatedValue::Static(1.0),
-                    blend_mode: BlendMode::Normal,
-                    composite_op: CompositeOp::Over,
-                    effects: vec![],
-                });
+                use ff_filter::LayerSource;
+                composer =
+                    composer.add_layer(VideoLayer::new(LayerSource::Lavfi(lavfi_str.clone())));
             }
 
             video_graph = Some(composer.build().map_err(TimelineError::Filter)?);
@@ -2471,48 +2458,47 @@ fn video_placement(
     } else {
         clip.transition
     };
-    ff_preview::ScenePlacement {
-        source_range: clip.interpretation.color_range,
-        source_matrix: clip.interpretation.color_space,
-        frame_index_rate: index_override(clip).map(|o| o.file.as_f64()),
-        channel_route: clip.interpretation.channels.map(|r| (r.left, r.right)),
-        // File clips decode; generated (Text/Solid) clips are rendered by the runner
-        // via ff-filter's SolidSource/TextSource (the same filters export uses).
-        source: match &clip.source {
-            crate::clip::ClipSource::File(path) => ff_preview::SceneSource::File(path.clone()),
-            crate::clip::ClipSource::Text(spec) => ff_preview::SceneSource::Text(spec.clone()),
-            crate::clip::ClipSource::Solid(color) => ff_preview::SceneSource::Solid(*color),
-            // Held like Solid and Text, from the raster the export's still holds (#1906).
-            crate::clip::ClipSource::Shape(spec) => ff_preview::SceneSource::Shape(spec.clone()),
-        },
-        offset: clip.offset,
-        in_point: clip.in_point.unwrap_or(Duration::ZERO),
-        out_point: clip.out_point,
-        speed: clip.playback_rate().max(0.01),
-        xfade_dur,
-        xfade_kind,
-        video_handle,
-        opacity: clip.opacity.clamp(0.0, 1.0),
-        // The single derive: preview and export build their video layers from the
-        // same `avio::derive`, so the timeline-level animations (scale/rotation and
-        // the opacity/x/y track-level fallbacks) reach the preview too.
-        layer: crate::derive::realtime_descriptor(
-            clip,
-            automation,
-            canvas_width,
-            canvas_height,
-            clip_display_size(clip),
-        ),
-        fade_in: clip.fade_in,
-        fade_out: clip.fade_out,
-        // V1 clip audio has no dedicated audio-track counterpart in export (which
-        // mixes only `audio_tracks`), so its volume is the per-clip merge only.
-        volume: crate::derive::audio_volume(clip, &crate::track::TrackAutomation::default()),
-        // The same shared derive as export, so preview pitch matches export.
-        pitch: crate::derive::audio_pitch(clip),
-        // The pan 3-way merge, same shared derive as export.
-        pan: crate::derive::audio_pan(clip, &crate::track::TrackAutomation::default()),
-    }
+    // File clips decode; generated (Text/Solid) clips are rendered by the runner
+    // via ff-filter's SolidSource/TextSource (the same filters export uses).
+    let source = match &clip.source {
+        crate::clip::ClipSource::File(path) => ff_preview::SceneSource::File(path.clone()),
+        crate::clip::ClipSource::Text(spec) => ff_preview::SceneSource::Text(spec.clone()),
+        crate::clip::ClipSource::Solid(color) => ff_preview::SceneSource::Solid(*color),
+        // Held like Solid and Text, from the raster the export's still holds (#1906).
+        crate::clip::ClipSource::Shape(spec) => ff_preview::SceneSource::Shape(spec.clone()),
+    };
+    let mut placement = ff_preview::ScenePlacement::new(source, clip.offset);
+    placement.source_range = clip.interpretation.color_range;
+    placement.source_matrix = clip.interpretation.color_space;
+    placement.frame_index_rate = index_override(clip).map(|o| o.file.as_f64());
+    placement.channel_route = clip.interpretation.channels.map(|r| (r.left, r.right));
+    placement.in_point = clip.in_point.unwrap_or(Duration::ZERO);
+    placement.out_point = clip.out_point;
+    placement.speed = clip.playback_rate().max(0.01);
+    placement.xfade_dur = xfade_dur;
+    placement.xfade_kind = xfade_kind;
+    placement.video_handle = video_handle;
+    placement.opacity = clip.opacity.clamp(0.0, 1.0);
+    // The single derive: preview and export build their video layers from the
+    // same `avio::derive`, so the timeline-level animations (scale/rotation and
+    // the opacity/x/y track-level fallbacks) reach the preview too.
+    placement.layer = crate::derive::realtime_descriptor(
+        clip,
+        automation,
+        canvas_width,
+        canvas_height,
+        clip_display_size(clip),
+    );
+    placement.fade_in = clip.fade_in;
+    placement.fade_out = clip.fade_out;
+    // V1 clip audio has no dedicated audio-track counterpart in export (which
+    // mixes only `audio_tracks`), so its volume is the per-clip merge only.
+    placement.volume = crate::derive::audio_volume(clip, &crate::track::TrackAutomation::default());
+    // The same shared derive as export, so preview pitch matches export.
+    placement.pitch = crate::derive::audio_pitch(clip);
+    // The pan 3-way merge, same shared derive as export.
+    placement.pan = crate::derive::audio_pan(clip, &crate::track::TrackAutomation::default());
+    placement
 }
 
 /// Projects one audio-only clip into a [`SceneAudioPlacement`](ff_preview::SceneAudioPlacement).
@@ -2522,27 +2508,26 @@ fn audio_placement(
     clip: &Clip,
     automation: &crate::track::TrackAutomation,
 ) -> ff_preview::SceneAudioPlacement {
-    ff_preview::SceneAudioPlacement {
-        frame_index_rate: index_override(clip).map(|o| o.file.as_f64()),
-        channel_route: clip.interpretation.channels.map(|r| (r.left, r.right)),
-        source: clip
-            .source_path()
-            .map(Path::to_path_buf)
-            .unwrap_or_default(),
-        offset: clip.offset,
-        in_point: clip.in_point.unwrap_or(Duration::ZERO),
-        out_point: clip.out_point,
-        speed: clip.playback_rate().max(0.01),
-        fade_in: clip.fade_in,
-        fade_out: clip.fade_out,
-        // The single derive: the volume 3-way merge (incl. the track-level
-        // `volume` automation) reaches preview, matching export.
-        volume: crate::derive::audio_volume(clip, automation),
-        // The same shared derive as export, so preview pitch matches export.
-        pitch: crate::derive::audio_pitch(clip),
-        // The pan 3-way merge (incl. the track-level `pan` automation), matching export.
-        pan: crate::derive::audio_pan(clip, automation),
-    }
+    let source = clip
+        .source_path()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    let mut placement = ff_preview::SceneAudioPlacement::new(source, clip.offset);
+    placement.frame_index_rate = index_override(clip).map(|o| o.file.as_f64());
+    placement.channel_route = clip.interpretation.channels.map(|r| (r.left, r.right));
+    placement.in_point = clip.in_point.unwrap_or(Duration::ZERO);
+    placement.out_point = clip.out_point;
+    placement.speed = clip.playback_rate().max(0.01);
+    placement.fade_in = clip.fade_in;
+    placement.fade_out = clip.fade_out;
+    // The single derive: the volume 3-way merge (incl. the track-level
+    // `volume` automation) reaches preview, matching export.
+    placement.volume = crate::derive::audio_volume(clip, automation);
+    // The same shared derive as export, so preview pitch matches export.
+    placement.pitch = crate::derive::audio_pitch(clip);
+    // The pan 3-way merge (incl. the track-level `pan` automation), matching export.
+    placement.pan = crate::derive::audio_pan(clip, automation);
+    placement
 }
 
 #[cfg(feature = "preview")]
@@ -2573,8 +2558,8 @@ impl Timeline {
             .video_tracks
             .iter()
             .enumerate()
-            .map(|(track_idx, track)| ff_preview::SceneVideoTrack {
-                placements: if track.is_active(any_video_solo) {
+            .map(|(track_idx, track)| {
+                ff_preview::SceneVideoTrack::new(if track.is_active(any_video_solo) {
                     // Resolved once per track, and only for the base track: overlays
                     // force their transitions off, so probing them would be pure cost.
                     let boundaries = if track_idx == 0 {
@@ -2600,7 +2585,7 @@ impl Timeline {
                         .collect()
                 } else {
                     Vec::new()
-                },
+                })
             })
             .collect();
 
@@ -2608,8 +2593,8 @@ impl Timeline {
         let audio_tracks = self
             .audio_tracks
             .iter()
-            .map(|track| ff_preview::SceneAudioTrack {
-                placements: if track.is_active(any_audio_solo) {
+            .map(|track| {
+                ff_preview::SceneAudioTrack::new(if track.is_active(any_audio_solo) {
                     track
                         .clips
                         .iter()
@@ -2617,22 +2602,21 @@ impl Timeline {
                         .collect()
                 } else {
                     Vec::new()
-                },
+                })
             })
             .collect();
 
-        ff_preview::Scene {
-            // The scene carries a decimal; the conversion is the usual boundary one.
-            fps: self.frame_rate().as_f64().max(1.0),
-            // Always concrete: explicit, or probed from the first clip at build. The
-            // preview places every layer on this canvas exactly as the export does,
-            // so an implicit canvas must not leave the runner to derive
-            // its own from the base frame.
-            canvas: Some((self.canvas_width, self.canvas_height)),
-            lavfi_overlay: self.lavfi_overlay.clone(),
-            video_tracks,
-            audio_tracks,
-        }
+        // The scene carries a decimal; the conversion is the usual boundary one.
+        let mut scene = ff_preview::Scene::new(self.frame_rate().as_f64().max(1.0));
+        // Always concrete: explicit, or probed from the first clip at build. The
+        // preview places every layer on this canvas exactly as the export does,
+        // so an implicit canvas must not leave the runner to derive
+        // its own from the base frame.
+        scene.canvas = Some((self.canvas_width, self.canvas_height));
+        scene.lavfi_overlay.clone_from(&self.lavfi_overlay);
+        scene.video_tracks = video_tracks;
+        scene.audio_tracks = audio_tracks;
+        scene
     }
 }
 
@@ -2701,6 +2685,8 @@ fn source_serves_kind(info: &ff_format::MediaInfo, kind: TrackKind) -> bool {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use ff_filter::AnimatedValue;
+
     use super::*;
 
     #[test]

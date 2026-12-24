@@ -11,6 +11,7 @@ use crate::graph::graph::FilterGraph;
 
 /// A single audio track in a [`MultiTrackAudioMixer`] mix.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct AudioTrack {
     /// Source media file path.
     pub source: PathBuf,
@@ -52,6 +53,36 @@ pub struct AudioTrack {
     pub channel_layout: ChannelLayout,
 }
 
+impl AudioTrack {
+    /// Creates a track that plays `source` at unity gain, centred, with no effects.
+    ///
+    /// `sample_rate` and `channel_layout` describe the source audio. The other fields
+    /// start neutral: `volume` at `0.0` dB, `pan` at `0.0` and an empty `effects`
+    /// chain. Assign a field to change it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use ff_filter::{AnimatedValue, AudioTrack};
+    /// use ff_format::ChannelLayout;
+    ///
+    /// let mut track = AudioTrack::new("music.mp3".into(), 48_000, ChannelLayout::Stereo);
+    /// track.volume = AnimatedValue::Static(-6.0);
+    /// assert!(track.effects.is_empty());
+    /// ```
+    #[must_use]
+    pub fn new(source: PathBuf, sample_rate: u32, channel_layout: ChannelLayout) -> Self {
+        Self {
+            source,
+            volume: AnimatedValue::Static(0.0),
+            pan: AnimatedValue::Static(0.0),
+            effects: Vec::new(),
+            sample_rate,
+            channel_layout,
+        }
+    }
+}
+
 /// Mixes multiple audio tracks into a single output stream.
 ///
 /// The resulting [`FilterGraph`] is source-only — call [`FilterGraph::pull_audio`]
@@ -63,15 +94,10 @@ pub struct AudioTrack {
 /// use ff_filter::MultiTrackAudioMixer;
 /// use ff_format::ChannelLayout;
 ///
+/// let mut music = ff_filter::AudioTrack::new("music.mp3".into(), 48000, ChannelLayout::Stereo);
+/// music.volume = ff_filter::AnimatedValue::Static(-3.0);
 /// let mut graph = MultiTrackAudioMixer::new(48000, ChannelLayout::Stereo)
-///     .add_track(ff_filter::AudioTrack {
-///         source: "music.mp3".into(),
-///         volume: ff_filter::AnimatedValue::Static(-3.0),
-///         pan: ff_filter::AnimatedValue::Static(0.0),
-///         effects: vec![],
-///         sample_rate: 48000,
-///         channel_layout: ChannelLayout::Stereo,
-///     })
+///     .add_track(music)
 ///     .build()?;
 ///
 /// while let Some(frame) = graph.pull_audio()? {

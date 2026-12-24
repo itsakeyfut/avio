@@ -68,12 +68,9 @@ fn open_url_connection_refused_should_return_connection_failed() {
         l.local_addr().expect("local_addr").port()
     };
     let url = format!("http://127.0.0.1:{port}/nonexistent.mp4");
-    let result = VideoDecoder::open(&url)
-        .network(NetworkOptions {
-            connect_timeout: Duration::from_millis(500),
-            ..NetworkOptions::default()
-        })
-        .build();
+    let mut network = NetworkOptions::default();
+    network.connect_timeout = Duration::from_millis(500);
+    let result = VideoDecoder::open(&url).network(network).build();
     match result {
         Err(DecodeError::ConnectionFailed { .. }) => {}
         // Windows UCRT: freed loopback port may time out rather than refuse.

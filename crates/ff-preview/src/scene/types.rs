@@ -49,6 +49,7 @@ impl SceneSource {
 
 /// A whole timeline's worth of playback work, described without the editing model.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Scene {
     /// Presentation frame rate. Clamped to at least `1.0` by the runner.
     pub fps: f64,
@@ -67,6 +68,7 @@ pub struct Scene {
 /// One video track: an ordered list of clip placements along the timeline. The
 /// track's index in [`Scene::video_tracks`] is its compositing order (`0` = base).
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct SceneVideoTrack {
     /// Placements in timeline order.
     pub placements: Vec<ScenePlacement>,
@@ -78,6 +80,7 @@ pub struct SceneVideoTrack {
 /// clamped, `xfade_dur` computed); media-dependent resolution (the effective
 /// clip duration when `out_point` is `None`) is done by the runner at open time.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ScenePlacement {
     /// Video source: a media file, or a generated (solid/text) source.
     pub source: SceneSource,
@@ -151,6 +154,7 @@ pub struct ScenePlacement {
 
 /// One dedicated audio-only track (A1, A2, …).
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct SceneAudioTrack {
     /// Placements in timeline order.
     pub placements: Vec<SceneAudioPlacement>,
@@ -158,6 +162,7 @@ pub struct SceneAudioTrack {
 
 /// One audio-only clip placed on the timeline.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct SceneAudioPlacement {
     /// Source media path.
     pub source: PathBuf,
@@ -196,4 +201,160 @@ pub struct SceneAudioPlacement {
     /// The track is then stereo, and its pan a balance, as the export mixes it
     /// (#2004).
     pub channel_route: Option<(u16, u16)>,
+}
+
+impl Scene {
+    /// Creates an empty scene presented at `fps` frames per second.
+    ///
+    /// The other fields start empty: `canvas` and `lavfi_overlay` `None`, and no
+    /// video or audio tracks. Assign or push to change them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use ff_preview::Scene;
+    ///
+    /// let mut scene = Scene::new(30.0);
+    /// scene.canvas = Some((1920, 1080));
+    /// assert!(scene.video_tracks.is_empty());
+    /// ```
+    #[must_use]
+    pub fn new(fps: f64) -> Self {
+        Self {
+            fps,
+            canvas: None,
+            lavfi_overlay: None,
+            video_tracks: Vec::new(),
+            audio_tracks: Vec::new(),
+        }
+    }
+}
+
+impl SceneVideoTrack {
+    /// Creates a video track from its placements, in timeline order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::time::Duration;
+    ///
+    /// use ff_preview::{ScenePlacement, SceneSource, SceneVideoTrack};
+    ///
+    /// let clip = ScenePlacement::new(SceneSource::File("a.mp4".into()), Duration::ZERO);
+    /// let track = SceneVideoTrack::new(vec![clip]);
+    /// assert_eq!(track.placements.len(), 1);
+    /// ```
+    #[must_use]
+    pub fn new(placements: Vec<ScenePlacement>) -> Self {
+        Self { placements }
+    }
+}
+
+impl ScenePlacement {
+    /// Creates a placement that plays `source` from its start, at normal speed,
+    /// beginning at `offset` on the timeline.
+    ///
+    /// The other fields start neutral: `in_point` zero, `out_point` `None` (play to
+    /// the end), `speed` `1.0`, no crossfade (`xfade_dur` zero, `xfade_kind` `None`,
+    /// `video_handle` zero), `opacity` `1.0`, a [`RealtimeLayerDescriptor::default`]
+    /// layer, no fades, `volume` `0.0` dB, `pitch` `0.0`, `pan` `0.0`, and
+    /// `source_range`, `source_matrix`, `frame_index_rate` and `channel_route` `None`.
+    /// Assign a field to change it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::time::Duration;
+    ///
+    /// use ff_preview::{ScenePlacement, SceneSource};
+    ///
+    /// let mut clip =
+    ///     ScenePlacement::new(SceneSource::File("a.mp4".into()), Duration::from_secs(2));
+    /// clip.out_point = Some(Duration::from_secs(5));
+    /// assert_eq!(clip.speed, 1.0);
+    /// ```
+    #[must_use]
+    pub fn new(source: SceneSource, offset: Duration) -> Self {
+        Self {
+            source,
+            offset,
+            in_point: Duration::ZERO,
+            out_point: None,
+            speed: 1.0,
+            xfade_dur: Duration::ZERO,
+            xfade_kind: None,
+            video_handle: Duration::ZERO,
+            opacity: 1.0,
+            layer: RealtimeLayerDescriptor::default(),
+            fade_in: Duration::ZERO,
+            fade_out: Duration::ZERO,
+            volume: AnimatedValue::Static(0.0),
+            pitch: 0.0,
+            pan: AnimatedValue::Static(0.0),
+            source_range: None,
+            source_matrix: None,
+            frame_index_rate: None,
+            channel_route: None,
+        }
+    }
+}
+
+impl SceneAudioTrack {
+    /// Creates an audio-only track from its placements, in timeline order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::time::Duration;
+    ///
+    /// use ff_preview::{SceneAudioPlacement, SceneAudioTrack};
+    ///
+    /// let clip = SceneAudioPlacement::new("music.wav".into(), Duration::ZERO);
+    /// let track = SceneAudioTrack::new(vec![clip]);
+    /// assert_eq!(track.placements.len(), 1);
+    /// ```
+    #[must_use]
+    pub fn new(placements: Vec<SceneAudioPlacement>) -> Self {
+        Self { placements }
+    }
+}
+
+impl SceneAudioPlacement {
+    /// Creates a placement that plays `source` from its start, at normal speed,
+    /// beginning at `offset` on the timeline.
+    ///
+    /// The other fields start neutral: `in_point` zero, `out_point` `None` (play to
+    /// the end), `speed` `1.0`, no fades, `volume` `0.0` dB, `pitch` `0.0`, `pan`
+    /// `0.0`, and `frame_index_rate` and `channel_route` `None`. Assign a field to
+    /// change it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::time::Duration;
+    ///
+    /// use ff_filter::AnimatedValue;
+    /// use ff_preview::SceneAudioPlacement;
+    ///
+    /// let mut clip = SceneAudioPlacement::new("music.wav".into(), Duration::from_secs(1));
+    /// clip.volume = AnimatedValue::Static(-3.0);
+    /// assert!(clip.out_point.is_none());
+    /// ```
+    #[must_use]
+    pub fn new(source: PathBuf, offset: Duration) -> Self {
+        Self {
+            source,
+            offset,
+            in_point: Duration::ZERO,
+            out_point: None,
+            speed: 1.0,
+            fade_in: Duration::ZERO,
+            fade_out: Duration::ZERO,
+            volume: AnimatedValue::Static(0.0),
+            pitch: 0.0,
+            pan: AnimatedValue::Static(0.0),
+            frame_index_rate: None,
+            channel_route: None,
+        }
+    }
 }

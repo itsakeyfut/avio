@@ -22,7 +22,7 @@ impl VideoEncoderBuilder {
     /// keyframe.
     ///
     /// Pair with [`codec_options`](Self::codec_options) using
-    /// `H265Options { profile: H265Profile::Main10, .. }`
+    /// an `H265Options` whose `profile` is `H265Profile::Main10`
     /// and [`pixel_format(PixelFormat::Yuv420p10le)`](Self::pixel_format) for a
     /// complete HDR10 pipeline.
     #[must_use]

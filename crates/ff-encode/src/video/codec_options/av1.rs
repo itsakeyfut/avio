@@ -2,6 +2,7 @@
 
 /// AV1 per-codec options (libaom-av1).
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Av1Options {
     /// CPU effort level: `0` = slowest / best quality, `8` = fastest / lowest quality.
     pub cpu_used: u8,

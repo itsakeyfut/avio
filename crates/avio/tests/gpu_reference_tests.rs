@@ -73,9 +73,7 @@ use std::time::Duration;
 
 use image::{RgbImage, RgbaImage};
 
-use avio::{
-    AnimatedValue, BlendMode, CompositeOp, GpuCompositor, PixelFormat, RealtimeLayer, VideoFrame,
-};
+use avio::{BlendMode, CompositeOp, GpuCompositor, PixelFormat, RealtimeLayer, VideoFrame};
 
 use ff_filter::RealtimeComposer;
 
@@ -284,20 +282,10 @@ fn alpha_top() -> Vec<u8> {
 /// A canvas-sized, identity layer carrying `blend_mode` / `composite_op`: the v1
 /// supported shape the GPU renders without falling back.
 fn layer(blend_mode: BlendMode, composite_op: CompositeOp) -> RealtimeLayer {
-    RealtimeLayer {
-        width: SIZE,
-        height: SIZE,
-        pixel_format: PixelFormat::Rgba,
-        effects: Vec::new(),
-        opacity: AnimatedValue::Static(1.0),
-        x: AnimatedValue::Static(0.0),
-        y: AnimatedValue::Static(0.0),
-        scale_x: AnimatedValue::Static(1.0),
-        scale_y: AnimatedValue::Static(1.0),
-        rotation: AnimatedValue::Static(0.0),
-        blend_mode,
-        composite_op,
-    }
+    let mut layer = RealtimeLayer::new(SIZE, SIZE, PixelFormat::Rgba);
+    layer.blend_mode = blend_mode;
+    layer.composite_op = composite_op;
+    layer
 }
 
 /// Composites `bottom` under `top` on the CPU (`RealtimeComposer` = real

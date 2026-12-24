@@ -46,6 +46,7 @@ impl ProResProfile {
 /// Requires an `FFmpeg` build with `prores_ks` encoder support. Output should
 /// use a `.mov` container.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ProResOptions {
     /// `ProRes` encoding profile controlling quality and chroma sampling.
     pub profile: ProResProfile,

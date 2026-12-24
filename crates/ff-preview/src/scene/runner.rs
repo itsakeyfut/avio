@@ -9,9 +9,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use ff_filter::{
-    AnimatedValue, BlendMode, CompositeOp, RealtimeComposer, RealtimeLayer, XfadeTransition,
-};
+use ff_filter::{AnimatedValue, RealtimeComposer, RealtimeLayer, XfadeTransition};
 use ff_format::{PixelFormat, Rational, Timestamp, VideoFrame};
 
 use crate::audio::AudioMixer;
@@ -285,20 +283,7 @@ impl SceneRunner {
         // from the lavfi content's own alpha. A sentinel layer id keys the cache.
         let lavfi_dims = self.lavfi.as_ref().and_then(|s| s.dims);
         if let Some((lw, lh)) = lavfi_dims {
-            specs.push(RealtimeLayer {
-                width: lw,
-                height: lh,
-                pixel_format: PixelFormat::Rgba,
-                effects: Vec::new(),
-                opacity: AnimatedValue::Static(1.0),
-                x: AnimatedValue::Static(0.0),
-                y: AnimatedValue::Static(0.0),
-                scale_x: AnimatedValue::Static(1.0),
-                scale_y: AnimatedValue::Static(1.0),
-                rotation: AnimatedValue::Static(0.0),
-                blend_mode: BlendMode::Normal,
-                composite_op: CompositeOp::Over,
-            });
+            specs.push(RealtimeLayer::new(lw, lh, PixelFormat::Rgba));
             key.push((usize::MAX - 1, 0, lw, lh));
         }
         // Build the decoded frame for every layer, in the same order as `specs`.
@@ -915,37 +900,25 @@ impl SceneRunner {
                                 let gap_lavfi = self.sync_lavfi(gap_pts);
                                 // Composite when there is a file overlay OR a lavfi
                                 // overlay to draw over the gap's black base.
-                                let gap_composited =
-                                    if gap_overlays.is_empty() && gap_lavfi.is_none() {
-                                        None
-                                    } else {
-                                        let base_layer = RealtimeLayer {
-                                            width: gw,
-                                            height: gh,
-                                            pixel_format: PixelFormat::Rgba,
-                                            effects: Vec::new(),
-                                            opacity: AnimatedValue::Static(1.0),
-                                            x: AnimatedValue::Static(0.0),
-                                            y: AnimatedValue::Static(0.0),
-                                            scale_x: AnimatedValue::Static(1.0),
-                                            scale_y: AnimatedValue::Static(1.0),
-                                            rotation: AnimatedValue::Static(0.0),
-                                            blend_mode: BlendMode::Normal,
-                                            composite_op: ff_filter::CompositeOp::Over,
-                                        };
-                                        match VideoFrame::from_rgba(gw, gh, self.gap_buf.clone()) {
-                                            Ok(bf) => self.composite_frame(
-                                                base_layer,
-                                                usize::MAX,
-                                                bf,
-                                                gw,
-                                                gh,
-                                                &gap_overlays,
-                                                gap_pts,
-                                            ),
-                                            Err(_) => None,
-                                        }
-                                    };
+                                let gap_composited = if gap_overlays.is_empty()
+                                    && gap_lavfi.is_none()
+                                {
+                                    None
+                                } else {
+                                    let base_layer = RealtimeLayer::new(gw, gh, PixelFormat::Rgba);
+                                    match VideoFrame::from_rgba(gw, gh, self.gap_buf.clone()) {
+                                        Ok(bf) => self.composite_frame(
+                                            base_layer,
+                                            usize::MAX,
+                                            bf,
+                                            gw,
+                                            gh,
+                                            &gap_overlays,
+                                            gap_pts,
+                                        ),
+                                        Err(_) => None,
+                                    }
+                                };
                                 for at in &mut self.audio_only_tracks {
                                     let should_run =
                                         gap_pts >= at.timeline_start && gap_pts < at.timeline_end;
@@ -1687,18 +1660,7 @@ mod tests {
     }
 
     fn one_spec_and_frame() -> (Vec<RealtimeLayer>, Vec<VideoFrame>) {
-        let desc = ff_filter::RealtimeLayerDescriptor {
-            effects: Vec::new(),
-            opacity: AnimatedValue::Static(1.0),
-            x: AnimatedValue::Static(0.0),
-            y: AnimatedValue::Static(0.0),
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            blend_mode: BlendMode::Normal,
-            composite_op: CompositeOp::Over,
-        };
-        let spec = RealtimeLayer::with_dimensions(desc, 2, 2, PixelFormat::Rgba);
+        let spec = RealtimeLayer::new(2, 2, PixelFormat::Rgba);
         let frame = VideoFrame::from_rgba(2, 2, vec![0u8; 2 * 2 * 4]).expect("frame");
         (vec![spec], vec![frame])
     }

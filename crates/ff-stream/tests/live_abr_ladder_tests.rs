@@ -44,27 +44,9 @@ fn run_hls_ladder(test_name: &str, frame_count: usize) -> Option<(std::path::Pat
     let guard = DirGuard(out_dir.clone());
 
     let mut ladder = match LiveAbrLadder::new(&out_dir)
-        .add_rendition(AbrRendition {
-            width: 32,
-            height: 24,
-            video_bitrate: 400_000,
-            audio_bitrate: 64_000,
-            name: None,
-        })
-        .add_rendition(AbrRendition {
-            width: 16,
-            height: 12,
-            video_bitrate: 200_000,
-            audio_bitrate: 64_000,
-            name: None,
-        })
-        .add_rendition(AbrRendition {
-            width: 8,
-            height: 8,
-            video_bitrate: 100_000,
-            audio_bitrate: 64_000,
-            name: None,
-        })
+        .add_rendition(AbrRendition::new(32, 24, 400_000, 64_000))
+        .add_rendition(AbrRendition::new(16, 12, 200_000, 64_000))
+        .add_rendition(AbrRendition::new(8, 8, 100_000, 64_000))
         .fps(25.0)
         .segment_duration(Duration::from_secs(1))
         .build()

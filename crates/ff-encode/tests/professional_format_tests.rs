@@ -76,9 +76,10 @@ fn prores_422hq_roundtrip_should_preserve_yuv422p10le_pixel_format() {
     let result = VideoEncoder::create(&output_path)
         .video(1920, 1080, 25.0)
         .video_codec(VideoCodec::ProRes)
-        .codec_options(VideoCodecOptions::ProRes(ProResOptions {
-            profile: ProResProfile::Hq,
-            vendor: None,
+        .codec_options(VideoCodecOptions::ProRes({
+            let mut opts = ProResOptions::default();
+            opts.profile = ProResProfile::Hq;
+            opts
         }))
         .build();
 
@@ -135,8 +136,10 @@ fn dnxhd_145_roundtrip_should_preserve_yuv422p_pixel_format() {
     let result = VideoEncoder::create(&output_path)
         .video(1920, 1080, 30.0)
         .video_codec(VideoCodec::DnxHd)
-        .codec_options(VideoCodecOptions::Dnxhd(DnxhdOptions {
-            variant: DnxhdVariant::Dnxhd145,
+        .codec_options(VideoCodecOptions::Dnxhd({
+            let mut opts = DnxhdOptions::default();
+            opts.variant = DnxhdVariant::Dnxhd145;
+            opts
         }))
         .build();
 
@@ -190,26 +193,23 @@ fn hdr10_metadata_in_mkv_should_report_max_cll_and_max_fall() {
         .bitrate_mode(BitrateMode::Crf(28))
         .preset(Preset::Ultrafast)
         .pixel_format(PixelFormat::Yuv420p10le)
-        .codec_options(VideoCodecOptions::H265(H265Options {
-            profile: H265Profile::Main10,
-            ..H265Options::default()
+        .codec_options(VideoCodecOptions::H265({
+            let mut opts = H265Options::default();
+            opts.profile = H265Profile::Main10;
+            opts
         }))
-        .hdr10_metadata(Hdr10Metadata {
-            max_cll: 1000,
-            max_fall: 400,
-            mastering_display: MasteringDisplay {
-                red_x: 17000,
-                red_y: 8500,
-                green_x: 13250,
-                green_y: 34500,
-                blue_x: 7500,
-                blue_y: 3000,
-                white_x: 15635,
-                white_y: 16450,
-                min_luminance: 50,
-                max_luminance: 10_000_000,
-            },
-        })
+        .hdr10_metadata(Hdr10Metadata::new(
+            1000,
+            400,
+            MasteringDisplay::new(
+                (17000, 8500),
+                (13250, 34500),
+                (7500, 3000),
+                (15635, 16450),
+                50,
+                10_000_000,
+            ),
+        ))
         .build();
 
     let mut encoder = match result {

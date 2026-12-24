@@ -156,11 +156,7 @@ fn main() {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let width = ((f64::from(height) * aspect).round() as u32 / 2) * 2; // ensure even
         println!("  #{i}  {width}×{height}  {bitrate} bps");
-        abr = abr.add_rendition(Rendition {
-            width,
-            height,
-            bitrate,
-        });
+        abr = abr.add_rendition(Rendition::new(width, height, bitrate));
     }
     println!();
 

@@ -6,6 +6,7 @@
 /// `build()` returns [`EncodeError::EncoderUnavailable`](crate::EncodeError::EncoderUnavailable)
 /// when libsvtav1 is absent from the `FFmpeg` build.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct SvtAv1Options {
     /// Encoder preset: 0 = best quality / slowest, 13 = fastest / lowest quality.
     pub preset: u8,

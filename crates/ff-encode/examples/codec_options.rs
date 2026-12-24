@@ -28,8 +28,8 @@ use std::{path::Path, process};
 
 use ff_decode::VideoDecoder;
 use ff_encode::{
-    Av1Options, Av1Usage, BitrateMode, H264Options, H264Preset, H264Profile, H265Options,
-    H265Profile, SvtAv1Options, VideoCodecOptions, VideoEncoder, Vp9Options,
+    Av1Options, BitrateMode, H264Options, H264Preset, H265Options, H265Profile, SvtAv1Options,
+    VideoCodecOptions, VideoEncoder, Vp9Options,
 };
 use ff_format::{PixelFormat, VideoCodec};
 
@@ -91,15 +91,9 @@ fn main() {
             "h264" => {
                 // H264Options: profile, level, B-frames, GOP size, reference frames,
                 // libx264 preset and tune.
-                let opts = H264Options {
-                    profile: H264Profile::High,
-                    level: Some(41), // 4.1 — supports 1080p30
-                    bframes: 2,
-                    gop_size: 250,
-                    refs: 3,
-                    preset: Some(H264Preset::Fast),
-                    tune: None,
-                };
+                let mut opts = H264Options::default();
+                opts.level = Some(41); // 4.1 supports 1080p30
+                opts.preset = Some(H264Preset::Fast);
                 (
                     VideoCodec::H264,
                     VideoCodecOptions::H264(opts),
@@ -110,11 +104,9 @@ fn main() {
             "h265" => {
                 // H265Options: profile (Main or Main10), tier, libx265 preset.
                 // Main10 with yuv420p10le enables 10-bit HDR-capable output.
-                let opts = H265Options {
-                    profile: H265Profile::Main10,
-                    preset: Some("fast".to_string()),
-                    ..H265Options::default()
-                };
+                let mut opts = H265Options::default();
+                opts.profile = H265Profile::Main10;
+                opts.preset = Some("fast".to_string());
                 (
                     VideoCodec::H265,
                     VideoCodecOptions::H265(opts),
@@ -125,12 +117,10 @@ fn main() {
             "av1" => {
                 // Av1Options: cpu_used (0=slowest/best, 8=fastest/lowest),
                 // tile layout for parallelism, and usage mode.
-                let opts = Av1Options {
-                    cpu_used: 6,  // balanced speed/quality
-                    tile_rows: 1, // 2^1 = 2 tile rows
-                    tile_cols: 1, // 2^1 = 2 tile columns
-                    usage: Av1Usage::VoD,
-                };
+                let mut opts = Av1Options::default();
+                opts.cpu_used = 6; // balanced speed/quality
+                opts.tile_rows = 1; // 2^1 = 2 tile rows
+                opts.tile_cols = 1; // 2^1 = 2 tile columns
                 (
                     VideoCodec::Av1,
                     VideoCodecOptions::Av1(opts),
@@ -150,12 +140,10 @@ fn main() {
                 //
                 // Requires an FFmpeg build with --enable-libsvtav1.
                 // build() returns EncodeError::EncoderUnavailable if absent.
-                let opts = SvtAv1Options {
-                    preset: 8, // balanced speed/quality
-                    tile_rows: 1,
-                    tile_cols: 1,
-                    svtav1_params: None,
-                };
+                // The default preset, 8, balances speed and quality.
+                let mut opts = SvtAv1Options::default();
+                opts.tile_rows = 1;
+                opts.tile_cols = 1;
                 (
                     VideoCodec::Av1Svt,
                     VideoCodecOptions::Av1Svt(opts),
@@ -166,13 +154,11 @@ fn main() {
             "vp9" => {
                 // Vp9Options: cpu_used, constrained-quality mode (cq_level),
                 // and tile configuration.
-                let opts = Vp9Options {
-                    cpu_used: 4,
-                    cq_level: Some(33), // CQ mode: quality-governed VBR
-                    tile_columns: 1,
-                    tile_rows: 0,
-                    row_mt: true,
-                };
+                let mut opts = Vp9Options::default();
+                opts.cpu_used = 4;
+                opts.cq_level = Some(33); // CQ mode: quality-governed VBR
+                opts.tile_columns = 1;
+                opts.row_mt = true;
                 (
                     VideoCodec::Vp9,
                     VideoCodecOptions::Vp9(opts),

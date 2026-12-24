@@ -1,8 +1,8 @@
 //! Audio encoder tests.
 
 use ff_encode::{
-    AacOptions, AacProfile, AudioCodec, AudioCodecOptions, AudioEncoder, EncodeError, FlacOptions,
-    Mp3Options, Mp3Quality, OpusApplication, OpusOptions, OutputContainer,
+    AacOptions, AudioCodec, AudioCodecOptions, AudioEncoder, EncodeError, FlacOptions, Mp3Options,
+    Mp3Quality, OpusApplication, OpusOptions, OutputContainer,
 };
 use ff_format::{AudioFrame, SampleFormat};
 
@@ -270,10 +270,7 @@ fn aac_encoder_with_non_multiple_frame_count_should_succeed() {
 fn opus_audio_options_should_produce_valid_output() {
     let output = FileGuard::new(test_output_path("opus_codec_opts.opus"));
 
-    let opts = OpusOptions {
-        application: OpusApplication::Audio,
-        frame_duration_ms: None,
-    };
+    let opts = OpusOptions::default();
     let mut encoder = match AudioEncoder::create(output.path())
         .audio(48000, 2)
         .audio_codec(AudioCodec::Opus)
@@ -300,10 +297,7 @@ fn opus_audio_options_should_produce_valid_output() {
 fn aac_lc_profile_should_produce_valid_output() {
     let output = FileGuard::new(test_output_path("aac_codec_opts.m4a"));
 
-    let opts = AacOptions {
-        profile: AacProfile::Lc,
-        vbr_quality: None,
-    };
+    let opts = AacOptions::default();
     let mut encoder = match AudioEncoder::create(output.path())
         .audio(48000, 2)
         .audio_codec(AudioCodec::Aac)
@@ -330,9 +324,7 @@ fn aac_lc_profile_should_produce_valid_output() {
 fn flac_compression_level_options_should_produce_valid_output() {
     let output = FileGuard::new(test_output_path("flac_codec_opts.flac"));
 
-    let opts = FlacOptions {
-        compression_level: 5,
-    };
+    let opts = FlacOptions::default();
     let mut encoder = match AudioEncoder::create(output.path())
         .audio(44100, 2)
         .audio_codec(AudioCodec::Flac)
@@ -359,9 +351,8 @@ fn flac_compression_level_options_should_produce_valid_output() {
 fn mp3_quality_options_should_produce_valid_output() {
     let output = FileGuard::new(test_output_path("mp3_codec_opts.mp3"));
 
-    let opts = Mp3Options {
-        quality: Mp3Quality::Vbr(2),
-    };
+    let mut opts = Mp3Options::default();
+    opts.quality = Mp3Quality::Vbr(2);
     let mut encoder = match AudioEncoder::create(output.path())
         .audio(44100, 2)
         .audio_codec(AudioCodec::Mp3)
@@ -388,10 +379,8 @@ fn mp3_quality_options_should_produce_valid_output() {
 fn opus_low_delay_application_should_produce_valid_output() {
     let output = FileGuard::new(test_output_path("opus_low_delay.opus"));
 
-    let opts = OpusOptions {
-        application: OpusApplication::LowDelay,
-        frame_duration_ms: None,
-    };
+    let mut opts = OpusOptions::default();
+    opts.application = OpusApplication::LowDelay;
     let mut encoder = match AudioEncoder::create(output.path())
         .audio(48000, 2)
         .audio_codec(AudioCodec::Opus)
@@ -418,10 +407,8 @@ fn opus_low_delay_application_should_produce_valid_output() {
 fn opus_frame_duration_20ms_should_produce_valid_output() {
     let output = FileGuard::new(test_output_path("opus_frame_duration_20ms.opus"));
 
-    let opts = OpusOptions {
-        application: OpusApplication::Audio,
-        frame_duration_ms: Some(20),
-    };
+    let mut opts = OpusOptions::default();
+    opts.frame_duration_ms = Some(20);
     let mut encoder = match AudioEncoder::create(output.path())
         .audio(48000, 2)
         .audio_codec(AudioCodec::Opus)
@@ -449,10 +436,8 @@ fn opus_frame_duration_20ms_should_produce_valid_output() {
 fn opus_invalid_frame_duration_should_return_invalid_option_error() {
     let output = test_output_path("opus_invalid_frame_duration.opus");
 
-    let opts = OpusOptions {
-        application: OpusApplication::Audio,
-        frame_duration_ms: Some(15),
-    };
+    let mut opts = OpusOptions::default();
+    opts.frame_duration_ms = Some(15);
     let result = AudioEncoder::create(&output)
         .audio(48000, 2)
         .audio_codec(AudioCodec::Opus)
@@ -469,10 +454,8 @@ fn opus_invalid_frame_duration_should_return_invalid_option_error() {
 fn aac_vbr_quality_3_should_produce_valid_output() {
     let output = FileGuard::new(test_output_path("aac_vbr_quality.m4a"));
 
-    let opts = AacOptions {
-        profile: AacProfile::Lc,
-        vbr_quality: Some(3),
-    };
+    let mut opts = AacOptions::default();
+    opts.vbr_quality = Some(3);
     let mut encoder = match AudioEncoder::create(output.path())
         .audio(48000, 2)
         .audio_codec(AudioCodec::Aac)
@@ -499,10 +482,8 @@ fn aac_vbr_quality_3_should_produce_valid_output() {
 fn aac_vbr_quality_out_of_range_should_return_invalid_option_error() {
     let output = test_output_path("aac_vbr_invalid.m4a");
 
-    let opts = AacOptions {
-        profile: AacProfile::Lc,
-        vbr_quality: Some(6),
-    };
+    let mut opts = AacOptions::default();
+    opts.vbr_quality = Some(6);
     let result = AudioEncoder::create(&output)
         .audio(48000, 2)
         .audio_codec(AudioCodec::Aac)
@@ -519,9 +500,8 @@ fn aac_vbr_quality_out_of_range_should_return_invalid_option_error() {
 fn mp3_cbr_128kbps_should_produce_valid_output() {
     let output = FileGuard::new(test_output_path("mp3_cbr_128k.mp3"));
 
-    let opts = Mp3Options {
-        quality: Mp3Quality::Cbr(128_000),
-    };
+    let mut opts = Mp3Options::default();
+    opts.quality = Mp3Quality::Cbr(128_000);
     let mut encoder = match AudioEncoder::create(output.path())
         .audio(44100, 2)
         .audio_codec(AudioCodec::Mp3)
@@ -548,9 +528,8 @@ fn mp3_cbr_128kbps_should_produce_valid_output() {
 fn mp3_vbr_quality_out_of_range_should_return_invalid_option_error() {
     let output = test_output_path("mp3_vbr_invalid.mp3");
 
-    let opts = Mp3Options {
-        quality: Mp3Quality::Vbr(10),
-    };
+    let mut opts = Mp3Options::default();
+    opts.quality = Mp3Quality::Vbr(10);
     let result = AudioEncoder::create(&output)
         .audio(44100, 2)
         .audio_codec(AudioCodec::Mp3)
@@ -567,9 +546,8 @@ fn mp3_vbr_quality_out_of_range_should_return_invalid_option_error() {
 fn flac_compression_level_out_of_range_should_return_invalid_option_error() {
     let output = test_output_path("flac_level_invalid.flac");
 
-    let opts = FlacOptions {
-        compression_level: 13,
-    };
+    let mut opts = FlacOptions::default();
+    opts.compression_level = 13;
     let result = AudioEncoder::create(&output)
         .audio(44100, 2)
         .audio_codec(AudioCodec::Flac)
@@ -588,9 +566,8 @@ fn flac_level_0_should_produce_larger_file_than_level_12() {
     let output_level_12 = FileGuard::new(test_output_path("flac_level_12.flac"));
 
     let encode_flac = |path: &std::path::PathBuf, level: u8| -> bool {
-        let opts = FlacOptions {
-            compression_level: level,
-        };
+        let mut opts = FlacOptions::default();
+        opts.compression_level = level;
         let mut encoder = match AudioEncoder::create(path)
             .audio(44100, 2)
             .audio_codec(AudioCodec::Flac)

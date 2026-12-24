@@ -84,6 +84,7 @@ impl DnxhdVariant {
 /// Output should use a `.mxf` or `.mov` container. Legacy `DNxHD` variants
 /// (`Dnxhd*`) are validated in `build()` to require 1920×1080 or 1280×720.
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct DnxhdOptions {
     /// DNxHD/DNxHR encoding variant.
     pub variant: DnxhdVariant,

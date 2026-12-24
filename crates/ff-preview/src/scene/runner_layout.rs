@@ -240,7 +240,7 @@ impl SceneRunner {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use ff_filter::{AnimatedValue, BlendMode, CompositeOp, RealtimeLayerDescriptor};
+    use ff_filter::{AnimatedValue, RealtimeLayerDescriptor};
     use ff_format::Color;
 
     use super::super::ScenePlayer;
@@ -249,17 +249,7 @@ mod tests {
 
     /// A minimal one-clip Solid `Scene` at `w`x`h` (a generated V1 base clip).
     fn solid_scene(w: u32, h: u32) -> Scene {
-        let layer = RealtimeLayerDescriptor {
-            effects: vec![],
-            opacity: AnimatedValue::Static(1.0),
-            x: AnimatedValue::Static(0.0),
-            y: AnimatedValue::Static(0.0),
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            blend_mode: BlendMode::Normal,
-            composite_op: CompositeOp::Over,
-        };
+        let layer = RealtimeLayerDescriptor::default();
         let placement = ScenePlacement {
             source: SceneSource::Solid(Color::rgb(20, 40, 200)),
             offset: Duration::ZERO,

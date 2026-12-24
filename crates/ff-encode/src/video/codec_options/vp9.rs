@@ -2,6 +2,7 @@
 
 /// VP9 (libvpx-vp9) per-codec options.
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct Vp9Options {
     /// Encoder speed/quality trade-off: -8 = best quality / slowest, 8 = fastest.
     pub cpu_used: i8,

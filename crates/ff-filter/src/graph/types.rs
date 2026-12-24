@@ -409,6 +409,7 @@ impl EqBand {
 /// Used with [`super::FilterGraphBuilder::drawtext`].
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct DrawTextOptions {
     /// Text string (UTF-8). Special characters (`:`, `'`, `\`) are escaped automatically.
     pub text: String,
@@ -428,6 +429,40 @@ pub struct DrawTextOptions {
     pub box_color: Option<String>,
     /// Background box border width in pixels. Ignored when `box_color` is `None`.
     pub box_border_width: u32,
+}
+
+impl DrawTextOptions {
+    /// Creates options that draw `text` at the frame's top-left corner.
+    ///
+    /// The other fields start at `x` and `y` `"0"`, `font_size` `24`, `font_color`
+    /// `"white"`, the default font (`font_file` `None`), `opacity` `1.0` and no
+    /// background box (`box_color` `None`, `box_border_width` `0`). Assign a field to
+    /// change it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use ff_filter::DrawTextOptions;
+    ///
+    /// let mut opts = DrawTextOptions::new("Hello");
+    /// opts.x = "(w-text_w)/2".to_string();
+    /// opts.font_size = 48;
+    /// assert_eq!(opts.font_color, "white");
+    /// ```
+    #[must_use]
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            x: "0".to_string(),
+            y: "0".to_string(),
+            font_size: 24,
+            font_color: "white".to_string(),
+            font_file: None,
+            opacity: 1.0,
+            box_color: None,
+            box_border_width: 0,
+        }
+    }
 }
 
 #[cfg(test)]

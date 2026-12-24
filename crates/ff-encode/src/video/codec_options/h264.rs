@@ -2,6 +2,7 @@
 
 /// H.264 (AVC) per-codec options.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct H264Options {
     /// Encoding profile.
     pub profile: H264Profile,

@@ -135,35 +135,11 @@ fn bezier_position_animation_should_match_reference_curve() {
         .push(Keyframe::new(end_pts, X_TO, Easing::Linear));
 
     let mut composer = match MultiTrackComposer::new(CANVAS_W, CANVAS_H)
-        .add_layer(VideoLayer {
-            source_range: None,
-            source_matrix: None,
-            source: LayerSource::File(bg_path.clone()),
-            proxy: None,
-            x: AnimatedValue::Static(0.0),
-            y: AnimatedValue::Static(0.0),
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            opacity: AnimatedValue::Static(1.0),
-            blend_mode: ff_filter::BlendMode::Normal,
-            composite_op: ff_filter::CompositeOp::Over,
-            effects: vec![],
-        })
-        .add_layer(VideoLayer {
-            source_range: None,
-            source_matrix: None,
-            source: LayerSource::File(marker_path.clone()),
-            proxy: None,
-            x: AnimatedValue::Track(bezier_track),
-            y: AnimatedValue::Static(0.0),
-            scale_x: AnimatedValue::Static(1.0),
-            scale_y: AnimatedValue::Static(1.0),
-            rotation: AnimatedValue::Static(0.0),
-            opacity: AnimatedValue::Static(1.0),
-            blend_mode: ff_filter::BlendMode::Normal,
-            composite_op: ff_filter::CompositeOp::Over,
-            effects: vec![],
+        .add_layer(VideoLayer::new(LayerSource::File(bg_path.clone())))
+        .add_layer({
+            let mut layer = VideoLayer::new(LayerSource::File(marker_path.clone()));
+            layer.x = AnimatedValue::Track(bezier_track);
+            layer
         })
         .build()
     {

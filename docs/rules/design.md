@@ -46,9 +46,13 @@ avio is an **editing engine**; the `ff-*` family are **model-agnostic primitives
   `ReceiveOutcome`), or a set that a test deliberately matches exhaustively as a guard
   (`GpuTransition`, the transitions the GPU route implements). Closing it spares every caller a
   `_` arm that can never run.
-- **Structs are not covered by this rule.** Public structs built with literals (`VideoLayer`,
-  `RealtimeLayer`, `AudioTrack`) would stop compiling for every caller; one becomes
-  `#[non_exhaustive]` only together with a constructor (#2038).
+- **A public struct is `#[non_exhaustive]` when it is a settings or description type that gains
+  fields as features land** (codec options, layer and track descriptions, the preview's scene types,
+  network and HDR metadata). It then has a constructor, `new` or `Default`, and its fields stay
+  public: a caller outside the crate starts from the constructor and assigns the fields it needs,
+  since it can no longer write a literal or `..Default::default()` (#2038).
+- **A plain value type whose fields are its meaning stays open** (`Rgb`, `Rational`, `Timestamp`,
+  colours and points): a literal is how it is meant to be built, and it does not gain fields.
 - Adding `#[non_exhaustive]` is itself breaking, so it is done at a minor bump; removing it is
   not, so an enum wrongly opened can be closed later.
 - When matching a `#[non_exhaustive]` enum **from another crate**, a `_` arm is **required** by the

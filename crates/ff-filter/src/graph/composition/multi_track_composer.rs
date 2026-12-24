@@ -76,6 +76,7 @@ pub struct ProxySource {
 /// track ([`AnimatedValue::Track`]).  The initial filter graph is built from
 /// the value at `Duration::ZERO`; per-frame updates are added in issue #363.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct VideoLayer {
     /// Where this layer's frames come from (a file, a `lavfi` string, or a
     /// generated text/solid source).
@@ -145,6 +146,44 @@ pub struct VideoLayer {
     pub source_matrix: Option<ff_format::ColorSpace>,
 }
 
+impl VideoLayer {
+    /// Creates a layer that draws `source` unchanged at the canvas origin.
+    ///
+    /// The other fields start neutral: no proxy, `x` and `y` at `0.0`, `scale_x`
+    /// and `scale_y` at `1.0`, no rotation, opacity `1.0`, [`BlendMode::Normal`],
+    /// [`CompositeOp::Over`], no effects, and `source_range` and `source_matrix`
+    /// `None`. Assign a field to change it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use ff_filter::{AnimatedValue, LayerSource, VideoLayer};
+    ///
+    /// let mut layer = VideoLayer::new(LayerSource::File("clip.mp4".into()));
+    /// layer.x = AnimatedValue::Static(100.0);
+    /// layer.opacity = AnimatedValue::Static(0.5);
+    /// assert!(layer.effects.is_empty());
+    /// ```
+    #[must_use]
+    pub fn new(source: LayerSource) -> Self {
+        Self {
+            source,
+            proxy: None,
+            x: AnimatedValue::Static(0.0),
+            y: AnimatedValue::Static(0.0),
+            scale_x: AnimatedValue::Static(1.0),
+            scale_y: AnimatedValue::Static(1.0),
+            rotation: AnimatedValue::Static(0.0),
+            opacity: AnimatedValue::Static(1.0),
+            blend_mode: BlendMode::Normal,
+            composite_op: CompositeOp::Over,
+            effects: Vec::new(),
+            source_range: None,
+            source_matrix: None,
+        }
+    }
+}
+
 /// Composes multiple video layers onto a solid-colour canvas.
 ///
 /// Layers are composited in the order they are added (first at the bottom).  The
@@ -155,22 +194,10 @@ pub struct VideoLayer {
 /// # Examples
 ///
 /// ```ignore
-/// use ff_filter::{AnimatedValue, LayerSource, MultiTrackComposer, VideoLayer};
+/// use ff_filter::{LayerSource, MultiTrackComposer, VideoLayer};
 ///
 /// let mut graph = MultiTrackComposer::new(1920, 1080)
-///     .add_layer(VideoLayer {
-///         source: LayerSource::File("clip.mp4".into()),
-///         proxy: None,
-///         x: AnimatedValue::Static(0.0),
-///         y: AnimatedValue::Static(0.0),
-///         scale_x: AnimatedValue::Static(1.0),
-///         scale_y: AnimatedValue::Static(1.0),
-///         rotation: AnimatedValue::Static(0.0),
-///         opacity: AnimatedValue::Static(1.0),
-///         blend_mode: BlendMode::Normal,
-///         composite_op: CompositeOp::Over,
-///         effects: vec![],
-///     })
+///     .add_layer(VideoLayer::new(LayerSource::File("clip.mp4".into())))
 ///     .build()?;
 ///
 /// while let Some(frame) = graph.pull_video()? {

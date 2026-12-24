@@ -66,12 +66,10 @@ fn main() {
         process::exit(1);
     });
 
-    let network = NetworkOptions {
-        connect_timeout: Duration::from_secs(connect_timeout_secs),
-        read_timeout: Duration::from_secs(read_timeout_secs),
-        reconnect_on_error: false,
-        max_reconnect_attempts: 0,
-    };
+    let mut network = NetworkOptions::default();
+    network.connect_timeout = Duration::from_secs(connect_timeout_secs);
+    network.read_timeout = Duration::from_secs(read_timeout_secs);
+    network.max_reconnect_attempts = 0;
 
     println!("URL:             {url}");
     println!("Connect timeout: {connect_timeout_secs} s");

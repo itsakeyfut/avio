@@ -28,8 +28,8 @@ use std::{path::Path, process};
 
 use ff_decode::AudioDecoder;
 use ff_encode::{
-    AacOptions, AacProfile, AudioCodecOptions, AudioEncoder, FlacOptions, Mp3Options, Mp3Quality,
-    OpusApplication, OpusOptions, OutputContainer,
+    AacOptions, AudioCodecOptions, AudioEncoder, FlacOptions, Mp3Options, Mp3Quality, OpusOptions,
+    OutputContainer,
 };
 use ff_format::AudioCodec;
 
@@ -100,10 +100,8 @@ fn main() {
                 // Opus is stored natively in an OGG container.
                 // OutputContainer::Ogg is set explicitly here so that the muxer is
                 // always correct regardless of the output file extension.
-                let opts = OpusOptions {
-                    application: OpusApplication::Audio,
-                    frame_duration_ms: Some(20),
-                };
+                let mut opts = OpusOptions::default();
+                opts.frame_duration_ms = Some(20);
                 (
                     AudioCodec::Opus,
                     AudioCodecOptions::Opus(opts),
@@ -117,10 +115,8 @@ fn main() {
                 //   Lc   — Low Complexity, compatible with all devices (default)
                 //   He   — HE-AAC v1 (SBR) — better quality at low bitrates
                 //   Hev2 — HE-AAC v2 (SBR + PS) — stereo only, very low bitrates
-                let opts = AacOptions {
-                    profile: AacProfile::Lc,
-                    vbr_quality: None, // None = CBR at the specified bitrate
-                };
+                // The default is Lc with vbr_quality None: CBR at the specified bitrate.
+                let opts = AacOptions::default();
                 (
                     AudioCodec::Aac,
                     AudioCodecOptions::Aac(opts),
@@ -133,9 +129,8 @@ fn main() {
                 // Mp3Options: VBR quality scale 0 (best) … 9 (smallest).
                 // Vbr(2) corresponds to libmp3lame -V2, ~190 kbps average.
                 // Use Mp3Quality::Cbr(bitrate) for a fixed bitrate instead.
-                let opts = Mp3Options {
-                    quality: Mp3Quality::Vbr(2), // ~190 kbps average
-                };
+                let mut opts = Mp3Options::default();
+                opts.quality = Mp3Quality::Vbr(2); // ~190 kbps average
                 (
                     AudioCodec::Mp3,
                     AudioCodecOptions::Mp3(opts),
@@ -153,9 +148,8 @@ fn main() {
                 // the raw FLAC stream — the same format produced by a standalone
                 // FLAC encoder.  OutputContainer::Ogg can also hold FLAC streams in
                 // an Ogg wrapper, but the native FLAC container is more common.
-                let opts = FlacOptions {
-                    compression_level: 6,
-                };
+                let mut opts = FlacOptions::default();
+                opts.compression_level = 6;
                 (
                     AudioCodec::Flac,
                     AudioCodecOptions::Flac(opts),
