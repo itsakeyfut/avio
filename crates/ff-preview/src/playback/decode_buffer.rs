@@ -62,6 +62,7 @@ pub struct DecodeBufferBuilder {
     pub(super) capacity: usize,
     pub(super) hw_accel: HardwareAccel,
     pub(super) color_range: Option<ff_format::ColorRange>,
+    pub(super) color_space: Option<ff_format::ColorSpace>,
     pub(super) frame_index: Option<Arc<FrameIndex>>,
 }
 
@@ -208,6 +209,16 @@ impl DecodeBufferBuilder {
         }
     }
 
+    /// Read the source with the YCbCr matrix `space`, in place of the one its frames
+    /// carry, for a file whose tag is wrong (#1986).
+    #[must_use]
+    pub fn color_space(self, space: Option<ff_format::ColorSpace>) -> Self {
+        Self {
+            color_space: space,
+            ..self
+        }
+    }
+
     /// Places the file's frames by index, frame `n` at `n / rate`, given every
     /// frame's own time in presentation order (`ff_probe::frame_times`). Frames
     /// come out stamped with their placed time and seeks take a placed time (#1988).
@@ -236,6 +247,9 @@ impl DecodeBufferBuilder {
         let mut builder = VideoDecoder::open(&self.path).hardware_accel(self.hw_accel);
         if let Some(range) = self.color_range {
             builder = builder.color_range(range);
+        }
+        if let Some(space) = self.color_space {
+            builder = builder.color_space(space);
         }
         let mut decoder = Source {
             decoder: builder.build()?,
@@ -346,6 +360,7 @@ impl DecodeBuffer {
             capacity: DEFAULT_DECODE_BUFFER_CAPACITY,
             hw_accel: HardwareAccel::Auto,
             color_range: None,
+            color_space: None,
             frame_index: None,
         }
     }

@@ -112,10 +112,26 @@ impl VideoEncoderInner {
                     target_width as i32,
                     target_height as i32,
                     target_fmt,
-                    ff_sys::swscale::scale_flags::BILINEAR, // Fast scaling algorithm
+                    // Exact rounding: a BT.709 conversion's fast path misses a
+                    // saturated colour by a level or two (#1986).
+                    ff_sys::swscale::scale_flags::BILINEAR
+                        | ff_sys::swscale::scale_flags::ACCURATE_RND
+                        | ff_sys::swscale::scale_flags::FULL_CHR_H_INT,
                 )
                 .map_err(|e| EncodeError::from_ffmpeg_error(e.code()))?,
             );
+            // An RGB frame becomes YUV with the output's matrix, which a context
+            // otherwise sets to BT.601 (#1986). A YUV frame is re-sampled, not
+            // re-encoded, and is left alone: stating a matrix on a YUV to YUV
+            // context makes libswscale squeeze a limited input's levels.
+            if !src.format().is_yuv()
+                && let Some(ctx) = self.sws_ctx.as_mut()
+            {
+                let matrix = self.output_matrix;
+                if let Err(e) = ctx.set_output_matrix(matrix) {
+                    log::warn!("matrix not applied matrix={matrix:?} error={e}");
+                }
+            }
             self.last_src_width = Some(src_width);
             self.last_src_height = Some(src_height);
             self.last_src_format = Some(src_fmt);

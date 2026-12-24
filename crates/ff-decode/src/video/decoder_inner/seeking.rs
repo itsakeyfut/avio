@@ -428,6 +428,7 @@ impl VideoDecoderInner {
         let mut video_frame = unsafe { self.av_frame_to_video_frame(&dst_frame)? };
         // A resize keeps the YUV values, so it keeps the range they are in.
         video_frame.set_color_range(frame.color_range());
+        video_frame.set_color_space(frame.color_space());
 
         Ok(video_frame)
     }

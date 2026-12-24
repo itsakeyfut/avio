@@ -271,6 +271,11 @@ pub enum GpuEffect {
         /// Blue channel curve control points.
         blue: Vec<[f32; 2]>,
     },
+    /// `ff_render::ColorMatrixNode`: a 3x3 matrix on RGB, row-major.
+    ColorMatrix {
+        /// `rows[i]` weights red, green and blue into output channel `i`.
+        rows: [[f32; 3]; 3],
+    },
     /// `ff_render::HslNode` (hue / saturation / lightness adjustment).
     Hsl {
         /// Hue rotation in degrees.
@@ -705,10 +710,18 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
                 })
             }
         }
-        // `hue` is `hsl` with a neutral saturation and lightness: both compile to
-        // the same `hue` filter's `h=` (see `FilterStep::args`), so this is a
-        // rename, not an approximation.
-        FilterStep::Hue { degrees } => hsl_step(*degrees, 1.0, 0.0),
+        // The CPU's `hue` filter rotates the chroma plane of the BT.709 YCbCr every
+        // layer is converted to (#1986), so the GPU does the same rotation, folded
+        // into one RGB matrix, rather than an HSL rotation that only resembles it.
+        FilterStep::Hue { degrees } => {
+            if *degrees == 0.0 {
+                StepClass::Skip
+            } else {
+                StepClass::Effect(GpuEffect::ColorMatrix {
+                    rows: hue_rotation_rows(f64::from(*degrees)),
+                })
+            }
+        }
         FilterStep::Hsl {
             hue,
             saturation,
@@ -935,6 +948,45 @@ fn glow_step(threshold: f32, radius: f32, intensity: f32) -> StepClass {
 /// Classifies an HSL step: a fully neutral adjustment is a no-op (`Skip`);
 /// otherwise it maps straight to the GPU node (hue degrees / saturation multiplier
 /// / lightness offset already in the node's convention).
+/// The RGB matrix of `vf_hue`'s rotation by `degrees` in BT.709 YCbCr.
+///
+/// `vf_hue` keeps luma and turns the centred chroma pair: `u' = c*u - s*v`,
+/// `v' = s*u + c*v` (`libavfilter/vf_hue.c`). With RGB to YCbCr (`A`) and back
+/// (`A^-1`) both linear, the whole is `A^-1 * R * A`; the offsets of the limited
+/// range cancel, so the matrix holds for either range.
+#[allow(clippy::cast_possible_truncation)]
+fn hue_rotation_rows(degrees: f64) -> [[f32; 3]; 3] {
+    const KR: f64 = 0.2126;
+    const KB: f64 = 0.0722;
+    const KG: f64 = 1.0 - KR - KB;
+    let a = [
+        [KR, KG, KB],
+        [-KR / (2.0 * (1.0 - KB)), -KG / (2.0 * (1.0 - KB)), 0.5],
+        [0.5, -KG / (2.0 * (1.0 - KR)), -KB / (2.0 * (1.0 - KR))],
+    ];
+    let inv = [
+        [1.0, 0.0, 2.0 * (1.0 - KR)],
+        [
+            1.0,
+            -2.0 * (1.0 - KB) * KB / KG,
+            -2.0 * (1.0 - KR) * KR / KG,
+        ],
+        [1.0, 2.0 * (1.0 - KB), 0.0],
+    ];
+    let (s, c) = degrees.to_radians().sin_cos();
+    let rot = [[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]];
+    let mul = |x: [[f64; 3]; 3], y: [[f64; 3]; 3]| {
+        let mut out = [[0.0; 3]; 3];
+        for (i, row) in out.iter_mut().enumerate() {
+            for (j, cell) in row.iter_mut().enumerate() {
+                *cell = (0..3).map(|k| x[i][k] * y[k][j]).sum();
+            }
+        }
+        out
+    };
+    mul(mul(inv, rot), a).map(|row| row.map(|v| v as f32))
+}
+
 #[allow(clippy::float_cmp)]
 fn hsl_step(hue_shift: f32, saturation: f32, lightness: f32) -> StepClass {
     if hue_shift == 0.0 && saturation == 1.0 && lightness == 0.0 {
@@ -1080,6 +1132,7 @@ mod tests {
             GpuEffect::ColorWheels { .. } => "color_wheels_gpu_should_match_cpu_within_tolerance",
             GpuEffect::Curves { .. } => "curves_gpu_should_match_cpu_within_tolerance",
             GpuEffect::Hsl { .. } => "hsl_gpu_should_match_cpu_within_tolerance",
+            GpuEffect::ColorMatrix { .. } => "hue_gpu_should_match_cpu_within_tolerance",
             GpuEffect::Lut { .. } => "lut_gpu_should_match_cpu_within_tolerance",
             GpuEffect::ChromaKey { .. } => "chroma_key_gpu_should_match_cpu_within_tolerance",
             GpuEffect::LumaMask { .. } => "luma_mask_gpu_should_match_cpu_within_tolerance",
@@ -1421,19 +1474,30 @@ mod tests {
     }
 
     #[test]
-    fn map_scene_should_map_hue_to_the_hsl_node() {
-        // #1630. `hue` and `hsl` compile to the same FFmpeg `hue` filter's `h=`,
-        // so `Hue` is `Hsl` with a neutral saturation and lightness.
+    fn map_scene_should_map_hue_to_a_bt709_chroma_rotation() {
+        // The CPU's `hue` rotates the BT.709 chroma pair (#1986), so the GPU applies
+        // that rotation as an RGB matrix. Mutation: an HSL rotation, or the BT.601
+        // weights, moves the rotated colour below.
         let mut layer = TestLayer::identity();
         layer.effects = vec![FilterStep::Hue { degrees: 42.0 }];
         let plan = gpu(map_scene(&[layer], (16, 16), Duration::ZERO));
-        assert_eq!(
-            plan.layers[0].effects.as_slice(),
-            [GpuEffect::Hsl {
-                hue_shift: 42.0,
-                saturation: 1.0,
-                lightness: 0.0,
-            }]
+        let [GpuEffect::ColorMatrix { rows }] = plan.layers[0].effects.as_slice() else {
+            panic!("expected a colour matrix: {:?}", plan.layers[0].effects);
+        };
+        // A grey stays grey: the rotation turns chroma only.
+        for row in rows {
+            assert!((row.iter().sum::<f32>() - 1.0).abs() < 1e-5, "{rows:?}");
+        }
+        // Red rotated by 42 degrees in BT.709 YCbCr, worked by hand.
+        let apply = |c: [f32; 3]| rows.map(|r| r[0] * c[0] + r[1] * c[1] + r[2] * c[2]);
+        let (y, cb, cr) = (0.2126_f32, -0.2126 / 1.8556, 0.7874 / 1.5748);
+        let (s, c) = 42_f32.to_radians().sin_cos();
+        let (cb, cr) = (c * cb - s * cr, s * cb + c * cr);
+        let want = [y + 1.5748 * cr, 0.0, y + 1.8556 * cb];
+        let got = apply([1.0, 0.0, 0.0]);
+        assert!(
+            (got[0] - want[0]).abs() < 1e-4 && (got[2] - want[2]).abs() < 1e-4,
+            "{got:?} {want:?}"
         );
 
         // A zero rotation is the identity, so it is skipped rather than mapped.

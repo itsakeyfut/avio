@@ -1175,6 +1175,8 @@ pub mod swscale {
         pub const POINT: i32 = 16;
         pub const AREA: i32 = 32;
         pub const BICUBLIN: i32 = 64;
+        pub const ACCURATE_RND: i32 = 262_144;
+        pub const FULL_CHR_H_INT: i32 = 8192;
         pub const GAUSS: i32 = 128;
         pub const SINC: i32 = 256;
         pub const LANCZOS: i32 = 512;
@@ -1930,7 +1932,12 @@ impl Frame {
     pub fn color_range(&self) -> AVColorRange {
         AVColorRange_AVCOL_RANGE_UNSPECIFIED
     }
+    #[must_use]
+    pub fn colorspace(&self) -> AVColorSpace {
+        0
+    }
     pub fn set_color_range(&mut self, _range: AVColorRange) {}
+    pub fn set_colorspace(&mut self, _space: AVColorSpace) {}
     pub fn set_pts(&mut self, _pts: i64) {}
     #[must_use]
     pub fn pkt_dts(&self) -> i64 {
@@ -2199,6 +2206,18 @@ impl ScaleContext {
     /// # Errors
     /// Stub; never executed on docs.rs.
     pub fn set_output_range(&mut self, _full: bool) -> Result<(), crate::AvError> {
+        Err(crate::AvError::new(-1))
+    }
+
+    /// # Errors
+    /// Stub; never executed on docs.rs.
+    pub fn set_input_matrix(&mut self, _matrix: crate::SwsMatrix) -> Result<(), crate::AvError> {
+        Err(crate::AvError::new(-1))
+    }
+
+    /// # Errors
+    /// Stub; never executed on docs.rs.
+    pub fn set_output_matrix(&mut self, _matrix: crate::SwsMatrix) -> Result<(), crate::AvError> {
         Err(crate::AvError::new(-1))
     }
 

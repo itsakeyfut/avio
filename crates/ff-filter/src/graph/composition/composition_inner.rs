@@ -26,6 +26,42 @@ use crate::graph::types::{DrawTextOptions, Rgb, ScaleAlgorithm};
 use super::multi_track_composer::{LayerSource, VideoLayer};
 use super::multi_track_mixer::AudioTrack;
 
+/// Makes every converter the graph inserts on its own read and write YUV as BT.709,
+/// the matrix each layer is converted to, with exact rounding (#1986). Without it
+/// libavfilter's converters use BT.601, so a blend or an effect that needs RGB or
+/// another format sees a BT.709 layer's colours shifted.
+///
+/// # Safety
+///
+/// `graph` is a live graph from `avfilter_graph_alloc` that has not been configured.
+unsafe fn use_bt709_converters(graph: *mut ff_sys::AVFilterGraph) {
+    // SAFETY: `graph` is live (the caller's contract) and begins with its AVClass, so
+    // it is an AVOptions object. `av_opt_set` copies the value into the graph's
+    // `scale_sws_opts` string option, which `avfilter_graph_free` releases; both
+    // strings are static and NUL-terminated.
+    let ret = unsafe {
+        ff_sys::av_opt_set(
+            graph.cast(),
+            c"scale_sws_opts".as_ptr(),
+            c"in_color_matrix=bt709:out_color_matrix=bt709:flags=accurate_rnd+full_chroma_int"
+                .as_ptr(),
+            0,
+        )
+    };
+    if ret < 0 {
+        log::warn!("graph converters left at BT.601 code={ret}");
+    }
+}
+
+/// `scale`'s name for a YCbCr matrix it converts from, or `None` for one it cannot.
+fn matrix_token(space: ff_format::ColorSpace) -> Option<&'static str> {
+    match space {
+        ff_format::ColorSpace::Bt709 => Some("bt709"),
+        ff_format::ColorSpace::Bt470bg | ff_format::ColorSpace::Smpte170m => Some("bt601"),
+        _ => None,
+    }
+}
+
 /// The `setparams` name for a range, or `None` for one that names nothing.
 fn range_token(range: ff_format::ColorRange) -> Option<&'static str> {
     match range {
@@ -173,6 +209,8 @@ unsafe fn build_video_composition_unsafe(
             reason: "avfilter_graph_alloc failed".to_string(),
         });
     }
+    // SAFETY: `graph` was just allocated and is not configured yet.
+    unsafe { use_bt709_converters(graph) };
 
     let color_args_str = canvas_args(
         background,
@@ -201,6 +239,22 @@ unsafe fn build_video_composition_unsafe(
         bail!(graph, format!("failed to create color filter code={ret}"));
     }
     log::debug!("video composition color source args={color_args_str}");
+
+    // Every layer meets the canvas in BT.709 (#1986), and a layer drawn onto it keeps
+    // the canvas frame's properties, so an untagged canvas would have the result read
+    // as BT.601 by every converter after it. The canvas is a flat colour, so tagging
+    // it is the whole of what it needs.
+    let base_ctx = match crate::filter_inner::add_raw_filter_step(
+        graph,
+        base_ctx,
+        "setparams",
+        "colorspace=bt709",
+        0,
+        "canvas_matrix",
+    ) {
+        Ok(ctx) => ctx,
+        Err(e) => bail!(graph, format!("canvas matrix: {e}")),
+    };
 
     let mut prev_ctx = base_ctx;
     let layer_count = layers.len();
@@ -392,11 +446,23 @@ unsafe fn build_video_composition_unsafe(
                     Err(e) => bail!(graph, format!("source range layer={idx}: {e}")),
                 }
             }
+            // The same step converts the matrix to BT.709 when the source's is known,
+            // so every layer meets the others, and the output, in one matrix (#1986).
+            let to_limited = match layer.source_matrix.and_then(matrix_token) {
+                // Exact rounding and full chroma: the default path moves a neutral
+                // grey by a level or two, which a correct conversion leaves where it
+                // is, and which a frame read back by its luma notices.
+                Some(matrix) => format!(
+                    "out_range=tv:in_color_matrix={matrix}:out_color_matrix=bt709:\
+                     flags=accurate_rnd+full_chroma_int"
+                ),
+                None => "out_range=tv".to_string(),
+            };
             match crate::filter_inner::add_raw_filter_step(
                 graph,
                 chain_end,
                 "scale",
-                "out_range=tv",
+                &to_limited,
                 idx,
                 "to_limited",
             ) {
@@ -1354,6 +1420,8 @@ unsafe fn build_realtime_composition_unsafe(
             reason: "avfilter_graph_alloc failed".to_string(),
         });
     }
+    // SAFETY: `graph` was just allocated and is not configured yet.
+    unsafe { use_bt709_converters(graph) };
 
     let buffer_filter = ff_sys::avfilter_get_by_name(c"buffer".as_ptr());
     if buffer_filter.is_null() {

@@ -152,18 +152,28 @@ fn index_length((times, rate): &IndexTimes) -> Duration {
 /// Opens the per-clip video source: a decoding [`DecodeBuffer`] seeked to `in_pt`
 /// for a file, or a constant [`Held`](ClipVideoSource::Held) frame (built at
 /// `cw`x`ch`) for a generated source.
+/// How a file's colour is read, in place of what it records: its range and its
+/// YCbCr matrix, each `None` for the file's own.
+#[derive(Clone, Copy)]
+struct SourceColour {
+    range: Option<ff_format::ColorRange>,
+    matrix: Option<ff_format::ColorSpace>,
+}
+
 fn open_clip_video_source(
     source: &SceneSource,
     in_pt: Duration,
     cw: u32,
     ch: u32,
     fps: f64,
-    source_range: Option<ff_format::ColorRange>,
+    colour: SourceColour,
     index: Option<IndexTimes>,
 ) -> Result<ClipVideoSource, PreviewError> {
     match source.as_file() {
         Some(path) => {
-            let mut builder = DecodeBuffer::open(path).color_range(source_range);
+            let mut builder = DecodeBuffer::open(path)
+                .color_range(colour.range)
+                .color_space(colour.matrix);
             if let Some((times, rate)) = index {
                 builder = builder.frame_index(times, rate);
             }
@@ -271,6 +281,7 @@ impl ScenePlayer {
             speed: f64,
             opacity: f32,
             source_range: Option<ff_format::ColorRange>,
+            source_matrix: Option<ff_format::ColorSpace>,
         }
 
         // An empty base track (muted, disabled, or shadowed by a solo) is played as
@@ -389,6 +400,7 @@ impl ScenePlayer {
                 speed,
                 opacity: p.opacity,
                 source_range: p.source_range,
+                source_matrix: p.source_matrix,
             });
         }
 
@@ -428,7 +440,10 @@ impl ScenePlayer {
                 p.video_w,
                 p.video_h,
                 fps,
-                p.source_range,
+                SourceColour {
+                    range: p.source_range,
+                    matrix: p.source_matrix,
+                },
                 p.frame_index.clone(),
             )?;
 
@@ -545,7 +560,10 @@ impl ScenePlayer {
                     canvas.0,
                     canvas.1,
                     fps,
-                    p.source_range,
+                    SourceColour {
+                        range: p.source_range,
+                        matrix: p.source_matrix,
+                    },
                     index,
                 )?;
                 if has_audio {
@@ -1029,6 +1047,7 @@ fn black_placement(end: Duration) -> ScenePlacement {
         pitch: 0.0,
         pan: AnimatedValue::Static(0.0),
         source_range: None,
+        source_matrix: None,
         frame_index_rate: None,
         channel_route: None,
     }

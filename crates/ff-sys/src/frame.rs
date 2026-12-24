@@ -134,6 +134,14 @@ impl Frame {
         unsafe { (*self.ptr.as_ptr()).color_range }
     }
 
+    /// Returns the YCbCr matrix the frame's values were encoded with, as the
+    /// decoder set it (`AVCOL_SPC_UNSPECIFIED` when nothing said).
+    #[must_use]
+    pub fn colorspace(&self) -> crate::AVColorSpace {
+        // SAFETY: `self.ptr` is a valid owned frame; `colorspace` is a plain field.
+        unsafe { (*self.ptr.as_ptr()).colorspace }
+    }
+
     /// Returns the presentation timestamp (in the frame's time base).
     #[must_use]
     pub fn pts(&self) -> i64 {
@@ -190,6 +198,12 @@ impl Frame {
     pub fn set_color_range(&mut self, range: crate::AVColorRange) {
         // SAFETY: `self.ptr` is a valid owned frame; `color_range` is a plain field.
         unsafe { (*self.ptr.as_ptr()).color_range = range };
+    }
+
+    /// Sets the YCbCr matrix the frame's values were encoded with.
+    pub fn set_colorspace(&mut self, space: crate::AVColorSpace) {
+        // SAFETY: `self.ptr` is a valid owned frame; `colorspace` is a plain field.
+        unsafe { (*self.ptr.as_ptr()).colorspace = space };
     }
 
     /// Returns the number of audio samples per channel (audio frames).

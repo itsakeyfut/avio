@@ -137,6 +137,7 @@ fn bezier_position_animation_should_match_reference_curve() {
     let mut composer = match MultiTrackComposer::new(CANVAS_W, CANVAS_H)
         .add_layer(VideoLayer {
             source_range: None,
+            source_matrix: None,
             source: LayerSource::File(bg_path.clone()),
             proxy: None,
             x: AnimatedValue::Static(0.0),
@@ -151,6 +152,7 @@ fn bezier_position_animation_should_match_reference_curve() {
         })
         .add_layer(VideoLayer {
             source_range: None,
+            source_matrix: None,
             source: LayerSource::File(marker_path.clone()),
             proxy: None,
             x: AnimatedValue::Track(bezier_track),

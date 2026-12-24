@@ -124,6 +124,7 @@ pub struct VideoDecoderBuilder {
     network_opts: Option<NetworkOptions>,
     /// The colour range to read the source as, in place of what its frames record.
     color_range: Option<ColorRange>,
+    color_space: Option<ff_format::ColorSpace>,
     /// A caller-supplied byte source to demux from instead of `path`.
     ///
     /// Set by [`VideoDecoder::from_reader`]; when present it wins over `path`,
@@ -159,6 +160,7 @@ impl VideoDecoderBuilder {
             frame_rate: None,
             network_opts: None,
             color_range: None,
+            color_space: None,
             source: None,
         }
     }
@@ -267,6 +269,7 @@ impl VideoDecoderBuilder {
         )?;
 
         inner.color_range_override = self.color_range;
+        inner.color_space_override = self.color_space;
 
         Ok(VideoDecoder {
             path: self.path,

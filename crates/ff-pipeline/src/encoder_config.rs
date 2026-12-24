@@ -80,7 +80,8 @@ pub struct EncoderConfig {
     /// untagged.
     pub color_transfer: Option<ColorTransfer>,
 
-    /// YUV matrix written to the video stream. `None` leaves it untagged.
+    /// YUV matrix written to the video stream. `None` leaves it untagged. A
+    /// timeline export is written in BT.709 and refuses any other value.
     ///
     /// The tag describes the pixels and does not convert them: a conversion from
     /// RGB in this workspace uses `FFmpeg`'s default BT.601 matrix, so a BT.709 tag

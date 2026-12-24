@@ -682,6 +682,9 @@ impl Timeline {
                     if let Some(route) = clip.interpretation.channels {
                         check_channel_route(path, route)?;
                     }
+                    if let Some(space) = clip.interpretation.color_space {
+                        check_color_space(path, space)?;
+                    }
                     continue;
                 }
                 // Generated (Text/Solid) source: infinite, so an out_point is
@@ -711,6 +714,7 @@ impl Timeline {
             .map(|mut track| {
                 for clip in &mut track.clips {
                     bound_to_file_end(clip);
+                    resolve_matrix(clip);
                 }
                 track
             })
@@ -926,6 +930,7 @@ impl Timeline {
                 use ff_filter::{BlendMode, CompositeOp, LayerSource};
                 composer = composer.add_layer(VideoLayer {
                     source_range: None,
+                    source_matrix: None,
                     source: LayerSource::Lavfi(lavfi_str.clone()),
                     proxy: None,
                     x: AnimatedValue::Static(0.0),
@@ -1015,11 +1020,30 @@ impl Timeline {
         config
             .check_codec_options()
             .map_err(TimelineError::Encode)?;
+        // Every route writes BT.709 values (#1986). Another matrix tag would label
+        // the CPU route's values wrongly while the encoder converted the GPU route's
+        // to it, so the two exports would disagree.
+        if let Some(space) = config.color_space
+            && space != ff_format::ColorSpace::Bt709
+        {
+            return Err(TimelineError::Encode(
+                ff_encode::EncodeError::InvalidConfig {
+                    reason: format!(
+                        "a timeline export is written in BT.709, so its matrix cannot be \
+                     tagged {space:?}"
+                    ),
+                },
+            ));
+        }
         let hw = hwaccel_to_hardware_encoder(config.hardware);
         // The pass-through settings first: they borrow `config`, and the bitrate mode
         // is moved out of it after.
+        // Every route converts to BT.709 and the encoder writes RGB in it (#1986),
+        // so the output's matrix is tagged as that unless the config says otherwise.
         let mut enc_builder = config
-            .apply_output_settings(VideoEncoder::create(output))
+            .apply_output_settings(
+                VideoEncoder::create(output).color_space(ff_format::ColorSpace::Bt709),
+            )
             .video(canvas_width, canvas_height, fps)
             .video_codec(config.video_codec)
             .bitrate_mode(config.bitrate_mode)
@@ -1306,6 +1330,47 @@ fn bound_to_file_end(clip: &mut Clip) {
     // Both edges: a clip's length is known only when both are set.
     clip.in_point = Some(clip.in_point.unwrap_or_default());
     clip.out_point = Some(end);
+}
+
+/// Refuses a matrix override no route can convert from (#1986).
+fn check_color_space(path: &Path, space: ff_format::ColorSpace) -> Result<(), TimelineError> {
+    use ff_format::ColorSpace;
+    if matches!(
+        space,
+        ColorSpace::Bt709 | ColorSpace::Bt470bg | ColorSpace::Smpte170m
+    ) {
+        return Ok(());
+    }
+    Err(TimelineError::SourceUnusable {
+        path: path.display().to_string(),
+        reason: format!(
+            "its YCbCr matrix is overridden to {space:?}, which cannot be converted; \
+             use Bt709, Bt470bg or Smpte170m"
+        ),
+    })
+}
+
+/// Settles the matrix a file clip's video is read with, so the CPU composition
+/// converts from the same one the decoder on the other routes resolves (#1986):
+/// the override, else the file's tag, else BT.601 below 720 lines and BT.709 from
+/// there. A file that cannot be probed, or a tag no route can convert, is left as
+/// it is.
+fn resolve_matrix(clip: &mut Clip) {
+    use ff_format::ColorSpace;
+    if clip.interpretation.color_space.is_some() {
+        return;
+    }
+    let Some(info) = clip.source_path().and_then(|p| ff_probe::open(p).ok()) else {
+        return;
+    };
+    let Some(video) = info.video_streams().first() else {
+        return;
+    };
+    clip.interpretation.color_space = Some(match video.color_space() {
+        space @ (ColorSpace::Bt709 | ColorSpace::Bt470bg | ColorSpace::Smpte170m) => space,
+        _ if video.height() < 720 => ColorSpace::Smpte170m,
+        _ => ColorSpace::Bt709,
+    });
 }
 
 /// Refuses an out-point past the end of the clip's file (#1894).
@@ -2227,6 +2292,7 @@ fn video_placement(
     };
     ff_preview::ScenePlacement {
         source_range: clip.interpretation.color_range,
+        source_matrix: clip.interpretation.color_space,
         frame_index_rate: index_override(clip).map(|o| o.file.as_f64()),
         channel_route: clip.interpretation.channels.map(|r| (r.left, r.right)),
         // File clips decode; generated (Text/Solid) clips are rendered by the runner

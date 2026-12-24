@@ -189,6 +189,12 @@ impl VideoDecoderInner {
             .unwrap_or_else(|| crate::shared::color_range::frame_color_range(&self.frame))
     }
 
+    /// The matrix the current frame's YUV values are read with; see
+    /// [`frame_matrix`](crate::shared::color_range::frame_matrix).
+    pub(super) fn source_matrix(&self, height: u32) -> ff_sys::SwsMatrix {
+        crate::shared::color_range::frame_matrix(&self.frame, self.color_space_override, height)
+    }
+
     /// Converts pixel format and/or scales a frame using `libswscale`.
     ///
     /// The `sws_ctx` is cached and recreated only when the source/destination
@@ -207,8 +213,9 @@ impl VideoDecoderInner {
             // Get or create SwScale context, invalidating cache when parameters change.
             let range = self.source_range();
             let full_range = range == ColorRange::Full;
+            let matrix = self.source_matrix(src_height);
             let cache_key = (
-                src_width, src_height, src_format, dst_width, dst_height, dst_format, range,
+                src_width, src_height, src_format, dst_width, dst_height, dst_format, range, matrix,
             );
             if self.sws_cache_key != Some(cache_key) {
                 // The old context (if any) drops on reassignment.
@@ -220,7 +227,11 @@ impl VideoDecoderInner {
                         dst_width as i32,
                         dst_height as i32,
                         dst_format,
-                        ff_sys::swscale::scale_flags::BILINEAR,
+                        // Exact rounding: a matrix other than the default makes the
+                        // fast path miss a saturated colour by a few levels (#1986).
+                        ff_sys::swscale::scale_flags::BILINEAR
+                            | ff_sys::swscale::scale_flags::ACCURATE_RND
+                            | ff_sys::swscale::scale_flags::FULL_CHR_H_INT,
                     )
                     .map_err(|e| DecodeError::Ffmpeg {
                         code: 0,
@@ -236,6 +247,16 @@ impl VideoDecoderInner {
                     && let Err(e) = ctx.set_input_range(full_range)
                 {
                     log::warn!("input range not applied range={range:?} error={e}");
+                }
+                // A context reads every input as BT.601 until told otherwise, which
+                // shifts an HD source's colour when it becomes RGB (#1986). A YUV
+                // output is left alone: it keeps the source's matrix by default, and
+                // stating one makes libswscale squeeze a limited input's levels.
+                if !Self::convert_pixel_format(dst_format).is_yuv()
+                    && let Some(ctx) = self.sws_ctx.as_mut()
+                    && let Err(e) = ctx.set_input_matrix(matrix)
+                {
+                    log::warn!("matrix not applied matrix={matrix:?} error={e}");
                 }
                 self.sws_cache_key = Some(cache_key);
             }
@@ -283,7 +304,12 @@ impl VideoDecoderInner {
 
             dst_frame.set_pts(self.frame.pts());
 
-            let video_frame = self.av_frame_to_video_frame(&dst_frame)?;
+            let mut video_frame = self.av_frame_to_video_frame(&dst_frame)?;
+            // A YUV output keeps the source's matrix, so it says which: a converter to
+            // RGB downstream (the preview's) reads it rather than guessing (#1986).
+            if Self::convert_pixel_format(dst_format).is_yuv() {
+                video_frame.set_color_space(crate::shared::color_range::matrix_space(matrix));
+            }
 
             Ok(video_frame)
         }

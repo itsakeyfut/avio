@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use ff_format::{AlphaMode, ColorRange, FieldOrder, Rational};
+use ff_format::{AlphaMode, ColorRange, ColorSpace, FieldOrder, Rational};
 
 use crate::clip::Clip;
 use crate::edit::EditError;
@@ -49,6 +49,14 @@ pub struct Interpretation {
     /// Which of the source's audio channels feed the clip's left and right. `None`
     /// plays the channels as the file orders them, mixed to stereo (#2004).
     pub channels: Option<ChannelRoute>,
+    /// The YCbCr matrix the source's values were encoded with, for a file whose tag
+    /// is wrong or missing (#1986). Every route converts a source from its matrix to
+    /// BT.709, the matrix the export is written and tagged in; without an override
+    /// the file's tag is used, and an untagged file is read as BT.601 below 720 lines
+    /// and BT.709 from there. [`ColorSpace::Bt709`], [`ColorSpace::Bt470bg`] and
+    /// [`ColorSpace::Smpte170m`] are accepted; the render refuses any other, and the
+    /// preview, which reports no such error, reads it as no override.
+    pub color_space: Option<ColorSpace>,
 }
 
 /// Two of a source's audio channels routed to stereo, each counted from zero.
@@ -302,6 +310,21 @@ mod tests {
         let loaded: Interpretation = serde_json::from_str(&saved).unwrap();
         assert_eq!(loaded.channels, Some(ChannelRoute { left: 2, right: 3 }));
         assert_eq!(ChannelRoute::mono(2), ChannelRoute { left: 2, right: 2 });
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_matrix_override_should_survive_save_and_reload() {
+        // Mutation: leaving the field out of the struct loses the override on reload.
+        let interpretation = Interpretation {
+            color_space: Some(ColorSpace::Bt709),
+            ..Interpretation::default()
+        };
+        let saved = serde_json::to_string(&interpretation).unwrap();
+        let loaded: Interpretation = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.color_space, Some(ColorSpace::Bt709));
+        let older: Interpretation = serde_json::from_str("{}").unwrap();
+        assert_eq!(older.color_space, None);
     }
 
     #[cfg(feature = "serde")]

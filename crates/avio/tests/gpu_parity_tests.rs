@@ -115,6 +115,10 @@ const TOL_CURVES_MEAN: f64 = 8.0;
 // Tested on a colour gradient where the hue/saturation shift moves every
 // channel.
 const TOL_HSL_MEAN: f64 = 20.0;
+// Hue: GPU colour matrix (the BT.709 chroma rotation folded into RGB) vs the CPU
+// `hue` filter rotating the BT.709 chroma (#1986). One formula on both routes, so
+// what is left is the YUV round trip: ~0.5 here (effect vs input ~32).
+const TOL_HUE_MEAN: f64 = 3.0;
 // LUT: GPU LutNode vs the CPU `lut3d` filter, both trilinear over the same .cube
 // grid, so they agree almost exactly: ~0.27 here (effect vs input ~10, max 1). The
 // axis order matches FFmpeg's, so a transposition would push the
@@ -1305,6 +1309,43 @@ fn curves_gpu_should_match_cpu_within_tolerance() {
     assert!(
         mean <= TOL_CURVES_MEAN,
         "GPU and CPU curves diverged beyond tolerance: mean={mean}"
+    );
+}
+
+#[test]
+fn hue_gpu_should_match_cpu_within_tolerance() {
+    // Hue parity: the GPU's colour matrix (map_scene maps `Hue` to the BT.709 chroma
+    // rotation folded into RGB) vs the CPU `hue` filter, which rotates the chroma of
+    // the BT.709 YCbCr every layer is in (#1986). The same formula on both sides, so
+    // what is left is the YUV round trip. Mutation: the HSL rotation it replaced, or
+    // BT.601 weights, misses by tens of levels on a saturated gradient.
+    let (w, h) = (64, 48);
+    let input = gradient_rgba(w, h);
+    let frame = VideoFrame::from_rgba(w, h, input.clone()).unwrap();
+    let layer = base_layer(w, h, vec![FilterStep::Hue { degrees: 60.0 }]);
+    let Some(mut gpu) = GpuCompositor::new() else {
+        return; // no adapter
+    };
+    let Some(cpu) = cpu_composite(&layer, &frame, (w, h)) else {
+        return; // filters unavailable
+    };
+    let Some(gpu_out) = gpu_composite(&mut gpu, &layer, &frame, (w, h)) else {
+        panic!("a supported Hue layer must composite on the GPU");
+    };
+    assert_eq!(gpu_out.len(), cpu.len());
+    let mean = mean_abs_diff_rgb(&gpu_out, &cpu);
+    let effect = mean_abs_diff_rgb(&gpu_out, &input);
+    println!(
+        "hue GPU vs CPU: mean={mean:.3} max={} (GPU vs input: {effect:.3})",
+        max_abs_diff_rgb(&gpu_out, &cpu)
+    );
+    assert!(
+        effect > 10.0,
+        "the rotation must visibly change the frame; got {effect}"
+    );
+    assert!(
+        mean <= TOL_HUE_MEAN,
+        "GPU and CPU hue diverged beyond tolerance: mean={mean}"
     );
 }
 

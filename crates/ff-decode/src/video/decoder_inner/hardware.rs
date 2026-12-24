@@ -160,8 +160,11 @@ impl VideoDecoderInner {
         sw_frame.set_duration(self.frame.duration());
         sw_frame.set_time_base(self.frame.time_base());
         // `av_hwframe_transfer_data` copies pixels, not properties, so the range the
-        // RGBA conversion reads has to be carried by hand like the timing (#1979).
+        // RGBA conversion reads has to be carried by hand like the timing (#1979),
+        // and so does the matrix: without it a hardware-decoded frame is read by the
+        // height rule rather than its tag (#1986).
         sw_frame.set_color_range(self.frame.color_range());
+        sw_frame.set_colorspace(self.frame.colorspace());
 
         // Replace self.frame with the software frame. `move_ref` transfers
         // sw_frame's buffers into self.frame, leaving sw_frame blank (freed on

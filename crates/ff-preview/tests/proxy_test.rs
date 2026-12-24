@@ -169,3 +169,62 @@ fn proxy_substitution_should_deliver_frames_at_proxy_dimensions() {
         );
     }
 }
+
+#[test]
+fn a_proxy_of_an_hd_source_should_show_the_sources_colour() {
+    // The proxy carries the source's BT.709 values at 320x180, where an untagged file
+    // is read as BT.601 (#1986). Mutation: leaving the proxy untagged shifts a
+    // saturated colour by tens of levels.
+    let dir = std::env::temp_dir();
+    let source = dir.join("proxy_test_bt709_source.mp4");
+    let patch = [200u8, 40, 40, 255];
+    let rgba: Vec<u8> = patch.iter().copied().cycle().take(1280 * 720 * 4).collect();
+    let Ok(mut encoder) = ff_encode::VideoEncoder::create(&source)
+        .video(1280, 720, 30.0)
+        .video_codec(ff_encode::VideoCodec::Mpeg4)
+        .color_space(ff_format::ColorSpace::Bt709)
+        .build()
+    else {
+        println!("skipping: cannot encode the source here");
+        return;
+    };
+    for _ in 0..10 {
+        encoder
+            .push_video(&ff_format::VideoFrame::from_rgba(1280, 720, rgba.clone()).unwrap())
+            .unwrap();
+    }
+    encoder.finish().unwrap();
+    let proxy = match ProxyGenerator::new(&source).and_then(|g| {
+        // VP9 records the tag in MP4 (`vpcC`), as the default H.264 does in its
+        // stream; MPEG-4 Part 2 in MP4 does not, and this build has no H.264 encoder
+        // without the `gpl` feature.
+        g.resolution(ProxyResolution::Quarter)
+            .codec(ff_encode::VideoCodec::Vp9)
+            .output_dir(&dir)
+            .generate()
+    }) {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = std::fs::remove_file(&source);
+            println!("skipping: proxy generation failed: {e}");
+            return;
+        }
+    };
+    let centre = |path: &std::path::Path| {
+        let mut d = ff_decode::VideoDecoder::open(path)
+            .output_format(ff_format::PixelFormat::Rgba)
+            .build()
+            .unwrap();
+        let f = d.decode_one().unwrap().unwrap();
+        let (w, h) = (f.width() as usize, f.height() as usize);
+        let i = ((h / 2) * w + w / 2) * 4;
+        let p = f.plane(0).unwrap();
+        [p[i], p[i + 1], p[i + 2]]
+    };
+    let (original, scaled) = (centre(&source), centre(&proxy));
+    let _ = std::fs::remove_file(&source);
+    let _ = std::fs::remove_file(&proxy);
+    for (a, b) in original.iter().zip(scaled) {
+        assert!(a.abs_diff(b) <= 6, "source {original:?}, proxy {scaled:?}");
+    }
+}

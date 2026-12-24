@@ -265,7 +265,25 @@ impl ProxyGenerator {
             .build()
             .map_err(ff_pipeline::PipelineError::from)?;
 
-        let config = EncoderConfig::builder().video_codec(self.codec).build();
+        // The proxy carries the source's values unconverted, usually at a height
+        // below 720 lines, where an untagged file is read as BT.601. So it is tagged
+        // with the matrix the source is read with, or an HD source's proxy would show
+        // other colours than the source (#1986).
+        let matrix = match info
+            .video_streams()
+            .first()
+            .map(ff_format::VideoStreamInfo::color_space)
+        {
+            Some(
+                space @ (ff_format::ColorSpace::Bt709
+                | ff_format::ColorSpace::Bt470bg
+                | ff_format::ColorSpace::Smpte170m),
+            ) => space,
+            _ if src_h < 720 => ff_format::ColorSpace::Smpte170m,
+            _ => ff_format::ColorSpace::Bt709,
+        };
+        let mut config = EncoderConfig::builder().video_codec(self.codec).build();
+        config.color_space = Some(matrix);
 
         let input_str = self.input.to_string_lossy();
         let output_str = output_path.to_string_lossy();

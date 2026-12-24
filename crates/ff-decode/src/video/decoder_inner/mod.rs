@@ -62,6 +62,10 @@ mod format_convert;
 mod hardware;
 mod seeking;
 
+/// What a cached conversion context was built for: the source and target sizes and
+/// formats, and the input range and matrix set on it when it was built.
+pub(super) type SwsCacheKey = (u32, u32, i32, u32, u32, i32, ColorRange, ff_sys::SwsMatrix);
+
 /// Internal decoder state holding FFmpeg contexts.
 ///
 /// This structure manages the lifecycle of FFmpeg objects and is responsible
@@ -81,9 +85,11 @@ pub(crate) struct VideoDecoderInner {
     /// Cache key for the main sws_ctx: (src_w, src_h, src_fmt, dst_w, dst_h, dst_fmt,
     /// input range). The range is part of the key because it is set on the context
     /// when the context is built.
-    pub(super) sws_cache_key: Option<(u32, u32, i32, u32, u32, i32, ColorRange)>,
+    pub(super) sws_cache_key: Option<SwsCacheKey>,
     /// The colour range to read the source as, in place of what its frames record.
     pub(super) color_range_override: Option<ColorRange>,
+    /// The YCbCr matrix to read the source with, in place of what its frames record.
+    pub(super) color_space_override: Option<ff_format::ColorSpace>,
     /// Target output pixel format (if conversion is needed)
     pub(super) output_format: Option<PixelFormat>,
     /// Requested output scale (if resizing is needed)
@@ -331,6 +337,7 @@ impl VideoDecoderInner {
                 sws_ctx: None,
                 sws_cache_key: None,
                 color_range_override: None,
+                color_space_override: None,
                 output_format,
                 output_scale,
                 is_live,
