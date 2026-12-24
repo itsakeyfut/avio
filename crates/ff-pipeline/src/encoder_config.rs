@@ -89,7 +89,8 @@ pub struct EncoderConfig {
     /// written in BT.709 and refuses any other value.
     ///
     /// For a stream written from RGB the encoder converts with the matrix the tag
-    /// names (BT.601 for `Bt470bg`/`Smpte170m`, BT.709 otherwise); for YUV it only
+    /// names: BT.601 for `Bt470bg`/`Smpte170m`, BT.709 for `Bt709`, and for no tag
+    /// or any other BT.601 below 720 lines and BT.709 from there. For YUV it only
     /// labels the values, so a tag other than the values' matrix makes a player
     /// decode them with the wrong one.
     pub color_space: Option<ColorSpace>,
