@@ -157,9 +157,9 @@ See [perf.md](./perf.md). Critical paths only; not run in CI.
 - CI clippy runs **without** `--tests` / `--all-targets`, so test-only lints (`expect_used`,
   `print_stdout`) do not gate CI. Non-test library code must stay clippy-clean; do not chase local
   `--tests` clippy errors that CI never runs.
-- **Nothing here runs tests at any feature configuration other than all-features.** The two jobs
-  that execute tests both pass `--all-features` (`ci.yml`'s `cargo test --all --all-features` and
-  `coverage.yml`'s `cargo llvm-cov`); run local tests with `--all-features` too. The jobs that do use other configurations never run a test: `cargo check`
+- **Nothing here runs tests at any feature configuration other than all-features.** The job
+  that executes tests passes `--all-features` (`ci.yml`'s `cargo test --all --all-features`); run
+  local tests with `--all-features` too. The jobs that do use other configurations never run a test: `cargo check`
   / `cargo build` only compile, and the feature powerset job passes `--no-dev-deps`, which does not
   compile tests at all.
 
