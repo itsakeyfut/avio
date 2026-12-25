@@ -115,14 +115,14 @@ impl SwsRgbaConverter {
                 dst_h as i32,
                 dst_fmt,
                 // Exact rounding, as the decoder's own conversion uses, so the
-                // preview shows the colour the export writes (#1986).
+                // preview shows the same colour as the decoder's output (#1986).
                 ff_sys::swscale::scale_flags::FAST_BILINEAR
                     | ff_sys::swscale::scale_flags::ACCURATE_RND
                     | ff_sys::swscale::scale_flags::FULL_CHR_H_INT,
             ) {
                 Ok(mut ctx) => {
                     // A context reads every input as limited until told otherwise
-                    // (#1985). The decoder tags each frame, with a clip's override
+                    // (#1985). The decoder tags each frame, with a source's override
                     // when it has one.
                     // Stated for a known limited range too: a YUVJ format reads as
                     // full by default.

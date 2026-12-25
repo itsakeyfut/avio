@@ -176,9 +176,9 @@ impl FilterGraphBuilder {
                 });
             }
         }
-        // temperature/tint are a GPU-only enrichment carried on the typed avio effect;
-        // the ff-filter `eq` builder stays brightness/contrast/saturation/gamma and
-        // leaves them neutral.
+        // temperature/tint are GPU-only data that this builder has no argument for;
+        // the `eq` builder stays brightness/contrast/saturation/gamma and leaves them
+        // neutral.
         self.steps.push(FilterStep::EqAnimated {
             brightness,
             contrast,
@@ -361,8 +361,8 @@ impl FilterGraphBuilder {
     /// [`three_way_cc`](Self::three_way_cc)).
     ///
     /// `curves` takes string options, so no `send_command` animation is registered;
-    /// a `Track` renders its `Duration::ZERO` value on the CPU while the GPU bridge
-    /// animates it per frame.
+    /// a `Track` renders its `Duration::ZERO` value in the filter graph. The track is
+    /// carried as data for a GPU renderer that animates it per frame.
     ///
     /// # Validation
     ///

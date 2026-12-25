@@ -100,8 +100,9 @@ impl FilterGraphBuilder {
     ///
     /// Unlike [`crop_animated`](Self::crop_animated) (which uses `send_command`), this
     /// **self-animates** via `scale=eval=frame` with the tracks compiled to
-    /// `t`-expressions, so no [`AnimationEntry`] is registered — the same expression
-    /// drives preview and export identically. A `Static` side is a constant.
+    /// `t`-expressions, so no [`AnimationEntry`] is registered. The filter evaluates
+    /// the expression from each frame's timestamp, so any graph built from this step
+    /// animates the same way. A `Static` side is a constant.
     #[must_use]
     pub fn scale_animated(
         mut self,
@@ -121,8 +122,8 @@ impl FilterGraphBuilder {
     /// with `fill_color` (e.g. `"black"`, or `"none"` for transparent).
     ///
     /// **Self-animates** via `rotate=angle=EXPR` (the `angle` option is re-evaluated per
-    /// frame), so no [`AnimationEntry`] is registered — the same expression drives
-    /// preview and export. A `Static` angle renders a plain rotate. Output stays the
+    /// frame), so no [`AnimationEntry`] is registered, and any graph built from this
+    /// step animates the same way. A `Static` angle renders a plain rotate. Output stays the
     /// input size (corners clipped / filled).
     #[must_use]
     pub fn rotate_animated(mut self, angle: AnimatedValue<f64>, fill_color: &str) -> Self {

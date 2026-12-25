@@ -268,7 +268,7 @@ impl VideoEncoderBuilder {
 
         // The bounds the audio-only encoder already enforces. The frame conversion
         // indexes a fixed array of channel planes, so a count past it would reach the
-        // FFI out of range; a timeline or pipeline now chooses the layout.
+        // FFI out of range; the caller chooses the layout.
         if let Some(ch) = self.audio_channels
             && !(1..=8).contains(&ch)
         {

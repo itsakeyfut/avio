@@ -2,7 +2,7 @@
 //!
 //! This module provides the [`SampleFormat`] enum which represents various
 //! audio sample formats used in audio processing. It supports both packed
-//! (interleaved) and planar formats commonly used in audio editing.
+//! (interleaved) and planar formats commonly used in audio processing.
 //!
 //! # Examples
 //!
@@ -24,7 +24,7 @@ use std::fmt;
 /// Audio sample format for audio frames.
 ///
 /// This enum represents various sample formats used in audio processing.
-/// It is designed to cover the most common formats used in audio editing
+/// It is designed to cover the most common formats used in audio processing
 /// while remaining extensible via the `Other` variant.
 ///
 /// # Format Categories
@@ -37,7 +37,7 @@ use std::fmt;
 /// # Common Usage
 ///
 /// - **I16**: CD quality audio (16-bit signed)
-/// - **F32**: Most common for audio editing (32-bit float)
+/// - **F32**: Most common for audio processing (32-bit float)
 /// - **F32p**: Common in `FFmpeg` decoders for processing
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -48,7 +48,7 @@ pub enum SampleFormat {
     I16,
     /// 32-bit signed integer
     I32,
-    /// 32-bit floating point - most common for editing
+    /// 32-bit floating point - most common for processing
     F32,
     /// 64-bit floating point - highest precision
     F64,
@@ -311,7 +311,7 @@ impl Default for SampleFormat {
     /// Returns the default sample format.
     ///
     /// The default is [`SampleFormat::F32`] as it's the most common
-    /// format used in audio editing and processing.
+    /// format used in audio processing.
     fn default() -> Self {
         Self::F32
     }

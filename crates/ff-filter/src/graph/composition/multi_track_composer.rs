@@ -85,11 +85,11 @@ impl ProxySource {
 ///
 /// Layers are composited in the order they are added, the first
 /// ([`add_layer`](MultiTrackComposer::add_layer)) at the bottom of the stack.
-/// Trim / timeline placement are expressed by the caller as leading
+/// A source trim and a start offset are expressed by the caller as leading
 /// [`FilterStep`](crate::graph::filter_step::FilterStep)s in [`effects`](Self::effects)
 /// (e.g. [`Trim`](crate::graph::filter_step::FilterStep::Trim) +
-/// [`OffsetPts`](crate::graph::filter_step::FilterStep::OffsetPts)); this layer type is
-/// model-free.
+/// [`OffsetPts`](crate::graph::filter_step::FilterStep::OffsetPts)); the layer has no
+/// fields for them.
 ///
 /// The `x`, `y`, `scale_x`, `scale_y`, `rotation`, and `opacity` fields accept
 /// either a constant ([`AnimatedValue::Static`]) or a time-varying keyframe
@@ -146,13 +146,13 @@ pub struct VideoLayer {
     ///
     /// Applied in order after scale/rotate/opacity and before the `overlay` node.
     ///
-    /// A timeline trim (`Trim` + `ResetPts`) belongs at the front, so it precedes
-    /// everything timing-sensitive. The clip's **placement** (`OffsetPts`) belongs after a
-    /// `Speed` rather than before it: `setpts=PTS/factor` scales every timestamp upstream
-    /// of itself, so a placement emitted first is scaled along with the content and the
-    /// clip starts at `offset / speed` instead of at `offset`.
+    /// A source trim (`Trim` + `ResetPts`) belongs at the front, so it precedes
+    /// everything timing-sensitive. A start offset (`OffsetPts`) belongs after a `Speed`
+    /// rather than before it: `setpts=PTS/factor` scales every timestamp upstream of
+    /// itself, so an offset emitted first is scaled along with the content and the layer
+    /// starts at `offset / speed` instead of at `offset`.
     ///
-    /// Typical use: `FilterStep::Eq { brightness, contrast, saturation }` for per-clip
+    /// Typical use: `FilterStep::Eq { brightness, contrast, saturation }` for per-layer
     /// color correction. An empty `Vec` (the default) is a no-op.
     pub effects: Vec<crate::graph::filter_step::FilterStep>,
     /// The colour range to read a file or image source as, in place of what its frames
@@ -522,7 +522,7 @@ mod tests {
 
     #[test]
     fn video_layer_with_offset_pts_effect_should_insert_setpts() {
-        // A timeline offset is expressed by the caller as an OffsetPts effect,
+        // A start offset is expressed by the caller as an OffsetPts effect,
         // which builds a `setpts` node. Build fails (nonexistent file) but NOT at
         // "filter not found: setpts".
         let result = MultiTrackComposer::new(1920, 1080)

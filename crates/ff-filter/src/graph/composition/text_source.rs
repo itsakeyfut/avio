@@ -1,8 +1,7 @@
 //! Text/title layer source primitive.
 //!
 //! [`TextSource`] renders a pure [`TextSpec`] into a source-only `rgba` frame
-//! stream over `drawtext`, with no timeline/track/clip knowledge. It backs the
-//! engine's first-class text clips.
+//! stream over `drawtext`.
 
 use ff_format::{Anchor, Color, TextSpec, VideoFrame};
 

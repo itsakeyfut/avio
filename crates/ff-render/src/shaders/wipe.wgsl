@@ -1,4 +1,4 @@
-// Directional wipe: reveals clip B behind a moving edge. The threshold `center`
+// Directional wipe: reveals frame B behind a moving edge. The threshold `center`
 // sweeps from beyond the far corner (all A at progress 0) to beyond the near
 // corner (all B at progress 1), so the endpoints are exact for any angle. `hw`
 // (the smoothstep half-width) is floored to a small epsilon so a zero softness

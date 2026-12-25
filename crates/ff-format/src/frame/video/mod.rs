@@ -212,7 +212,8 @@ impl VideoFrame {
     /// data (`width * height * 4` bytes, no row padding).
     ///
     /// This is the inverse of [`to_rgba`](Self::to_rgba); together they let a
-    /// host move frames between an RGBA surface and avio's filter graph.
+    /// host move frames between an RGBA surface and code that takes a [`VideoFrame`],
+    /// such as a filter graph or an encoder.
     ///
     /// # Errors
     ///

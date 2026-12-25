@@ -25,7 +25,7 @@ use super::{Easing, Lerp};
     ))
 )]
 pub struct Keyframe<T: Lerp> {
-    /// Position of this keyframe on the timeline.
+    /// Time of this keyframe on the curve's own time axis.
     pub timestamp: Duration,
     /// Value held at (and interpolated from) this keyframe.
     pub value: T,

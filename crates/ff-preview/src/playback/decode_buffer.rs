@@ -77,7 +77,7 @@ fn placed_stamp(placed: Duration) -> ff_format::Timestamp {
 }
 
 /// The time a frame placed by index at `rate` is stamped with, for the first frame
-/// at or after `t`: what the runner's in- and out-points of such a clip have to be
+/// at or after `t`: what the runner's in- and out-points of such a source have to be
 /// for its comparisons with frame stamps to hold exactly. The stamp goes through
 /// floating point, so the exact placed time can differ from it by a nanosecond.
 #[cfg(feature = "timeline")]

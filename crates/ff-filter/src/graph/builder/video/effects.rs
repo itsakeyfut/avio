@@ -78,8 +78,8 @@ impl FilterGraphBuilder {
     ///
     /// Unlike [`gblur_animated`](Self::gblur_animated), no animation entry is
     /// registered: `FFmpeg`'s `unsharp` has no runtime-settable parameter, so on the
-    /// `libavfilter` path the `Duration::ZERO` value renders statically (the GPU
-    /// bridge animates it per frame instead).
+    /// `libavfilter` path the `Duration::ZERO` value renders statically. The track is
+    /// carried as data for a GPU renderer that animates it per frame.
     ///
     /// # Validation
     ///

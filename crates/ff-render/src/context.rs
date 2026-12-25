@@ -20,7 +20,7 @@ pub struct RenderContext {
     pub(crate) readback_count: AtomicU64,
     /// Compiled transition pipelines, keyed by shader label.
     ///
-    /// A transition node carries the incoming clip's pixels, so it is rebuilt for every
+    /// A transition node carries the incoming frame's pixels, so it is rebuilt for every
     /// frame of a transition -- the graph feeds `input[1..]` the *source* frame, not a
     /// caller texture, so there is nowhere else for those pixels to live. Compiling the
     /// shader per instance would therefore mean compiling it per frame. The pipeline
@@ -29,7 +29,7 @@ pub struct RenderContext {
     ///
     /// **The uniform buffer lives inside each cached entry, so nodes of one kind now
     /// share it.** That is safe as things stand: a `SceneRunner` owns its own compositor
-    /// and therefore its own context, and the export drains on one thread. Two graphs
+    /// and therefore its own context, and a graph is drained from one thread. Two graphs
     /// driving the same kind on *one* context concurrently would interleave
     /// `write_buffer` and `submit` and draw each other's uniforms — if that ever becomes
     /// possible, the buffer has to come back out of the cache.
@@ -95,7 +95,8 @@ impl RenderContext {
 
     /// Blocking wrapper over [`init`](Self::init) for synchronous callers.
     ///
-    /// The preview runner and the export path are synchronous, so the block-on
+    /// The callers this crate serves (such as a preview runner) are synchronous, so
+    /// the block-on
     /// executor is kept here in the GPU crate; callers stay executor-agnostic.
     ///
     /// # Errors

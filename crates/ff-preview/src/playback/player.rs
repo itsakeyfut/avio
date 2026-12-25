@@ -47,12 +47,12 @@ pub enum PlayerCommand {
     SetRate(f64),
     /// Set the A/V offset in milliseconds. Clamped to ±5 000 ms.
     SetAvOffset(i64),
-    /// Replace the timeline clip layout without stopping playback.
+    /// Replace the scene's schedule in place without stopping playback.
     ///
     /// Handled only by `SceneRunner`; `PlayerRunner` ignores it.
-    /// The runner updates its internal `ClipState` / `AudioOnlyTrack` positions
-    /// in place and seeks to the last known media PTS so the next frame is
-    /// spatially correct after the layout change.
+    /// Only timing and parameter changes are applied. The runner updates its
+    /// placements in place and seeks to the last known media PTS so the next frame
+    /// is spatially correct after the change.
     #[cfg(feature = "timeline")]
     UpdateLayout(Box<Scene>),
 }

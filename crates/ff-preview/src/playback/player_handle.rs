@@ -90,11 +90,12 @@ impl PlayerHandle {
         let _ = self.cmd_tx.try_send(PlayerCommand::SetAvOffset(ms));
     }
 
-    /// Replace the running timeline's clip layout in place from a new [`Scene`].
+    /// Replace the running scene's schedule in place from a new [`Scene`].
     ///
-    /// Sends a [`PlayerCommand::UpdateLayout`] to `SceneRunner`. The runner
-    /// updates `timeline_start` / `timeline_end` / `in_point` / `out_point` for
-    /// every existing clip, stops audio decode threads, and seeks all decode
+    /// Sends a [`PlayerCommand::UpdateLayout`] to `SceneRunner`. Only timing and
+    /// parameter changes are applied. The runner updates the start, end, in-point
+    /// and out-point of every existing placement, stops audio decode threads, and
+    /// seeks all decode
     /// buffers to the last known media PTS — so the next presented frame is
     /// spatially correct after the move.
     ///

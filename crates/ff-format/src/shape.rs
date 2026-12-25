@@ -2,9 +2,9 @@
 //! a line and a polygon, each with an optional fill and an optional stroke (#1906).
 //!
 //! Coordinates are canvas pixels, `(0, 0)` the top-left corner. [`ShapeSpec::rasterize`]
-//! draws the shape once, antialiased, into a transparent frame the size of the canvas;
-//! that one frame is what every render route composites, so the routes agree pixel
-//! for pixel. A shape scaled past 1.0 is a scaled raster and softens.
+//! draws the shape once, antialiased, into a transparent frame the size of the canvas.
+//! Rasterising is deterministic, so every consumer of the same spec and canvas size gets
+//! the same pixels. Scaling that raster past 1.0 afterwards softens its edges.
 
 use crate::color::Color;
 

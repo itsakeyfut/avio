@@ -184,11 +184,11 @@ pub(super) struct ClipState {
     pub(super) video_handle: Duration,
     /// Audio track handle — `None` if the clip has no audio stream.
     pub(super) audio_track: Option<AudioTrackHandle>,
-    /// Playback speed multiplier from `Clip::speed` (`1.0` = normal).
+    /// Playback speed multiplier from the placement (`1.0` = normal).
     /// Used to remap source-file PTS → timeline PTS in `run()`.
     pub(super) speed: f64,
     /// Per-clip opacity for overlay compositing (`1.0` = fully opaque).
-    /// V1 base opacity is pre-multiplied host-side; overlay opacity is applied by
+    /// Base layer opacity is pre-multiplied host-side; overlay opacity is applied by
     /// the composer via the layer descriptor.
     pub(super) opacity: f32,
     /// Dimension-free compositing description (per-clip effect chain, blend mode,

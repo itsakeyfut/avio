@@ -1,5 +1,5 @@
 //! Audio decode-thread spawning, pitch shifting, and linear resampling for
-//! timeline playback.
+//! scene playback.
 //!
 //! [`spawn_audio_track_thread`] runs one [`AudioDecoder`] per audio-bearing clip,
 //! applies the per-clip pitch shift, fade envelope, and speed resampling, and
@@ -206,7 +206,7 @@ fn routed_inputs(raw: &[f32], channels: u32, route: Option<(u16, u16)>) -> Vec<V
     }
 }
 
-/// A clip's fade-in and fade-out, every field in timeline seconds.
+/// A placement's fade-in and fade-out, every field in scene seconds.
 struct FadeEnvelope {
     /// Output time already elapsed at the thread's start, from a seek past the
     /// in-point.
@@ -299,7 +299,7 @@ pub(super) fn spawn_audio_track_thread(
             .map(|_| (fades.pitch.abs() > 1e-9).then(|| PitchShifter::new(fades.pitch)))
             .collect();
 
-        // All fade/total timings are expressed in TIMELINE time (= source time / speed)
+        // All fade/total timings are expressed in SCENE time (= source time / speed)
         // so that `samples_pushed / rate` (output time) lines up correctly.
         let inv_speed = 1.0 / speed;
         let fade_in_secs = fades.fade_in.as_secs_f64() * inv_speed;

@@ -60,24 +60,19 @@ pub struct EncoderConfig {
     /// does not accept fails the encode with an error naming it.
     pub pixel_format: Option<PixelFormat>,
 
-    /// Audio sample rate in Hz (#1823). `None` keeps each caller's default: 48 kHz
-    /// for [`Timeline::render`], the source's rate for a pipeline.
-    ///
-    /// [`Timeline::render`]: https://docs.rs/avio/latest/avio/struct.Timeline.html#method.render
+    /// Audio sample rate in Hz (#1823). `None` leaves the choice to the consumer of
+    /// this config; a [`Pipeline`](crate::Pipeline) keeps the source's rate.
     pub audio_sample_rate: Option<u32>,
 
-    /// Audio channel layout (#1823). `None` keeps each caller's default: stereo for
-    /// a timeline render, the source's channel count for a pipeline. A layout other
-    /// than the source's is mixed to it, so a downmix or upmix happens only because
-    /// it was asked for.
+    /// Audio channel layout (#1823). `None` leaves the choice to the consumer of this
+    /// config; a [`Pipeline`](crate::Pipeline) keeps the source's channel count. A
+    /// layout other than the source's is mixed to it, so a downmix or upmix happens
+    /// only because it was asked for.
     pub audio_channel_layout: Option<ChannelLayout>,
 
-    /// Colour primaries written to the video stream (#1888). `None` keeps each
-    /// caller's default: BT.709 for [`Timeline::render`], which converts every
-    /// source to BT.709 limited range and tags all four as that; no tag for a
-    /// pipeline, which passes the source's values through unconverted.
-    ///
-    /// [`Timeline::render`]: https://docs.rs/avio/latest/avio/struct.Timeline.html#method.render
+    /// Colour primaries written to the video stream (#1888). `None` leaves the
+    /// choice to the consumer of this config; a [`Pipeline`](crate::Pipeline) writes
+    /// no tag and passes the source's values through unconverted.
     pub color_primaries: Option<ColorPrimaries>,
 
     /// Transfer characteristic written to the video stream. `None` keeps the
@@ -85,8 +80,7 @@ pub struct EncoderConfig {
     pub color_transfer: Option<ColorTransfer>,
 
     /// YUV matrix written to the video stream. `None` keeps the caller's default;
-    /// see [`color_primaries`](Self::color_primaries). A timeline export is
-    /// written in BT.709 and refuses any other value.
+    /// see [`color_primaries`](Self::color_primaries).
     ///
     /// For a stream written from RGB the encoder converts with the matrix the tag
     /// names: BT.601 for `Bt470bg`/`Smpte170m`, BT.709 for `Bt709`, and for no tag

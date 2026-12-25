@@ -175,9 +175,8 @@ impl AudioMixer {
     /// Add a stereo track, which takes left and right interleaved, and return a
     /// cloneable handle.
     ///
-    /// Each side plays at the track's volume. Its pan is a balance, as the export
-    /// mixer applies it: off centre, the opposite side is attenuated linearly and
-    /// the near side is left at full level. A source whose channels are routed to
+    /// Each side plays at the track's volume. Its pan is a balance: off centre, the
+    /// opposite side is attenuated linearly and the near side is left at full level. A source whose channels are routed to
     /// left and right plays through one (#2004).
     pub fn add_stereo_track(&mut self) -> AudioTrackHandle {
         self.push_track(true)
@@ -241,7 +240,7 @@ impl AudioMixer {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             if track.stereo {
-                // Balance, as the export mixer pans a stereo track.
+                // Balance: only the far side is attenuated.
                 let l_gain = volume * (1.0 - pan).min(1.0);
                 let r_gain = volume * (1.0 + pan).min(1.0);
                 for i in 0..n_frames {
@@ -305,7 +304,7 @@ mod tests {
 
     #[test]
     fn stereo_track_pan_should_attenuate_only_the_far_side() {
-        // The export's balance law. Mutation: the mono track's constant-power law
+        // The balance law. Mutation: the mono track's constant-power law
         // attenuates the near side too, and at centre both.
         let mut mixer = AudioMixer::new(48_000);
         let track = mixer.add_stereo_track();

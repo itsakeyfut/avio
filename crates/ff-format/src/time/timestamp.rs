@@ -302,7 +302,7 @@ impl Timestamp {
         // already, so there is no narrower type to report the failure in.
         #[expect(
             clippy::cast_possible_wrap,
-            reason = "a frame index large enough to wrap i64 is not a position any timeline can hold"
+            reason = "a frame index large enough to wrap i64 is not a position any stream can hold"
         )]
         Self::new(frame as i64, fps.invert())
     }
@@ -326,9 +326,9 @@ impl Timestamp {
     #[inline]
     pub fn as_frame_number(&self, fps: f64) -> u64 {
         let secs = self.as_secs_f64();
-        // Through `frame_at_seconds` so the rounding rule has one implementation: `avio`'s
-        // export places clips with the same function, and the two must not be able to
-        // disagree about which frame a position is on (avio#1827).
+        // Through `frame_at_seconds` so the rounding rule has one implementation. Every
+        // caller that places a frame must use this rule, or two of them can disagree about
+        // which frame a position is on (#1827).
         crate::time::frame_at_seconds(secs, fps).unwrap_or_else(|| {
             log::warn!(
                 "timestamp cannot name a frame, returning frame 0 \
@@ -346,8 +346,7 @@ impl Timestamp {
     /// through is sufficient for it, because an `f64` carries 52 bits of mantissa and both
     /// the nanosecond count and the frame index sit far inside exact-integer range. What
     /// the ratio buys is knowing *which* rate this is, not arithmetic the decimal gets
-    /// wrong, and `avio`'s `tests/frame_rate_round_trip.rs` holds that over ten million
-    /// frames.
+    /// wrong, and a round-trip test holds this over ten million frames.
     ///
     /// # Arguments
     ///
@@ -564,8 +563,8 @@ mod tests {
         (a - b).abs() < 1e-9
     }
 
-    /// The pair has to be an inverse at every rate, which is the property `avio` builds
-    /// frame addressing on (avio#1827).
+    /// The pair has to be an inverse at every rate, or a frame addressed by its position
+    /// comes back as a different frame (#1827).
     #[test]
     fn from_frame_number_should_be_the_inverse_of_as_frame_number() {
         for (num, den) in [

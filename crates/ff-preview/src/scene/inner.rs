@@ -1,4 +1,4 @@
-//! Unsafe-free helpers for the timeline presentation loop.
+//! Unsafe-free helpers for the scene presentation loop.
 
 #![allow(clippy::cast_possible_truncation)]
 #![allow(clippy::cast_sign_loss)]
@@ -27,8 +27,8 @@ use ff_filter::{XfadeTransition, xfade_frand};
 /// indexed: the length is the whole of what ties a cached field to a frame, and a stale
 /// one from a different size must not be trusted.
 ///
-/// Public because it is the reference the GPU transition nodes are compared against:
-/// `avio`'s transition parity tests run each `ff_render` node beside this function.
+/// Public because it is the reference GPU transition nodes (such as `ff_render`'s) are
+/// compared against: a parity test runs each node beside this function.
 pub fn apply_xfade(
     kind: XfadeTransition,
     a: &[u8],
@@ -158,8 +158,8 @@ fn dissolve(a: &[u8], b: &[u8], w: u32, h: u32, dst: &mut Vec<u8>, p: f32, field
 ///
 /// The shape that produces is *not* a linear dip: it reaches the solid colour by about
 /// a fifth of the way in and holds it through the middle, where a linear dip would only
-/// touch it instantaneously at the midpoint. Measured against a real export, the linear
-/// version this replaced diverged by a mean of 78 (#1732).
+/// touch it instantaneously at the midpoint. Measured against real `FFmpeg` output, the
+/// linear version this replaced diverged by a mean of 78 (#1732).
 ///
 /// Alpha rides along with `bg` fully opaque, so a dip over transparency stays sane.
 ///
@@ -207,8 +207,8 @@ fn dip(a: &[u8], b: &[u8], color: [u8; 3], dst: &mut Vec<u8>, p: f32) {
 /// that space and the conversion to RGB happens afterwards, so a reference that mixes
 /// toward RGB 0 / 255 instead lands up to `16 * 255 / 219 ~= 18.6` away in the middle of
 /// the dip. That was measured exactly: mixing toward RGB black gave a worst-frame mean of
-/// 18.7 against a real export, and mixing toward this expanded value gives 2.7, which is
-/// the encode round trip's own floor (#1732).
+/// 18.7 against real `FFmpeg` output, and mixing toward this expanded value gives 2.7,
+/// which is the encode round trip's own floor (#1732).
 ///
 /// Mixing in RGB commutes with the conversion because it is affine, so expanding the
 /// endpoint here and clamping only after the blend reproduces `FFmpeg` exactly.
