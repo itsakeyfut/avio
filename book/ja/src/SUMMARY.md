@@ -4,10 +4,10 @@
 
 # 第 I 部: avio とは
 
-- [二つの層: エンジンとプリミティブ](part-1/two-layers.md)
-- [なぜエンジンなのか](part-1/why-an-engine.md)
+- [エンジンとプリミティブ](part-1/two-layers.md)
+- [エンジンを作る理由](part-1/why-an-engine.md)
 - [Rust の FFmpeg ライブラリの選び方](part-1/choosing.md)
-- [avio がしないこと](part-1/non-goals.md)
+- [avio が扱わないもの](part-1/non-goals.md)
 - [avio のインストール](part-1/installing.md)
 
 # 第 II 部: 編集モデルのルール
@@ -22,9 +22,9 @@
 
 - [ff-* プリミティブとは](part-4/README.md)
 
-# 第 V 部: クレートめぐり
+# 第 V 部: クレートの紹介
 
-- [クレートめぐり](part-5/README.md)
+- [クレートの紹介](part-5/README.md)
 
 # 第 VI 部: ff-* で作る小さなアプリケーション
 

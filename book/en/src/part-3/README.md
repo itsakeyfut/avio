@@ -1,6 +1,7 @@
 # A small application with avio
 
-*This part is not written yet.*
+*This part is still being written.*
 
-It will build a small editing application step by step on `avio`: a timeline from source files, clips
-trimmed and placed, an effect and a transition, a preview, and an export.
+It will build a small editing application with `avio`, one step at a time: making a timeline from
+source files, trimming and arranging clips, adding an effect and a transition, previewing, and
+exporting.

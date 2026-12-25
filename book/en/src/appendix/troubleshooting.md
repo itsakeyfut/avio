@@ -1,4 +1,4 @@
 # Troubleshooting
 
-*This page is not written yet.* It will collect the problems readers meet most often, starting with
+*This page is still being written.* It will collect common problems and how to fix them, starting with
 building against FFmpeg on each platform ([Installing avio](../part-1/installing.md)).

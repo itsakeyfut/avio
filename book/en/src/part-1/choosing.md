@@ -1,27 +1,28 @@
 # Choosing a Rust FFmpeg library
 
-Several good crates wrap FFmpeg in Rust. They sit at different levels, so the right one depends on what
-you are building.
+Several crates let you use FFmpeg from Rust, and each works at a different level. Pick one based on
+what you want to build.
 
-| Library | Layer | Editing model | `unsafe` in your code | Runtime dependency | Best for |
+| Library | Level | Editing model | `unsafe` in your code | Needs at run time | Typical use |
 |---|---|---|:---:|---|---|
-| **avio** + `ff-*` | High-level engine and composable primitives | Yes | None | Linked libav* | Video editing applications and delivery services |
-| `ffmpeg-next` | Thin safe wrapper, close to libav* | No | Some | Linked libav* | Full low-level control of the FFmpeg API |
-| `ez-ffmpeg` | High-level, mirrors the FFmpeg command line | No | None | Linked libav* | Transcoding and filter jobs close to the command line |
-| `video-rs` | High-level frame toolkit | No | None | Linked libav* | Reading and writing frames (computer vision, ML) |
-| `ffmpeg-sidecar` | Drives the `ffmpeg` binary as a subprocess | No | None | `ffmpeg` executable | Driving the command line with an iterator API |
+| **avio** + `ff-*` | A high-level engine, with primitives you can combine | Yes | No | libav*, linked | Video editing applications, streaming services |
+| `ffmpeg-next` | A thin wrapper that maps closely to libav* | No | Some | libav*, linked | Fine control over the FFmpeg API |
+| `ez-ffmpeg` | A high-level API close to the FFmpeg command line | No | No | libav*, linked | Conversion and filtering, the way you would on the command line |
+| `video-rs` | High-level tools for reading and writing frames | No | No | libav*, linked | Frame processing for computer vision and machine learning |
+| `ffmpeg-sidecar` | Runs the `ffmpeg` command as a child process | No | No | The `ffmpeg` executable | Driving the command line through an iterator |
 
-`ffmpeg-the-third` is a maintained fork of `ffmpeg-next`. For raw bindings there are `ffmpeg-sys-next`
-and `rusty_ffmpeg`. For a media framework outside FFmpeg with its own editing layer, there are the
-`gstreamer` bindings.
+`ffmpeg-the-third` is a fork of `ffmpeg-next` that is still maintained. If you need raw FFmpeg bindings,
+there are `ffmpeg-sys-next` and `rusty_ffmpeg`. Outside FFmpeg, the `gstreamer` bindings give you a
+media framework that includes editing features.
 
-avio is the one of these that ships an editing model: a timeline of tracks and clips, a per-clip effect
-stack with keyframes, and a preview that matches the exported file. If you do not need that model, the
-`ff-*` primitives underneath it work on their own for safe decoding, encoding, filtering, streaming and
-GPU compositing, with no editing concepts imposed.
+Of these, only avio provides an editing model: a timeline of tracks and clips, effects and keyframes on
+each clip, and a preview that matches the exported file. If you do not need the editing model, the
+`ff-*` crates underneath work on their own. They let you decode, encode, filter, stream and composite on
+the GPU safely, without bringing any editing concepts along.
 
-## Where avio sits
+## Where avio fits
 
-Between low-level bindings and full frameworks: a safe, batteries-included editing engine with reusable
-primitives underneath. The primitives also serve plain media plumbing, safe decode, encode, transcode and
-stream in Rust, which is a real use of their own beyond editing.
+avio sits between low-level bindings and large frameworks. It is a safe editing engine that covers what
+you need for editing and delivery, built on primitives you can reuse. Those primitives also work for
+media processing that has nothing to do with editing, such as decoding, encoding, converting and
+streaming safely in Rust.

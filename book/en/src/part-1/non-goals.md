@@ -1,9 +1,9 @@
-# What avio does not do
+# What avio does not cover
 
-- **The engine does not model every editing paradigm.** It commits to tracks, a per-clip effect stack,
-  keyframes and compositing. Node-based and magnetic-timeline models are out of its scope; an application
-  that wants one builds on the `ff-*` crates directly.
-- **avio does not wrap every FFmpeg feature.** It covers the range editing and delivery need: decoding,
-  encoding, filtering, compositing, preview, streaming, GPU rendering and analysis.
-- **The primitives carry no editing opinions.** Keeping them free of the model is held by the dependency
-  direction: the model lives only in `avio`, at the top.
+- **It does not try to support every style of editing.** The engine handles an editing model of
+  tracks, effects on each clip, keyframes and compositing. Node-based editing and magnetic timelines are
+  out of scope; to build an application like that, use the `ff-*` crates directly.
+- **It does not wrap all of FFmpeg.** It covers what editing and delivery need: decoding, encoding,
+  filtering, compositing, preview, streaming, GPU rendering and analysis.
+- **It keeps editing concepts out of the primitives.** The editing model lives only in `avio`, at the
+  top, and the dependency graph keeps it that way.

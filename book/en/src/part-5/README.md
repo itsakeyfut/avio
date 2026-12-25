@@ -1,6 +1,6 @@
-# A tour of the crates
+# The crates
 
-*This part is not written yet.*
+*This part is still being written.*
 
-It will take each `ff-*` crate in dependency order, what it does and when to reach for it, with the
-crate's docs.rs page as the reference.
+It will go through the `ff-*` crates one by one, in dependency order, covering what each can do and
+when to use it. For the full API, see each crate's docs.rs page.

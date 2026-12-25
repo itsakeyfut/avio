@@ -1,24 +1,26 @@
-# Why an engine
+# Why build an engine
 
-avio began as a safe FFmpeg wrapper. Its gaps were found by building
+avio started out as a wrapper for using FFmpeg safely. Missing features were found by building
 [avio-editor-demo](https://github.com/itsakeyfut/avio-editor-demo), an editor with an egui interface,
-on top of it, and telling whether a bug belonged to the demo, to egui or to avio was hard. That is what
-led to verifying editing features against avio alone.
+on top of it. When something broke, though, it was hard to tell whether the cause was in the demo, in
+egui or in avio. So editing features came to be tested against avio alone.
 
-The reusable, hard and valuable part of a video editor turned out to be the **engine**: the editing
-model, the render graph, the agreement between preview and export, frame accuracy and undo. The user
-interface is not that part. avio commits to being the engine.
+It became clear that the part of a video editor that can be reused, that is hard to build and that is
+worth the most is the **engine**: the editing model, how rendering is put together, keeping the preview
+and the export in agreement, frame accuracy, and undo. The user interface is not part of that. So avio
+concentrates on the engine.
 
-Editing applications differ, though, in how they model an edit: an object timeline, tracks, a magnetic
-timeline. Forcing one model on everyone would be a trap. So avio splits the concern. The engine has one
-modern model, and the primitives let anyone build their own.
+Applications represent edits differently, though. Some let you place objects freely on a timeline,
+some use tracks, and some use a magnetic timeline where clips snap together. Forcing one of these on
+everyone does not work. So avio divides the work: the engine has a single, modern editing model, and
+any other approach can be built from the primitives.
 
-## Two audiences
+## Who it is for
 
-- "I want a ready editing model": use `avio`.
-- "I want to build my own model", or "I need safe decode, encode, transcode or streaming": use the
-  `ff-*` crates.
+- If you want an editing model that is ready to use, use `avio`.
+- If you want to build your own editing model, or you need to decode, encode, convert or stream safely,
+  use the `ff-*` crates.
 
-The separation lets the engine be opinionated without locking anyone out: the primitives are the way
-around it. The aim is a stable 1.0, a production-grade engine validated by real applications built on
-it.
+With this split, the engine can take a clear position without shutting anyone out: if it does not suit
+you, you use the primitives directly. The goal is a stable 1.0, an engine proven in real applications
+and ready for production use.
