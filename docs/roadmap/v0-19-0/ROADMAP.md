@@ -10,45 +10,44 @@ v0.20.0, unchanged in intent.
 
 ### What you can do after this version
 
-Shipped already:
+Shipped:
 
 - **Edit the way an editor expects.** Insert and overwrite (#1825). A failed batch says which command
   failed, and an undo step carries a name (#1885). A clip turned off without being deleted (#1878).
-  Track mute, solo, enable, rename and reorder as commands (#1826).
+  Track mute, solo, enable, rename and reorder as commands (#1826). Speed keyframed like every other
+  property (#1874), and a clip's source replaced while its trim, effects and keyframes are kept
+  (#1894).
 - **Address time exactly.** Frame-exact positions and timecode (#1827).
 - **Place a sound on a beat.** Musical time (#1914), and a clip's sound placed to the sample rather
   than truncated to the millisecond (#1915).
 - **Keep a project working.** A saved project carries a format version (#1905), and the uses of a
   source are reported before it is replaced or relinked (#1902).
 - **Turn what the analysers find into edits.** Silence cut automatically (#1880).
+- **Put a caption on a shape.** Rectangles, ellipses, lines and polygons as clips (#1906).
+- **Reuse a look.** Effect presets (#1886).
+- **Hear the preview.** The preview hands its mixed audio to the host (#1917).
 - **Read a source the way it was meant.** The sample aspect ratio reported (#1976), and overrides for
   pixel aspect and field order (#1978), colour range (#1979), frame rate (#1980) and alpha mode
   (#1981); a variable-frame-rate source read at a constant rate (#1988), and a source's channels routed
-  to the mix (#2004).
+  to the mix (#2004). The YCbCr matrix converted the same way on every route (#1986), and colour
+  primaries and transfer (#2015), which complete #1898.
 - **Deliver what the primitives can produce.** A pixel format the deliverable needs, so a ProRes export
-  opens (#1808), and sound at the rate and layout asked for (#1823).
+  opens (#1808), and sound at the rate and layout asked for (#1823). The rest of `ff-encode`'s settings
+  through `EncoderConfig` (#2043), and a default export tagged BT.709 (#1888).
 - **Trust that an export is what the timeline says.** A render that wrote nothing usable is an error
   (#1918), and a filter-graph failure on the CPU route no longer ends the render as a success (#2014).
-
-Still to come in this version:
-
-- **Edit the way an editor expects.** Speed keyframed like every other property (#1874), and a clip's
-  source replaced while its trim, effects and keyframes are kept (#1894).
-- **Deliver what the primitives can produce.** The rest of `ff-encode`'s settings through
-  `EncoderConfig` (#1888).
-- **Put a title on screen.** The settings a title needs: outline, shadow, alignment, weight (#1824),
-  and a shape to sit a caption on (#1906).
-- **Reuse a look.** Effect presets (#1886).
-- **Hear the preview.** The preview hands its mixed audio to the host (#1917).
-- **Read a source the way it was meant.** The YCbCr matrix converted the same way on every route
-  (#1986), and colour primaries and transfer (#2015), which complete #1898.
-- **Trust that an export is what the timeline says.** Scale relative to a layer's own frame on every
-  route (#1790, #2029), a clip entering on a transition after a trimmed clip (#2020), and the
-  remaining defects the work found (#2018, #2021, #2022, #2030).
-- **Add a variant without breaking callers.** Which public enums are `#[non_exhaustive]` (#1887).
-- **Learn the editing model.** Part II of the book, the rules of the model (#1938).
+  Scale relative to a layer's own frame on every route, static or animated (#1790, #2029), a clip
+  entering on a transition after a trimmed clip (#2020), and the remaining defects the work found
+  (#2018, #2021, #2022, #2030).
+- **Add a variant or a field without breaking callers.** Which public enums (#1887) and settings
+  structs (#2038) are `#[non_exhaustive]`.
 
 ### Moved to v0.20.0
+
+Moved on 2026-12-25 to release this version sooner: the settings a title needs, outline, shadow,
+alignment and weight (#1824), and Part II of the book (#1938), with the rest of the book (#1935).
+Three issues the work found also moved: the preview playing a speed ramp at its mean rate (#2055), a
+transition beside a speed ramp (#2057), and `Under` hidden on the CPU routes (#2060).
 
 What an edit costs and how to reduce it (#1871, #1872, #1873, #1889, #1890, #1891, #1899). The book
 apart from Part II (#1935). Roll, slip and slide (#1876), duplicate and paste (#1877), overlapping clips
