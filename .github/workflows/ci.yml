@@ -45,77 +45,28 @@ jobs:
       - run: cargo clippy --all --all-features -- -D warnings
 
   # --------------------------------------------------------------------------
-  # Tests on Linux + macOS (full feature set)
+  # Tests on Linux (full feature set); macOS is macos.yml
   # --------------------------------------------------------------------------
   test:
     name: Test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        # macOS runs on pushes to main only (#1966). On a pull request the macOS arm64
-        # pool ran short: jobs were cancelled after 15 minutes with "not acquired by
-        # Runner of type hosted" while the code under test was fine, and the `ci` gate
-        # below waits on this job. The Intel pool has runners but no ffmpeg@8 bottle,
-        # so its install builds from source for over 30 minutes. The cost of this
-        # choice is that macOS-only breakage (FFmpeg 8.x, Metal) is found after merge.
-        # Pinned to `macos-15` so a new `macos-latest` is adopted by editing this line.
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-15"]') }}
+        # macOS runs in a workflow of its own (macos.yml, #2083): its runners are
+        # often unavailable, and a job that never got one turned this gate red while
+        # the code under test was fine. The matrix keeps the job's name for the
+        # required check.
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup FFmpeg (Linux)
-        if: runner.os == 'Linux'
         uses: ./.github/actions/setup-ffmpeg
-
-      # Pinned (#1728). Homebrew's `ffmpeg` moved to 9.x, which drops the deprecated
-      # AVCodec arrays ff-encode reads, and broke every PR overnight. The README
-      # supports 7.x and 8.x, so Linux stays on the pinned 7.1 source build and macOS
-      # covers 8.x. Pinned to the *major*: ffmpeg@8 tracks 8.x rather than an exact
-      # version like the Linux leg's 7.1, because FFmpeg does not remove API within a
-      # major and this leg should still catch real 8.x breakage.
-      #
-      # ffmpeg@8 is keg-only, so ff-sys/build.rs has to be pointed at its keg:
-      # configure_macos() calls try_homebrew() *before* the pkg-config fallback, so
-      # PKG_CONFIG_PATH alone would let whatever `ffmpeg` the image has linked win over
-      # the pin. The prefix goes to a step output rather than $GITHUB_ENV so it reaches
-      # only the cargo step -- HOMEBREW_PREFIX otherwise names the Homebrew root, and
-      # the other steps (rust-cache, install-action) must keep seeing the real one.
-      - name: Install FFmpeg (macOS)
-        id: ffmpeg
-        if: runner.os == 'macOS'
-        run: |
-          # `brew update` first: the pin resolves only if the runner's formula index
-          # knows `ffmpeg@8`. Pinning the runner fixes the OS, not the image build,
-          # and successive builds ship Homebrew snapshots that disagree
-          # about that (image 20260728 had it and 20260831 did not), so without this the
-          # same commit passes or fails depending on which build it lands on.
-          brew update
-          # `ffmpeg@8` depends on `openssl@4` (formulae.brew.sh/api/formula/ffmpeg@8.json).
-          # `openssl@4` is not keg-only and its `link_overwrite` covers `bin/openssl`,
-          # `lib/libcrypto*`, `lib/libssl*` and the pkgconfig files, which are the ones
-          # the image's `openssl@3` already owns. Installing it therefore has to lock the
-          # `openssl@3` keg, and doing that from inside the `ffmpeg@8` transaction, which
-          # is already holding a dozen dependency locks, deadlocks against itself:
-          #
-          #   ffmpeg@8: A `brew install ffmpeg@8 pkg-config` process has already locked
-          #   /opt/homebrew/Cellar/openssl@3
-          #
-          # Unlinking first is one invocation holding one lock, and leaves `openssl@4`
-          # nothing to take over. A retry does not help; the lock is not transient (#1944).
-          # `|| true` because a later image may not carry `openssl@3`, which is the state
-          # this is reaching for rather than a failure.
-          brew unlink openssl@3 || true
-          brew install ffmpeg@8 pkg-config
-          echo "prefix=$(brew --prefix ffmpeg@8)" >> "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      # Empty on Linux, where the step above is skipped. Harmless: HOMEBREW_PREFIX is
-      # only read by configure_macos(), which never runs there.
       - run: cargo test --all --all-features
-        env:
-          HOMEBREW_PREFIX: ${{ steps.ffmpeg.outputs.prefix }}
 
   # --------------------------------------------------------------------------
   # Windows (MSVC) compile check. FFmpeg is deliberately NOT installed here:
