@@ -92,3 +92,8 @@ pub use context::RenderContext;
 pub use nodes::{NodeParam, RenderNode};
 #[cfg(feature = "wgpu")]
 pub use sink::TextureHandle;
+
+/// This crate's README, run as doctests so its example cannot fall out of step with the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;

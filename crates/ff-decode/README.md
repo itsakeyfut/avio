@@ -1,12 +1,39 @@
 # ff-decode
 
-Decode video and audio frames without managing codec contexts, packet queues, or timestamp conversions. Open a file, call `decode_one` in a loop, and receive `VideoFrame` objects with their position already expressed as a `Timestamp`.
+[![Crates.io](https://img.shields.io/crates/v/ff-decode.svg)](https://crates.io/crates/ff-decode)
+[![Docs.rs](https://docs.rs/ff-decode/badge.svg)](https://docs.rs/ff-decode)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
-`ff-decode` is a safe, ergonomic wrapper over FFmpeg's decode path: libavcodec decoding and libavformat demuxing, with optional libavutil hardware frames. Errors are typed and contextual (`DecodeError`) and classified via `is_recoverable()` / `is_fatal()`, so callers can react to a corrupt frame or a network hiccup without string-matching FFmpeg return codes.
+**Decode video, audio and images into frames you can work with, with seeking and optional
+hardware decoding.**
 
-It is an independent crate: use it on its own, or combine it with the other `ff-*` crates to build any media app or editing model. The `ff-*` crates are model-free primitives that impose no editing model; [`avio`](https://github.com/itsakeyfut/avio) is one editing engine built on top of them. See the [library comparison](https://github.com/itsakeyfut/avio#choosing-a-rust-ffmpeg-library) to choose the right layer.
+`ff-decode` opens a file, an image sequence or a network stream and hands back `VideoFrame` and
+`AudioFrame` values whose position is already a `Timestamp`. It can convert pixel and sample
+formats and scale on the way out, so frames arrive in the shape your code wants.
 
-## Installation
+What it covers:
+
+- `VideoDecoder` and `AudioDecoder`, both also usable as iterators.
+- Output pixel format, size, sample format, sample rate and channel count.
+- Keyframe and exact seeking.
+- Image sequences (`frame%04d.png`, OpenEXR) through the same `VideoDecoder`.
+- Hardware decoding (NVDEC, QSV, AMF, VideoToolbox, VA-API) with a software fallback.
+- Network input, and an async API behind the `tokio` feature.
+
+## A pure building block
+
+`ff-decode` is a pure part. It knows nothing of avio, of any engine, or of the domain it ends
+up in, whether that is editing, streaming, analysis, a game or a small tool. Like a
+semiconductor on a circuit board, it behaves the same in all of them and never needs to know
+which one it is in. A file or stream goes in, decoded frames come out. Anything specific to a
+domain, such as timelines, tracks, clips, edits or history, stays in the code that uses it.
+
+## Where it sits
+
+`ff-decode` depends on `ff-sys`, `ff-common` and `ff-format`. `ff-analysis`, `ff-pipeline`,
+`ff-preview`, `ff-stream` and avio build on it.
+
+## Install
 
 ```toml
 [dependencies]
@@ -14,210 +41,47 @@ ff-decode = "0.18"
 ff-format = "0.18"
 ```
 
-## Video Decoding
+FFmpeg's development libraries must be installed before this crate builds; see
+[Installing FFmpeg](https://itsakeyfut.github.io/avio/part-1/installing.html).
 
-```rust
+## Example
+
+```rust,no_run
 use ff_decode::VideoDecoder;
 use ff_format::PixelFormat;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // `open` returns a builder; configure it, then `build()` to get the decoder.
+    // `open` returns a builder; `build` opens the file.
     let mut decoder = VideoDecoder::open("video.mp4")
         .output_format(PixelFormat::Rgba)
         .build()?;
+    println!("{}x{}, {:?}", decoder.width(), decoder.height(), decoder.duration());
 
-    let width = decoder.width();
-    let height = decoder.height();
-    println!("{width}x{height}, duration {:?}", decoder.duration());
-
+    // `decode_one` returns `Ok(None)` at the end of the stream.
     let mut count = 0;
-    // `decode_one` yields `Ok(None)` at end of stream.
     while let Some(frame) = decoder.decode_one()? {
-        let ts = frame.timestamp().as_duration();   // position as a Duration
-        let pixels = frame.data();                   // raw pixel bytes in RGBA order
-        println!("frame {count} @ {ts:?}: {} bytes", pixels.len());
+        let at = frame.timestamp().as_duration();
+        println!("frame {count} at {at:?}: {} bytes of RGBA", frame.data().len());
         count += 1;
     }
-
-    println!("decoded {count} frames");
     Ok(())
 }
 ```
 
-### Iterator API
+## Feature flags
 
-`VideoDecoder` and `AudioDecoder` implement `Iterator` and `FusedIterator`:
+| Feature | Default | Enables |
+|---|:---:|---|
+| `hwaccel` | yes | Nothing yet: hardware decoding is always built and chosen at run time with `HardwareAccel` |
+| `tokio` | no | `AsyncVideoDecoder` and `AsyncAudioDecoder`, with a `futures::Stream` interface |
+| `srt` | no | SRT network input |
 
-```rust
-for frame in decoder {
-    let frame = frame?;   // Iterator<Item = Result<VideoFrame, DecodeError>>
-    process(&frame);
-}
-```
+## Learn more
 
-## Audio Decoding
-
-```rust
-use ff_decode::AudioDecoder;
-use ff_format::SampleFormat;
-
-let mut decoder = AudioDecoder::open("audio.flac")
-    .output_format(SampleFormat::F32p)
-    .output_sample_rate(44_100)
-    .output_channels(2)   // downmix to stereo
-    .build()?;
-
-while let Some(frame) = decoder.decode_one()? {
-    let samples = frame.to_f32_interleaved();   // interleaved f32 samples
-    println!("{} samples", frame.sample_count());
-    // ... consume `samples` ...
-}
-```
-
-## Image Sequence Decoding
-
-When a path contains `%` (printf-style pattern), `VideoDecoder` automatically
-uses the `image2` demuxer. Supported extensions: `.png`, `.jpg`, `.bmp`, `.tiff`.
-
-```rust
-use ff_decode::{VideoDecoder, HardwareAccel};
-
-// Decode a numbered PNG sequence at 25 fps.
-let mut decoder = VideoDecoder::open("frames/frame%04d.png")
-    .hardware_accel(HardwareAccel::None)  // recommended for still images
-    .frame_rate(25)
-    .build()?;
-
-while let Some(frame) = decoder.decode_one()? {
-    println!("{}x{}", frame.width(), frame.height());
-}
-```
-
-## OpenEXR Sequence Decoding
-
-OpenEXR sequences use the same `%`-pattern mechanism. EXR frames decode as
-`gbrpf32le` (32-bit float, three planes ordered G/B/R):
-
-```rust
-use ff_decode::{VideoDecoder, HardwareAccel};
-use ff_format::PixelFormat;
-
-// Hardware decoders do not support EXR; always use HardwareAccel::None.
-let mut decoder = VideoDecoder::open("frames/frame%04d.exr")
-    .hardware_accel(HardwareAccel::None)
-    .frame_rate(24)
-    .build()?;  // returns DecodeError::DecoderUnavailable if --enable-decoder=exr
-                // was omitted from the FFmpeg build
-
-while let Some(frame) = decoder.decode_one()? {
-    assert_eq!(frame.format(), PixelFormat::Gbrpf32le);
-    // Access individual colour planes: plane(0)=G, plane(1)=B, plane(2)=R
-    let green_plane = frame.plane(0).unwrap();
-    // Each element is a 4-byte IEEE 754 f32 in native byte order.
-}
-```
-
-## 10-bit and High-Bit-Depth Formats
-
-HDR and professional content often uses 10-bit pixel formats. Request conversion
-via `.output_format()` or leave unset to receive frames in the native format:
-
-```rust
-use ff_format::PixelFormat;
-
-// Receive frames in the native 10-bit format (no conversion).
-let mut decoder = VideoDecoder::open("hdr.mkv").build()?;
-
-// Or convert to a specific format for processing.
-let mut decoder = VideoDecoder::open("hdr.mkv")
-    .output_format(PixelFormat::Yuv420p10le)
-    .build()?;
-```
-
-Common 10-bit formats: `Yuv420p10le`, `Yuv422p10le`, `Yuv444p10le`, `P010le`.
-
-## Scaled Output
-
-```rust
-use ff_decode::VideoDecoder;
-use ff_format::PixelFormat;
-
-let mut decoder = VideoDecoder::open("4k.mp4")
-    .output_format(PixelFormat::Rgb24)
-    .output_size(1280, 720)   // scale + pixel-format conversion in one pass
-    .build()?;
-```
-
-## Seeking
-
-```rust
-use ff_decode::{VideoDecoder, SeekMode};
-use std::time::Duration;
-
-let mut decoder = VideoDecoder::open("video.mp4").build()?;
-
-// Jump to the nearest keyframe at or before 30 seconds.
-decoder.seek(Duration::from_secs(30), SeekMode::Keyframe)?;
-
-// Jump to the exact position (may decode additional frames internally).
-decoder.seek(Duration::from_secs(30), SeekMode::Exact)?;
-```
-
-Seeking does not re-open the file. The existing codec context is flushed and reused.
-
-## Hardware Acceleration
-
-```rust
-use ff_decode::{VideoDecoder, HardwareAccel};
-
-let mut decoder = VideoDecoder::open("video.mp4")
-    .hardware_accel(HardwareAccel::Auto)
-    .build()?;
-```
-
-`HardwareAccel::Auto` probes for available accelerators (NVDEC, QSV, AMF, VideoToolbox, VAAPI) and falls back to software decoding if none is available.
-
-## Error Handling
-
-Common variants (not exhaustive):
-
-| Variant                                | When it occurs                                   |
-|----------------------------------------|--------------------------------------------------|
-| `DecodeError::FileNotFound`            | The input path does not exist                    |
-| `DecodeError::NoVideoStream`           | The container has no video stream                |
-| `DecodeError::UnsupportedCodec`        | No decoder available for the stream's codec      |
-| `DecodeError::DecoderUnavailable`      | Codec is known but not compiled into FFmpeg      |
-| `DecodeError::InvalidOutputDimensions` | Requested output width/height is invalid         |
-| `DecodeError::Ffmpeg`                  | An underlying FFmpeg call returned an error      |
-
-Every error carries context in its `Display` message, and `err.is_recoverable()` / `err.is_fatal()` classify it so callers can retry or bail without matching each variant.
-
-## What the Crate Handles for You
-
-- Codec context allocation and lifetime
-- PTS-to-`Timestamp` conversion using the stream's time base
-- Packet queue management and buffering
-- EOF signalled as `Ok(None)` rather than a special error variant
-- Pixel format and sample format negotiation via `swscale` / `swresample`
-- `image2` demuxer selection for `%`-pattern paths (image sequences)
-
-## Feature Flags
-
-| Flag | Description | Default |
-|------|-------------|---------|
-| `tokio` | Enables `AsyncVideoDecoder` and `AsyncAudioDecoder`. Wraps each blocking FFmpeg call in `tokio::task::spawn_blocking` and exposes a `futures::Stream` interface via `into_stream()`. Requires a tokio 1.x runtime. | disabled |
-
-```toml
-[dependencies]
-ff-decode = { version = "0.18", features = ["tokio"] }
-```
-
-When the `tokio` feature is disabled, only the synchronous `VideoDecoder` and `AudioDecoder` APIs are compiled. No tokio dependency is pulled in.
-
-## MSRV
-
-Rust 1.93.0 (edition 2024).
+- API reference: <https://docs.rs/ff-decode>
+- What this crate is for: [design.md](https://github.com/itsakeyfut/avio/blob/main/docs/specs/crates/ff-decode/design.md)
+- The book: <https://itsakeyfut.github.io/avio/> (Japanese: <https://itsakeyfut.github.io/avio/ja/>)
 
 ## License
 
-MIT OR Apache-2.0
+MIT OR Apache-2.0, at your option. FFmpeg itself is LGPL 2.1 or later by default.

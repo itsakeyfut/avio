@@ -1,64 +1,48 @@
 # ff-format
 
-Shared data types for the ff-* crate family. No FFmpeg dependency: these types exist so crates can exchange frames and stream metadata without coupling to FFmpeg's internal structs.
+[![Crates.io](https://img.shields.io/crates/v/ff-format.svg)](https://crates.io/crates/ff-format)
+[![Docs.rs](https://docs.rs/ff-format/badge.svg)](https://docs.rs/ff-format)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
-`ff-format` is the FFmpeg-free type system shared across the `ff-*` family: pixel and sample formats, channel layouts, colour info, codecs, frames, and stream metadata, so crates can exchange data without coupling to FFmpeg's C structs. It is pure Rust with no FFmpeg dependency, and `FormatError` carries structured context (e.g. `InvalidPixelFormat`).
+**The plain Rust types the `ff-*` crates use to pass frames, formats and timestamps between
+each other.**
 
-## Key Types
+`ff-format` defines video and audio frames, pixel and sample formats, channel layouts, codecs,
+colour and HDR metadata, stream information and timestamps. `ff-decode` hands these types back
+and `ff-encode` takes them in, so code that moves frames between crates never touches an FFmpeg
+struct. It does not link FFmpeg.
 
-| Type              | Description                                                          |
-|-------------------|----------------------------------------------------------------------|
-| `PixelFormat`     | Enumeration of pixel formats (`Yuv420p`, `Rgba`, `Yuv420p10le`, `Yuv422p10le`, `Gbrpf32le`, …) |
-| `SampleFormat`    | Audio sample formats (`F32`, `I16`, `F32p`, …)                       |
-| `ChannelLayout`   | `Mono`, `Stereo`, `Surround5_1`, and others                          |
-| `ColorSpace`      | `Bt601`, `Bt709`, `Bt2020`, and others                               |
-| `ColorRange`      | `Limited` (studio swing) or `Full` (PC swing)                        |
-| `ColorPrimaries`  | `Bt709`, `Bt2020`, `DciP3`, and others                               |
-| `ColorTransfer`   | OETF tag: `Bt709`, `Pq` (HDR10 / SMPTE ST 2084), `Hlg` (BT.2100), … |
-| `Hdr10Metadata`   | `MaxCLL` + `MaxFALL` + `MasteringDisplay` for HDR10 static metadata  |
-| `MasteringDisplay`| SMPTE ST 2086 mastering display colour volume (chromaticity + luminance) |
-| `VideoCodec`      | `H264`, `H265`, `Vp9`, `Av1`, `Av1Svt`, `ProRes`, `DnxHd`, and others |
-| `AudioCodec`      | `Aac`, `Opus`, `Mp3`, `Flac`, `Vorbis`, and others                  |
-| `VideoFrame`      | Decoded video frame with pixel data and associated `Timestamp`       |
-| `AudioFrame`      | Decoded audio frame with sample data and associated `Timestamp`      |
-| `Timestamp`       | Media position expressed as a `Rational` fraction of seconds         |
+What it covers:
 
-These are the types `ff-decode` hands back when you decode a frame, and the types `ff-encode` expects when you push a frame.
+- `VideoFrame` and `AudioFrame`, with their planes, strides and timestamp.
+- `PixelFormat`, `SampleFormat` and `ChannelLayout`.
+- `VideoCodec` and `AudioCodec`.
+- Colour tags (`ColorSpace`, `ColorRange`, `ColorPrimaries`, `ColorTransfer`) and HDR10
+  metadata (`Hdr10Metadata`, `MasteringDisplay`).
+- `Rational` and `Timestamp` for exact media time.
+- Stream and container information, as `ff-probe` reports it.
 
-## Color Science Types
+## A pure building block
 
-HDR and colour-space metadata is represented as pure-Rust enums, with no FFmpeg dependency:
+`ff-format` is a pure part. Like a semiconductor in an appliance, it works the same whatever is
+built from it and never needs to know what that is: avio, another engine, a streaming service
+or a game. Its types describe a frame, a format or an instant in time, and say nothing about
+what the frame is for. Anything specific to a domain, such as timelines, tracks, clips, edits
+or history, stays in the code that uses it.
 
-```rust
-use ff_format::{ColorTransfer, ColorSpace, ColorPrimaries, ColorRange};
+## Where it sits
 
-// Tag a stream as HLG broadcast HDR.
-let transfer  = ColorTransfer::Hlg;
-let space     = ColorSpace::Bt2020Ncl;
-let primaries = ColorPrimaries::Bt2020;
-let range     = ColorRange::Limited;
+`ff-format` depends only on `ff-common`. Every crate above it builds on it, from `ff-probe`,
+`ff-decode` and `ff-encode` up to `ff-render` and avio.
 
-// Tag a stream as HDR10 (PQ transfer + BT.2020 primaries).
-let transfer  = ColorTransfer::Pq;
+## Install
+
+```toml
+[dependencies]
+ff-format = "0.18"
 ```
 
-`Hdr10Metadata` and `MasteringDisplay` carry HDR10 static metadata that is
-embedded as side data on key-frame packets:
-
-```rust
-use ff_format::{Hdr10Metadata, MasteringDisplay};
-
-// BT.2020 D65 primaries, coordinates × 50000; luminance × 10000 nits.
-let display = MasteringDisplay::new(
-    (17000, 8500),  // red
-    (13250, 34500), // green
-    (7500, 3000),   // blue
-    (15635, 16450), // white point
-    50,             // 0.005 nit deep black
-    10_000_000,     // 1000 nit peak
-);
-let meta = Hdr10Metadata::new(1000, 400, display); // MaxCLL, MaxFALL in nits
-```
+This crate does not need FFmpeg installed.
 
 ## Example
 
@@ -66,32 +50,30 @@ let meta = Hdr10Metadata::new(1000, 400, display); // MaxCLL, MaxFALL in nits
 use ff_format::{Rational, Timestamp};
 
 fn main() {
-    // A timestamp is a PTS value paired with a time base.
-    // Here the time base is 1/1000 (milliseconds), so 2500 units = 2.5 seconds.
-    let time_base = Rational::new(1, 1000);
-    let ts = Timestamp::new(2500, time_base);
+    // A timestamp is a PTS value in a time base. At 1/1000 s,
+    // 2500 units are 2.5 seconds.
+    let ms = Rational::new(1, 1000);
+    let ts = Timestamp::new(2500, ms) + Timestamp::new(1000, ms);
+    assert_eq!(ts.as_secs_f64(), 3.5);
 
-    // Timestamps add together (the result keeps the left operand's time base).
-    let one_second = Timestamp::new(1000, time_base);
-    let three_and_a_half = ts + one_second;
-
-    assert_eq!(ts.as_secs_f64(), 2.5);
-    assert_eq!(three_and_a_half.as_secs_f64(), 3.5);
-
-    // Rescale to the 90kHz time base and read back the frame index at 30 fps.
-    let rescaled = three_and_a_half.rescale(Rational::new(1, 90000));
-    println!(
-        "{three_and_a_half} = pts {} @ 90kHz, frame {}",
-        rescaled.pts(),
-        rescaled.as_frame_number(30.0)
-    );
+    // The same instant in a 90 kHz time base, and as a frame index at 30 fps.
+    let rescaled = ts.rescale(Rational::new(1, 90_000));
+    println!("{ts} = pts {} at 90 kHz, frame {}", rescaled.pts(), rescaled.as_frame_number(30.0));
 }
 ```
 
-## MSRV
+## Feature flags
 
-Rust 1.93.0 (edition 2024).
+| Feature | Default | Enables |
+|---|:---:|---|
+| `serde` | no | `Serialize` and `Deserialize` for the format types |
+
+## Learn more
+
+- API reference: <https://docs.rs/ff-format>
+- What this crate is for: [design.md](https://github.com/itsakeyfut/avio/blob/main/docs/specs/crates/ff-format/design.md)
+- The book: <https://itsakeyfut.github.io/avio/> (Japanese: <https://itsakeyfut.github.io/avio/ja/>)
 
 ## License
 
-MIT OR Apache-2.0
+MIT OR Apache-2.0, at your option.

@@ -211,3 +211,8 @@ pub use video::{
 pub use audio::AsyncAudioEncoder;
 #[cfg(feature = "tokio")]
 pub use video::AsyncVideoEncoder;
+
+/// This crate's README, run as doctests so its example cannot fall out of step with the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;

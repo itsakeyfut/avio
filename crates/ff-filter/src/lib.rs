@@ -60,3 +60,8 @@ pub use graph::{
     VideoConcatenator, VideoLayer, XfadeTransition, YadifMode, dissolve_mask, xfade_frand,
     xfade_frand_field,
 };
+
+/// This crate's README, run as doctests so its example cannot fall out of step with the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
