@@ -39,7 +39,7 @@ or history, stays in the code that uses it.
 
 ```toml
 [dependencies]
-ff-format = "0.18"
+ff-format = "0.19"
 ```
 
 This crate does not need FFmpeg installed.

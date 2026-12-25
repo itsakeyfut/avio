@@ -37,8 +37,8 @@ it.
 
 ```toml
 [dependencies]
-ff-encode = "0.18"
-ff-format = "0.18"
+ff-encode = "0.19"
+ff-format = "0.19"
 ```
 
 FFmpeg's development libraries must be installed before this crate builds; see

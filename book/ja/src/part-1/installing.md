@@ -4,12 +4,12 @@ avio は FFmpeg のライブラリ（libav*）にリンクして動きます。�
 
 ```toml
 [dependencies]
-avio = "0.18"
+avio = "0.19"
 
 # Or pick individual primitives, without the engine
-ff-probe  = "0.18"
-ff-decode = "0.18"
-ff-encode = "0.18"
+ff-probe  = "0.19"
+ff-decode = "0.19"
+ff-encode = "0.19"
 ```
 
 必要なのは FFmpeg 7.x または 8.x の開発用ライブラリです。
