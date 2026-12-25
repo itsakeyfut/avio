@@ -1,0 +1,11 @@
+[book]
+title = "avio ブック"
+authors = ["itsakeyfut"]
+language = "ja"
+src = "src"
+
+[output.html]
+git-repository-url = "https://github.com/itsakeyfut/avio"
+edit-url-template = "https://github.com/itsakeyfut/avio/edit/main/book/ja/{path}"
+site-url = "/avio/ja/"
+additional-js = ["../lang-switch.js"]

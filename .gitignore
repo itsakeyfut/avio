@@ -36,4 +36,4 @@ Desktop.ini
 /assets/private/*
 !/assets/private/.gitkeep
 !/assets/private/README.md
-book/book/
+book/site/

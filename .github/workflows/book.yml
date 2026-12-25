@@ -1,7 +1,9 @@
 name: Book
 
-# Builds the book (book/) and checks its links on every pull request that
-# touches it. Publishing to GitHub Pages is a workflow of its own, run by hand
+# Builds the book, the Japanese edition (book/ja, the source) and the English
+# one (book/en, its translation), into one site, English at the root and
+# Japanese under ja/, and checks its links on every pull request that touches
+# it. Publishing to GitHub Pages is a workflow of its own, run by hand
 # (book-deploy.yml), which calls this one to build, so a merge never waits on,
 # or fails with, a deployment.
 #
@@ -47,17 +49,19 @@ jobs:
           tar -xzf "$dir/$asset" -C "$dir" mdbook
           echo "$dir" >> "$GITHUB_PATH"
       - name: Build
-        run: mdbook build book
+        run: |
+          mdbook build book/en -d book/site
+          mdbook build book/ja -d book/site/ja
       # Links inside the book only: an external site being down must not fail a
       # pull request. The 404 page links to the site root (`site-url`), which
       # exists only where the book is published.
       - name: Check links
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
-          args: --offline --no-progress --exclude-path book/book/404.html "book/book/**/*.html"
+          args: --offline --no-progress --exclude-path 'book/site/404\.html' --exclude-path 'book/site/ja/404\.html' "book/site/**/*.html"
           fail: true
       - name: Upload the Pages artifact
         if: inputs.upload
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: book/book
+          path: book/site
