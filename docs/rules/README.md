@@ -16,3 +16,10 @@ This directory collects the conventions to follow when writing code across the a
 
 Design specs live in [`../specs/`](../specs/). The reason behind a design decision is written as a
 short comment where the decision is implemented.
+
+## Feature specifications
+
+How each feature behaves is written in [`../features/`](../features/README.md), one page per feature,
+in Japanese (the source) and English. **A pull request that changes how a feature behaves updates its
+page in the same pull request**, the Japanese page first and the English page to match. A change that
+adds a feature with no page yet adds the page, or names the issue that will.
