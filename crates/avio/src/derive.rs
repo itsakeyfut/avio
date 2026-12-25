@@ -116,41 +116,13 @@ fn video_transform(clip: &Clip, automation: &TrackAutomation) -> VideoTransform 
     }
 }
 
-/// Multiplies every keyframe value by `dim`, converting a scale **factor** track
-/// into a **pixel** track for [`FilterStep::ScaleAnimated`] (which sizes in pixels,
-/// while the static compositor node uses `canvas * factor`). Timestamps and easing
-/// are preserved so the animation shape is unchanged.
-fn scale_track_pixels(track: &AnimationTrack<f64>, dim: u32) -> AnimationTrack<f64> {
-    let mut out = AnimationTrack::new();
-    for kf in track.keyframes() {
-        out = out.push(Keyframe::new(
-            kf.timestamp,
-            kf.value * f64::from(dim),
-            kf.easing.clone(),
-        ));
-    }
-    out
-}
-
-/// Maps a scale-factor [`AnimatedValue`] to pixels (`value * dim`), keeping the
-/// `Static`/`Track` shape.
-fn to_pixels(value: &AnimatedValue<f64>, dim: u32) -> AnimatedValue<f64> {
-    match value {
-        AnimatedValue::Static(v) => AnimatedValue::Static(v * f64::from(dim)),
-        AnimatedValue::Track(t) => AnimatedValue::Track(scale_track_pixels(t, dim)),
-    }
-}
-
-/// The per-frame geometry: when the merged scale or rotation is animated, returns the
-/// self-animating [`FilterStep::ScaleAnimated`]/[`RotateAnimated`] steps to splice
-/// into the effect chain plus the **neutralized** static scalars (`scale=1.0` /
-/// `rotation=0.0`) so the compositor's static transform node is skipped and the
-/// animation is applied once, per frame, identically in preview and export
-/// A non-animated axis returns no step and its scalar unchanged.
+/// The per-frame geometry: an animated rotation as a self-animating
+/// [`RotateAnimated`](FilterStep::RotateAnimated) step to splice into the effect
+/// chain, and the layer's scalars **neutralized** where a step carries them, so the
+/// compositor's static transform applies nothing twice. The scale, static or
+/// animated, is a separate step later in the chain (`scale_step`).
 fn animated_geometry(
     transform: &VideoTransform,
-    canvas_width: u32,
-    canvas_height: u32,
 ) -> (
     Vec<FilterStep>,
     AnimatedValue<f64>,
@@ -162,10 +134,9 @@ fn animated_geometry(
     let mut scale_y = transform.scale_y.clone();
     let mut rotation = transform.rotation.clone();
 
-    // Rotation is emitted BEFORE scale: `RotateAnimated` supersamples around a stable
-    // input size, so it must run on the un-scaled frame; an animated `ScaleAnimated`
-    // then varies the output size, which the downstream `overlay` handles. (Scale is
-    // uniform for the clip `scale`, so the two commute.)
+    // Rotation runs on the un-scaled frame: `RotateAnimated` supersamples around a
+    // stable input size, and the scale (`ScaleBy`, later in the chain) then varies the
+    // output size, which the downstream `overlay` handles.
     if matches!(transform.rotation, AnimatedValue::Track(_)) {
         steps.push(FilterStep::RotateAnimated {
             // `angle` is degrees (matching the compositor's static rotate node).
@@ -174,44 +145,32 @@ fn animated_geometry(
         });
         rotation = AnimatedValue::Static(0.0);
     }
-    // Scale animates as a whole (both axes) whenever either axis is a track, so the
-    // single `ScaleAnimated` owns both dimensions and both scalars neutralize.
-    if matches!(transform.scale_x, AnimatedValue::Track(_))
-        || matches!(transform.scale_y, AnimatedValue::Track(_))
-    {
-        steps.push(FilterStep::ScaleAnimated {
-            width: to_pixels(&transform.scale_x, canvas_width),
-            height: to_pixels(&transform.scale_y, canvas_height),
-            algorithm: ScaleAlgorithm::Bicubic,
-        });
-        scale_x = AnimatedValue::Static(1.0);
-        scale_y = AnimatedValue::Static(1.0);
-    } else if let (AnimatedValue::Static(x), AnimatedValue::Static(y)) = (&scale_x, &scale_y)
-        && ((x - 1.0).abs() > f64::EPSILON || (y - 1.0).abs() > f64::EPSILON)
-    {
-        // Lifted off the layer scalar; the caller appends it as a step (`static_scale`).
+    // The scale, static or animated, is lifted off the layer scalar; the caller
+    // appends it as a step after the framing and the effects (`scale_step`).
+    if scale_step(transform).is_some() {
         scale_x = AnimatedValue::Static(1.0);
         scale_y = AnimatedValue::Static(1.0);
     }
     (steps, scale_x, scale_y, rotation)
 }
 
-/// A static scale as a step of its own: a factor of the layer's frame, `None` at 1.0
-/// or when the scale is animated (`animated_geometry` owns that).
+/// The layer's scale as a step of its own: a factor of the layer's frame, static or
+/// animated, or `None` for a static 1.0.
 ///
 /// It runs after the picture head, the framing and the effect chain, which is where
 /// the GPU route applies a scale (on the layer's transform), so an anamorphic source
 /// scales from its display size and a fit or a pixel-sized effect sees the same
-/// frame on every route (#1790).
-fn static_scale(transform: &VideoTransform) -> Option<FilterStep> {
-    match (&transform.scale_x, &transform.scale_y) {
-        (AnimatedValue::Static(x), AnimatedValue::Static(y))
-            if (x - 1.0).abs() > f64::EPSILON || (y - 1.0).abs() > f64::EPSILON =>
-        {
-            Some(FilterStep::ScaleBy { x: *x, y: *y })
-        }
-        _ => None,
+/// frame on every route (#1790). A track is a factor too, at the same point, so a
+/// static 0.5 and a track holding 0.5 build the same scale (#2029).
+fn scale_step(transform: &VideoTransform) -> Option<FilterStep> {
+    let neutral = |v: &AnimatedValue<f64>| matches!(v, AnimatedValue::Static(s) if (s - 1.0).abs() <= f64::EPSILON);
+    if neutral(&transform.scale_x) && neutral(&transform.scale_y) {
+        return None;
     }
+    Some(FilterStep::ScaleBy {
+        x: transform.scale_x.clone(),
+        y: transform.scale_y.clone(),
+    })
 }
 
 /// Maps a clip's [`FitMode`] to the canvas-relative framing [`FilterStep`], or
@@ -657,8 +616,7 @@ pub(crate) fn video_layer(
     // so the `t`-expression sees timeline time — and neutralize the static layer
     // transform below to avoid double-application.
     let transform = video_transform(clip, automation);
-    let (geometry, scale_x, scale_y, rotation) =
-        animated_geometry(&transform, canvas_width, canvas_height);
+    let (geometry, scale_x, scale_y, rotation) = animated_geometry(&transform);
     layer_effects.extend(geometry);
     // Frame the source to the project canvas (cover/contain/stretch) before the
     // colour/effect chain; `FitMode::None` emits nothing (native size).
@@ -668,7 +626,7 @@ pub(crate) fn video_layer(
     // Colour-correction (eq) + caller-attached per-clip video effects, shared
     // with the preview path via `Clip::video_effect_chain`.
     layer_effects.extend(clip.video_effect_chain());
-    layer_effects.extend(static_scale(&transform));
+    layer_effects.extend(scale_step(&transform));
 
     // Cross-fade from the preceding clip on this track, emitted as a trailing
     // step (after the layer's other effects, matching the compositor wiring).
@@ -719,8 +677,8 @@ pub(crate) fn video_layer(
     layer.proxy = proxy;
     layer.x = transform.x;
     layer.y = transform.y;
-    // Neutralized when scale/rotation is animated (the animation lives in
-    // `effects` as `ScaleAnimated`/`RotateAnimated`); unchanged when static.
+    // Neutralized where a step carries the transform: the scale always (`ScaleBy`),
+    // the rotation when animated (`RotateAnimated`).
     layer.scale_x = scale_x;
     layer.scale_y = scale_y;
     layer.rotation = rotation;
@@ -755,8 +713,7 @@ pub(crate) fn realtime_descriptor(
     // The preview runner stamps each pushed frame with the timeline PTS, so the
     // `t`-expression evaluates at the same time as export. Placed before
     // the fit/colour chain, matching the export layer order.
-    let (geometry, scale_x, scale_y, rotation) =
-        animated_geometry(&transform, canvas_width, canvas_height);
+    let (geometry, scale_x, scale_y, rotation) = animated_geometry(&transform);
     // The same head of the picture as the export layer.
     let mut effects: Vec<FilterStep> = picture_head_steps(clip, display_size);
     effects.extend(geometry);
@@ -766,13 +723,14 @@ pub(crate) fn realtime_descriptor(
         effects.push(step);
     }
     effects.extend(clip.video_effect_chain());
-    effects.extend(static_scale(&transform));
+    effects.extend(scale_step(&transform));
     let mut desc = RealtimeLayerDescriptor::default();
     desc.effects = effects;
     desc.opacity = transform.opacity;
     desc.x = transform.x;
     desc.y = transform.y;
-    // Neutralized when animated (the animation lives in `effects`); else unchanged.
+    // Neutralized where a step carries the transform: the scale always (`ScaleBy`),
+    // the rotation when animated (`RotateAnimated`).
     desc.scale_x = scale_x;
     desc.scale_y = scale_y;
     desc.rotation = rotation;
@@ -1027,7 +985,10 @@ mod tests {
     /// The factors of the layer's `ScaleBy` step, if it has one.
     fn scale_by(effects: &[FilterStep]) -> Option<(f64, f64)> {
         effects.iter().find_map(|s| match s {
-            FilterStep::ScaleBy { x, y } => Some((*x, *y)),
+            FilterStep::ScaleBy {
+                x: AnimatedValue::Static(x),
+                y: AnimatedValue::Static(y),
+            } => Some((*x, *y)),
             _ => None,
         })
     }
@@ -1289,7 +1250,7 @@ mod tests {
     }
 
     #[test]
-    fn video_layer_animated_scale_should_emit_scale_animated_and_neutralize() {
+    fn video_layer_animated_scale_should_emit_a_factor_step_and_neutralize() {
         let track = AnimationTrack::new()
             .push(Keyframe::new(Duration::ZERO, 0.5, Easing::Linear))
             .push(Keyframe::new(Duration::from_secs(2), 1.5, Easing::Linear));
@@ -1311,21 +1272,22 @@ mod tests {
         assert!(matches!(layer.scale_x, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
         assert!(matches!(layer.scale_y, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
 
-        // The animation is carried as a self-animating ScaleAnimated with the factor
-        // track converted to pixels (factor × canvas).
+        // The animation is carried as a ScaleBy step with the factor track unchanged,
+        // a factor of the frame rather than of the canvas (#2029).
         let sa = layer
             .effects
             .iter()
-            .find(|s| matches!(s, FilterStep::ScaleAnimated { .. }));
-        let Some(FilterStep::ScaleAnimated { width, height, .. }) = sa else {
-            panic!(
-                "animated scale must emit ScaleAnimated, got {:?}",
-                layer.effects
-            );
+            .find(|s| matches!(s, FilterStep::ScaleBy { .. }));
+        let Some(FilterStep::ScaleBy {
+            x: width,
+            y: height,
+        }) = sa
+        else {
+            panic!("animated scale must emit ScaleBy, got {:?}", layer.effects);
         };
-        assert!((width.value_at(Duration::ZERO) - 960.0).abs() < 1e-6); // 0.5 × 1920
-        assert!((height.value_at(Duration::ZERO) - 540.0).abs() < 1e-6); // 0.5 × 1080
-        assert!((width.value_at(Duration::from_secs(2)) - 2880.0).abs() < 1e-6); // 1.5 × 1920
+        assert!((width.value_at(Duration::ZERO) - 0.5).abs() < 1e-6);
+        assert!((height.value_at(Duration::ZERO) - 0.5).abs() < 1e-6);
+        assert!((width.value_at(Duration::from_secs(2)) - 1.5).abs() < 1e-6);
     }
 
     #[test]
@@ -1392,7 +1354,7 @@ mod tests {
     }
 
     #[test]
-    fn realtime_descriptor_animated_scale_should_emit_scale_animated() {
+    fn realtime_descriptor_animated_scale_should_emit_a_factor_step() {
         // The preview path emits the same self-animating step as export (parity).
         let track = AnimationTrack::new()
             .push(Keyframe::new(Duration::ZERO, 0.5, Easing::Linear))
@@ -1403,7 +1365,7 @@ mod tests {
         assert!(
             desc.effects
                 .iter()
-                .any(|s| matches!(s, FilterStep::ScaleAnimated { .. }))
+                .any(|s| matches!(s, FilterStep::ScaleBy { .. }))
         );
     }
 
@@ -2038,7 +2000,7 @@ mod tests {
         assert!(
             d.effects
                 .iter()
-                .any(|s| matches!(s, FilterStep::ScaleAnimated { .. }))
+                .any(|s| matches!(s, FilterStep::ScaleBy { .. }))
         );
         assert!(
             d.effects
@@ -2112,7 +2074,7 @@ mod tests {
     #[test]
     fn video_layer_scale_track_should_win_on_both_axes() {
         // A per-clip scale track drives both axes. The animation is
-        // carried as a self-animating ScaleAnimated (factor × canvas) and the layer
+        // carried as a self-animating ScaleBy (a factor of the frame, #2029) and the layer
         // scalar neutralizes; both width and height reflect the 2.0 factor.
         let mut clip = Clip::new("a.mp4");
         clip.scale_track =
@@ -2130,15 +2092,18 @@ mod tests {
         );
         assert!(matches!(layer.scale_x, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
         assert!(matches!(layer.scale_y, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
-        let Some(FilterStep::ScaleAnimated { width, height, .. }) = layer
+        let Some(FilterStep::ScaleBy {
+            x: width,
+            y: height,
+        }) = layer
             .effects
             .iter()
-            .find(|s| matches!(s, FilterStep::ScaleAnimated { .. }))
+            .find(|s| matches!(s, FilterStep::ScaleBy { .. }))
         else {
-            panic!("expected ScaleAnimated, got {:?}", layer.effects);
+            panic!("expected ScaleBy, got {:?}", layer.effects);
         };
-        assert!((width.value_at(Duration::ZERO) - 3840.0).abs() < 1e-6); // 2.0 × 1920
-        assert!((height.value_at(Duration::ZERO) - 2160.0).abs() < 1e-6); // 2.0 × 1080
+        assert!((width.value_at(Duration::ZERO) - 2.0).abs() < 1e-6);
+        assert!((height.value_at(Duration::ZERO) - 2.0).abs() < 1e-6);
     }
 
     #[test]
@@ -2163,19 +2128,22 @@ mod tests {
             None,
             false,
         );
-        // The scale_x timeline animation is carried into ScaleAnimated's width; the
-        // un-animated scale_y axis maps to a static height (1.0 × canvas).
+        // The scale_x timeline animation is carried into ScaleBy's x factor; the
+        // un-animated scale_y axis stays a static 1.0 factor.
         assert!(matches!(layer.scale_x, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
         assert!(matches!(layer.scale_y, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
-        let Some(FilterStep::ScaleAnimated { width, height, .. }) = layer
+        let Some(FilterStep::ScaleBy {
+            x: width,
+            y: height,
+        }) = layer
             .effects
             .iter()
-            .find(|s| matches!(s, FilterStep::ScaleAnimated { .. }))
+            .find(|s| matches!(s, FilterStep::ScaleBy { .. }))
         else {
-            panic!("expected ScaleAnimated, got {:?}", layer.effects);
+            panic!("expected ScaleBy, got {:?}", layer.effects);
         };
-        assert!((width.value_at(Duration::ZERO) - 960.0).abs() < 1e-6); // 0.5 × 1920
-        assert!((height.value_at(Duration::ZERO) - 1080.0).abs() < 1e-6); // 1.0 × 1080
+        assert!((width.value_at(Duration::ZERO) - 0.5).abs() < 1e-6);
+        assert!((height.value_at(Duration::ZERO) - 1.0).abs() < 1e-6);
     }
 
     #[test]

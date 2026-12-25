@@ -79,12 +79,14 @@ struct Sample {
     out: Arc<Mutex<Option<Vec<u8>>>>,
     handle: PlayerHandle,
     seen: usize,
+    /// The frame to keep, counted from 1.
+    at: usize,
 }
 
 impl FrameSink for Sample {
     fn push_frame(&mut self, rgba: &[u8], _w: u32, _h: u32, _pts: Duration) {
         self.seen += 1;
-        if self.seen == 6 {
+        if self.seen == self.at {
             *self.out.lock().unwrap() = Some(rgba.to_vec());
             self.handle.stop();
         }
@@ -94,6 +96,11 @@ impl FrameSink for Sample {
 /// The sixth frame the preview delivers for `t`, on its CPU compositor (`cpu`) or
 /// the automatic one.
 fn preview(t: &Timeline, cpu: bool) -> Vec<u8> {
+    preview_at(t, cpu, 6)
+}
+
+/// Frame `at` (counted from 1) the preview delivers for `t`.
+fn preview_at(t: &Timeline, cpu: bool, at: usize) -> Vec<u8> {
     let (mut runner, handle) = if cpu {
         TimelinePlayer::open_forcing_cpu(t)
     } else {
@@ -106,6 +113,7 @@ fn preview(t: &Timeline, cpu: bool) -> Vec<u8> {
         out: Arc::clone(&out),
         handle,
         seen: 0,
+        at,
     }));
     runner.run().expect("the preview runs");
     out.lock()
@@ -523,6 +531,107 @@ fn a_scale_should_apply_after_the_framing_on_both_export_routes() {
         assert!(
             (30..=34).contains(&red),
             "{route}: {red} red columns, not 32"
+        );
+    }
+}
+
+#[test]
+fn a_scale_track_should_mean_what_the_same_static_scale_means() {
+    // A track holding 0.5 and a static 0.5 both give a 64x32 frame a 32x16 box, on
+    // every route. Mutation: a track sized from the canvas makes the track's box 32x32.
+    use ff_filter::{AnimationTrack, Easing, Keyframe};
+    let Some((top, _t)) = source("track_top", 64, 32, RED) else {
+        return;
+    };
+    let held = AnimationTrack::new()
+        .push(Keyframe::new(Duration::ZERO, 0.5, Easing::Linear))
+        .push(Keyframe::new(SECOND, 0.5, Easing::Linear));
+    let Some((t, _g)) = over_grey("track", Clip::new(&top).with_scale_track(held)) else {
+        return;
+    };
+    let Some(cpu) = export(&t, true, "track") else {
+        return;
+    };
+    let gpu = export(&t, false, "track").unwrap();
+    let (pv_cpu, pv) = (preview(&t, true), preview(&t, false));
+    for (route, img) in [
+        ("cpu", &cpu[5].2),
+        ("auto", &gpu[5].2),
+        ("preview cpu", &pv_cpu),
+        ("preview", &pv),
+    ] {
+        let red = |x, y| rgb(img, 64, x, y)[0] > 150;
+        assert!(red(16, 8), "{route}: inside the 32x16 box");
+        assert!(
+            !red(16, 24),
+            "{route}: below it, where a canvas-sized 32x32 box would reach"
+        );
+        assert!(!red(40, 8), "{route}: right of it");
+    }
+}
+
+#[test]
+fn a_growing_scale_track_should_grow_the_box_over_the_clip() {
+    // From 0.25 to 1.0 over the second: the box widens on the CPU export and the GPU
+    // export alike. Mutation: a track read once, at zero, keeps it 16 wide.
+    let Some((top, _t)) = source("grow_top", 64, 64, RED) else {
+        return;
+    };
+    let grow = ramp(0.25, 1.0, Duration::ZERO, SECOND);
+    let Some((t, _g)) = over_grey("grow", Clip::new(&top).with_scale_track(grow)) else {
+        return;
+    };
+    let Some(cpu) = export(&t, true, "grow") else {
+        return;
+    };
+    let gpu = export(&t, false, "grow").unwrap();
+    let width = |img: &[u8]| (0..64).filter(|&x| rgb(img, 64, x, 4)[0] > 150).count();
+    for (route, frames) in [("cpu", &cpu), ("auto", &gpu)] {
+        let (early, late) = (width(&frames[1].2), width(&frames[27].2));
+        assert!(
+            early < 24 && late > 48,
+            "{route}: {early} wide early, {late} wide late"
+        );
+    }
+    // The previews read the track on the same timeline clock.
+    for (route, cpu_side) in [("preview cpu", true), ("preview", false)] {
+        let early = width(&preview_at(&t, cpu_side, 2));
+        let late = width(&preview_at(&t, cpu_side, 28));
+        assert!(
+            early < 24 && late > 48,
+            "{route}: {early} wide early, {late} wide late"
+        );
+    }
+}
+
+#[test]
+fn a_scale_track_from_zero_should_export_on_both_routes() {
+    // A zoom from nothing: the first frame's layer is a pixel, not a failed export.
+    // Mutation: a GPU transform that declines a zero scale fails the automatic
+    // export mid-render.
+    let Some((top, _t)) = source("zero_top", 64, 64, RED) else {
+        return;
+    };
+    let zoom = ramp(0.0, 1.0, Duration::ZERO, SECOND);
+    let Some((t, _g)) = over_grey("zero", Clip::new(&top).with_scale_track(zoom)) else {
+        return;
+    };
+    let Some(cpu) = export(&t, true, "zero") else {
+        return;
+    };
+    let gpu = export(&t, false, "zero").unwrap();
+    assert_eq!(cpu.len(), gpu.len(), "both routes write every frame");
+    let reds = |img: &Img| (0..64).filter(|&x| rgb(&img.2, 64, x, 0)[0] > 150).count();
+    for (route, frames) in [("cpu", &cpu), ("auto", &gpu)] {
+        let first: Vec<usize> = frames.iter().take(6).map(reds).collect();
+        // The encoder spreads a one-pixel layer over its neighbours.
+        assert!(
+            first[0] <= 4,
+            "{route}: next to nothing at the start: {first:?}"
+        );
+        assert!(
+            reds(&frames[28]) > 48,
+            "{route}: nearly full size at the end"
         );
     }
 }
