@@ -39,7 +39,7 @@ build on it.
 
 ```toml
 [dependencies]
-ff-preview = "0.18"
+ff-preview = "0.19"
 ```
 
 FFmpeg's development libraries must be installed before this crate builds; see

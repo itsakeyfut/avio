@@ -19,7 +19,7 @@ for a guided tour, or the API reference on [docs.rs](https://docs.rs/avio).
 
 ```toml
 [dependencies]
-avio = "0.18"
+avio = "0.19"
 ```
 
 avio links against FFmpeg 7.x or 8.x, so install its development libraries first (`brew install

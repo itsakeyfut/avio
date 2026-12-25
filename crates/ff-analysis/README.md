@@ -37,7 +37,7 @@ or history, stays in the code that uses it.
 
 ```toml
 [dependencies]
-ff-analysis = "0.18"
+ff-analysis = "0.19"
 ```
 
 FFmpeg's development libraries must be installed before this crate builds; see

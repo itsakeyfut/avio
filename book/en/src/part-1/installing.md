@@ -5,12 +5,12 @@ the crates.
 
 ```toml
 [dependencies]
-avio = "0.18"
+avio = "0.19"
 
 # Or pick individual primitives, without the engine
-ff-probe  = "0.18"
-ff-decode = "0.18"
-ff-encode = "0.18"
+ff-probe  = "0.19"
+ff-decode = "0.19"
+ff-encode = "0.19"
 ```
 
 You need the development libraries of FFmpeg 7.x or 8.x.

@@ -38,8 +38,8 @@ it, and so does `ff-preview` with its `timeline` or `proxy` feature.
 
 ```toml
 [dependencies]
-ff-filter = "0.18"
-ff-format = "0.18"
+ff-filter = "0.19"
+ff-format = "0.19"
 ```
 
 FFmpeg's development libraries must be installed before this crate builds; see
