@@ -526,3 +526,63 @@ fn a_scale_should_apply_after_the_framing_on_both_export_routes() {
         );
     }
 }
+
+#[test]
+fn a_scale_track_should_mean_what_the_same_static_scale_means() {
+    // A track holding 0.5 and a static 0.5 both give a 64x32 frame a 32x16 box, on
+    // every route. Mutation: a track sized from the canvas makes the track's box 32x32.
+    use ff_filter::{AnimationTrack, Easing, Keyframe};
+    let Some((top, _t)) = source("track_top", 64, 32, RED) else {
+        return;
+    };
+    let held = AnimationTrack::new()
+        .push(Keyframe::new(Duration::ZERO, 0.5, Easing::Linear))
+        .push(Keyframe::new(SECOND, 0.5, Easing::Linear));
+    let Some((t, _g)) = over_grey("track", Clip::new(&top).with_scale_track(held)) else {
+        return;
+    };
+    let Some(cpu) = export(&t, true, "track") else {
+        return;
+    };
+    let gpu = export(&t, false, "track").unwrap();
+    let (pv_cpu, pv) = (preview(&t, true), preview(&t, false));
+    for (route, img) in [
+        ("cpu", &cpu[5].2),
+        ("auto", &gpu[5].2),
+        ("preview cpu", &pv_cpu),
+        ("preview", &pv),
+    ] {
+        let red = |x, y| rgb(img, 64, x, y)[0] > 150;
+        assert!(red(16, 8), "{route}: inside the 32x16 box");
+        assert!(
+            !red(16, 24),
+            "{route}: below it, where a canvas-sized 32x32 box would reach"
+        );
+        assert!(!red(40, 8), "{route}: right of it");
+    }
+}
+
+#[test]
+fn a_growing_scale_track_should_grow_the_box_over_the_clip() {
+    // From 0.25 to 1.0 over the second: the box widens on the CPU export and the GPU
+    // export alike. Mutation: a track read once, at zero, keeps it 16 wide.
+    let Some((top, _t)) = source("grow_top", 64, 64, RED) else {
+        return;
+    };
+    let grow = ramp(0.25, 1.0, Duration::ZERO, SECOND);
+    let Some((t, _g)) = over_grey("grow", Clip::new(&top).with_scale_track(grow)) else {
+        return;
+    };
+    let Some(cpu) = export(&t, true, "grow") else {
+        return;
+    };
+    let gpu = export(&t, false, "grow").unwrap();
+    for (route, frames) in [("cpu", &cpu), ("auto", &gpu)] {
+        let width = |img: &Img| (0..64).filter(|&x| rgb(&img.2, 64, x, 4)[0] > 150).count();
+        let (early, late) = (width(&frames[1]), width(&frames[27]));
+        assert!(
+            early < 24 && late > 48,
+            "{route}: {early} wide early, {late} wide late"
+        );
+    }
+}

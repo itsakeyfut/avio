@@ -593,7 +593,7 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
         // `ScaleBy` is the static scale `derive` lifted off the layer scalar and put
         // after the layer's effects on the CPU, which is where the GPU scales: on the
         // transform, after the whole layer.
-        FilterStep::ScaleBy { x, y } => StepClass::Scale(*x as f32, *y as f32),
+        FilterStep::ScaleBy { x, y } => StepClass::Scale(eval_at(x, t), eval_at(y, t)),
         // `RotateAnimated` is the rotation `derive` lifted off the layer scalar,
         // so it goes back onto the transform rather than into the
         // effect list — there is no GPU rotate *node*, rotation is a layer property.

@@ -1076,13 +1076,15 @@ pub enum FilterStep {
         factor: f32,
     },
     /// Scale by a factor of the input's own size on each axis, at least one pixel:
-    /// `scale=w=max(1,round(iw*x)):h=max(1,round(ih*y))`. A factor of `1.0` leaves
-    /// the frame at its own size whatever the canvas is (#1790).
+    /// `scale=w=max(1,round(iw*X)):h=max(1,round(ih*Y))`. A factor of `1.0` leaves
+    /// the frame at its own size whatever the canvas is (#1790). An axis that is a
+    /// track is a `t`-expression evaluated each frame (`eval=frame`), so a static
+    /// factor and a track holding it build the same scale (#2029).
     ScaleBy {
         /// Factor of the input width.
-        x: f64,
+        x: AnimatedValue<f64>,
         /// Factor of the input height.
-        y: f64,
+        y: AnimatedValue<f64>,
     },
 
     /// Reduce lateral chromatic aberration by independently shifting the R and B
@@ -2322,7 +2324,20 @@ impl FilterStep {
                 format!("w=iw*{factor}:h=ih*{factor}")
             }
             Self::ScaleBy { x, y } => {
-                format!("w='max(1,round(iw*{x:.9}))':h='max(1,round(ih*{y:.9}))'")
+                let factor = |v: &AnimatedValue<f64>| match v {
+                    AnimatedValue::Track(t) => format!("({})", t.to_ffmpeg_expr("t")),
+                    AnimatedValue::Static(s) => format!("{s:.9}"),
+                };
+                let animated =
+                    matches!(x, AnimatedValue::Track(_)) || matches!(y, AnimatedValue::Track(_));
+                let eval = if animated { ":eval=frame" } else { "" };
+                // Unquoted, with every comma escaped as `\,`: a track's expression
+                // comes escaped that way, and inside quotes the backslash would stay.
+                format!(
+                    "w=max(1\\,round(iw*{})):h=max(1\\,round(ih*{})){eval}",
+                    factor(x),
+                    factor(y)
+                )
             }
             Self::ChromaticAberration { rh, bh } => {
                 format!("rh={rh}:bh={bh}:edge=smear")

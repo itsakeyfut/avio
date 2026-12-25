@@ -3246,7 +3246,7 @@ mod tests {
                 .layer
                 .effects
                 .iter()
-                .any(|s| matches!(s, FilterStep::ScaleAnimated { .. }))
+                .any(|s| matches!(s, FilterStep::ScaleBy { .. }))
         );
         assert!(
             overlay
