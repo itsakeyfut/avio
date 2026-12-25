@@ -59,3 +59,8 @@ pub use scene::{
     Pacing, PreviewCompositor, Scene, SceneAudioPlacement, SceneAudioTrack, ScenePlacement,
     ScenePlayer, SceneRunner, SceneSource, SceneVideoTrack, apply_xfade,
 };
+
+/// This crate's README, run as doctests so its example cannot fall out of step with the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;

@@ -147,6 +147,11 @@ pub mod prelude {
     };
 }
 
+/// This crate's README, run as doctests so its example cannot fall out of step with the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
+
 #[cfg(test)]
 mod tests {
     use super::*;

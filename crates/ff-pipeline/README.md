@@ -1,97 +1,92 @@
 # ff-pipeline
 
-Wire decode, filter, and encode into a single configured pipeline. Instead of managing three separate contexts, set an input path, an output path with codec settings, and an optional filter chain; the builder validates the configuration before any processing begins.
+[![Crates.io](https://img.shields.io/crates/v/ff-pipeline.svg)](https://crates.io/crates/ff-pipeline)
+[![Docs.rs](https://docs.rs/ff-pipeline/badge.svg)](https://docs.rs/ff-pipeline)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
-`ff-pipeline` wires the decode, filter, and encode primitives into a single validated transcode pipeline. It is an orchestration layer rather than a direct FFmpeg wrapper: FFmpeg is touched only through `ff-decode` / `ff-filter` / `ff-encode`. Errors are typed and chain their source (`PipelineError` wraps `DecodeError` / `FilterError` / `EncodeError` via `#[from]`), so a `?` carries the underlying cause up with an actionable message.
+**Run decode, filter and encode as one validated transcode, with progress and cancellation.**
 
-It is an independent crate: use it on its own, or combine it with the other `ff-*` crates to build any media app or editing model. The `ff-*` crates are model-free primitives that impose no editing model; [`avio`](https://github.com/itsakeyfut/avio) is one editing engine built on top of them. See the [library comparison](https://github.com/itsakeyfut/avio#choosing-a-rust-ffmpeg-library) to choose the right layer.
+`ff-pipeline` connects `ff-decode`, `ff-filter` and `ff-encode` so a transcode is an input, an
+optional filter graph and an output with its encoder settings. `build` checks the whole
+configuration before any file is opened, and the progress callback can stop the run. It calls
+FFmpeg only through the three crates it connects.
 
-## Installation
+What it covers:
+
+- `Pipeline`: one or more inputs (concatenated), a filter graph, and an output.
+- `VideoPipeline` and `AudioPipeline`: shorter builders for a single kind of stream.
+- `ThumbnailPipeline`: frames or image files at chosen timestamps.
+- Metadata, chapters and two-pass encoding.
+
+## A pure building block
+
+`ff-pipeline` is a pure part. It knows nothing of avio, of any engine, or of what the transcode
+is for, and it does not need to, just as a screw never asks what appliance it is in. An input
+file and encoder settings go in, an output file comes out. Anything specific to a domain, such
+as timelines, tracks, clips, edits or history, stays in the code that uses it.
+
+## Where it sits
+
+`ff-pipeline` depends on `ff-decode`, `ff-filter`, `ff-encode`, `ff-format` and `ff-common`.
+`ff-stream` and avio build on it, and so does `ff-preview` with its `proxy` feature.
+
+## Install
 
 ```toml
 [dependencies]
 ff-pipeline = "0.18"
-ff-format = "0.18"  # VideoCodec, AudioCodec
-ff-encode = "0.18"  # BitrateMode
+ff-filter = "0.18"
+ff-format = "0.18"
 ```
 
-## Building a Pipeline
+FFmpeg's development libraries must be installed before this crate builds; see
+[Installing FFmpeg](https://itsakeyfut.github.io/avio/part-1/installing.html).
 
-```rust
-use ff_pipeline::{Pipeline, EncoderConfig};
-use ff_format::{VideoCodec, AudioCodec};
-use ff_encode::BitrateMode;
+## Example
+
+```rust,no_run
+use ff_filter::{FilterGraph, ScaleAlgorithm};
+use ff_format::{AudioCodec, VideoCodec};
+use ff_pipeline::{EncoderConfig, Pipeline};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Codec and quality settings for the output.
     let config = EncoderConfig::builder()
         .video_codec(VideoCodec::H264)
         .audio_codec(AudioCodec::Aac)
-        .bitrate_mode(BitrateMode::Cbr(4_000_000))
-        .resolution(1280, 720)
+        .crf(23)
         .build();
 
-    // Wire input → encode with a progress callback, then run to completion.
+    // Scale to 720p on the way through.
+    let filter = FilterGraph::builder()
+        .scale(1280, 720, ScaleAlgorithm::Fast)
+        .build()?;
+
     Pipeline::builder()
         .input("input.mp4")
+        .filter(filter)
         .output("output.mp4", config)
         .on_progress(|p| {
-            println!(
-                "frame={} elapsed={:.1}s",
-                p.frames_processed,
-                p.elapsed.as_secs_f64()
-            );
+            println!("{} frames, {:.1}s", p.frames_processed, p.elapsed.as_secs_f64());
             true // return false to cancel
         })
         .build()?
         .run()?;
-
     Ok(())
 }
 ```
 
-## Configuration Validation
+## Feature flags
 
-`build()` validates the full configuration before allocating any FFmpeg context:
+| Feature | Default | Enables |
+|---|:---:|---|
+| `parallel` | no | Parallel frame extraction in `ThumbnailPipeline`, using rayon |
 
-| Error variant                              | Condition                                              |
-|--------------------------------------------|--------------------------------------------------------|
-| `PipelineError::NoInput`                   | No input path was provided to the builder              |
-| `PipelineError::NoOutput`                  | `output()` was not called                              |
-| `PipelineError::SecondaryInputWithoutFilter` | `secondary_input()` was called without a filter graph |
+## Learn more
 
-These errors are returned from `build()`, not from `run()`.
-
-## Progress and Cancellation
-
-The progress callback receives a `Progress` value on each encoded frame:
-
-| Field / Method       | Type              | Description                               |
-|----------------------|-------------------|-------------------------------------------|
-| `p.frames_processed` | `u64`             | Number of frames encoded so far           |
-| `p.total_frames`     | `Option<u64>`     | Total frames if known from container      |
-| `p.elapsed`          | `Duration`        | Wall-clock time since `run()` was called  |
-| `p.percent()`        | `Option<f64>`     | `(frames_processed / total_frames) * 100` |
-
-Return `false` from the callback to stop processing. The pipeline drains in-flight frames and returns `Err(PipelineError::Cancelled)`.
-
-## Error Handling
-
-| Variant                    | When it occurs                                |
-|----------------------------|-----------------------------------------------|
-| `PipelineError::NoInput`   | Builder has no input path                     |
-| `PipelineError::NoOutput`  | `output()` was not called                     |
-| `PipelineError::Decode`    | Wrapped `DecodeError` from the decode stage   |
-| `PipelineError::Filter`    | Wrapped `FilterError` from the filter stage   |
-| `PipelineError::Encode`    | Wrapped `EncodeError` from the encode stage   |
-| `PipelineError::Cancelled` | Progress callback returned `false`            |
-| `PipelineError::Io`        | An I/O error (e.g. creating an output directory) |
-| `PipelineError::FrameNotAvailable` | No decodable frame at the requested position |
-
-## MSRV
-
-Rust 1.93.0 (edition 2024).
+- API reference: <https://docs.rs/ff-pipeline>
+- What this crate is for: [design.md](https://github.com/itsakeyfut/avio/blob/main/docs/specs/crates/ff-pipeline/design.md)
+- The book: <https://itsakeyfut.github.io/avio/> (Japanese: <https://itsakeyfut.github.io/avio/ja/>)
 
 ## License
 
-MIT OR Apache-2.0
+MIT OR Apache-2.0, at your option. FFmpeg itself is LGPL 2.1 or later by default.

@@ -1,72 +1,80 @@
 # ff-remux
 
-Stream-copy remuxing for Rust: trim a clip and replace / extract / add an audio stream, all **without re-encoding**.
+[![Crates.io](https://img.shields.io/crates/v/ff-remux.svg)](https://crates.io/crates/ff-remux)
+[![Docs.rs](https://docs.rs/ff-remux/badge.svg)](https://docs.rs/ff-remux)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
-`ff-remux` is a safe, ergonomic Rust wrapper over FFmpeg's stream-copy remuxing (libavformat demux + mux, no libavcodec encoding). Errors are typed and carry human-readable context (`RemuxError`), so a failure reads as an actionable message rather than a raw FFmpeg return code.
+**Trim a file, or replace, extract or add its audio, by copying streams without re-encoding.**
 
-It is an independent crate: use it on its own, or combine it with the other `ff-*` crates to build any media app or editing model. The `ff-*` crates are model-free primitives that impose no editing model; [`avio`](https://github.com/itsakeyfut/avio) is one editing engine built on top of them. See the [library comparison](https://github.com/itsakeyfut/avio#choosing-a-rust-ffmpeg-library) to choose the right layer.
+`ff-remux` works at the container level: packets are copied from input to output as they are,
+so an operation finishes quickly and loses no quality. Reach for it when the content does not
+need to change, only which part of it or which streams end up in the file.
 
-## Installation
+What it covers:
+
+- `StreamCopyTrim`: copy a time range into a new file.
+- `AudioReplacement`: swap a video's audio track for another file's.
+- `AudioExtractor`: write the audio track to its own file.
+- `AudioAdder`: add an audio track to a video that has none.
+
+A stream-copy trim can only cut where the source has keyframes, so its start may land slightly
+before the time you asked for. When a cut must be frame-exact, re-encode with `ff-pipeline`.
+
+## A pure building block
+
+`ff-remux` is a pure part. It does not know about avio, about any engine, or about why a file
+needs trimming, and it does not need to: a screw holds the same whatever the appliance is. A
+file and a time range or an audio track go in, a new file comes out. Anything specific to a
+domain, such as timelines, tracks, clips, edits or history, stays in the code that uses it.
+
+## Where it sits
+
+`ff-remux` depends on `ff-sys` and `ff-format`. No other crate in the workspace builds on it.
+
+## Install
 
 ```toml
 [dependencies]
 ff-remux = "0.18"
 ```
 
-FFmpeg 7.x or 8.x development libraries must be installed on your system.
+FFmpeg's development libraries must be installed before this crate builds; see
+[Installing FFmpeg](https://itsakeyfut.github.io/avio/part-1/installing.html).
 
-## Trim (stream copy)
+## Example
 
-`StreamCopyTrim` copies the selected time range without re-encoding, so it is fast and lossless.
+Trimming copies the range from 10 s to 25 s into a new file:
 
-```rust
+```rust,no_run
 use ff_remux::StreamCopyTrim;
 use std::time::Duration;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Copy the range [10s, 25s) from input.mp4 into clip.mp4 without re-encoding.
-    let start = Duration::from_secs(10);
-    let end = Duration::from_secs(25);
-
-    // new(input, start, end, output)
+    let (start, end) = (Duration::from_secs(10), Duration::from_secs(25));
     StreamCopyTrim::new("input.mp4", start, end, "clip.mp4").run()?;
-
-    let length = end - start;
-    println!("wrote clip.mp4 ({length:?})");
     Ok(())
 }
 ```
 
-## Audio replace / extract / add
+Replacing, extracting and adding audio follow the same pattern:
 
-```rust
-use ff_remux::{AudioReplacement, AudioExtractor, AudioAdder};
+```rust,no_run
+use ff_remux::{AudioAdder, AudioExtractor, AudioReplacement};
 
-// Replace the audio track of a video with a new audio file.
-AudioReplacement::new("video.mp4", "music.aac", "out.mp4").run()?;
-
-// Extract the audio track to its own file.
-AudioExtractor::new("video.mp4", "audio.aac").run()?;
-
-// Add an audio track to a video that has none.
-AudioAdder::new("silent.mp4", "voice.aac", "out.mp4").run()?;
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    AudioReplacement::new("video.mp4", "music.aac", "with_music.mp4").run()?;
+    AudioExtractor::new("video.mp4", "audio.aac").run()?;
+    AudioAdder::new("silent.mp4", "voice.aac", "with_voice.mp4").run()?;
+    Ok(())
+}
 ```
 
-## Error Handling
+## Learn more
 
-| Variant | When it occurs |
-|---|---|
-| `RemuxError::InvalidConfig` | A configuration value is missing or invalid |
-| `RemuxError::OperationFailed` | A structural precondition failed (e.g. no matching stream) |
-| `RemuxError::Ffmpeg` | An underlying FFmpeg call returned an error (`code` + message) |
-| `RemuxError::Io` | An I/O error on the input or output file |
-
-`RemuxError` implements `ff_format::MediaError`, so `err.is_recoverable()` / `err.is_fatal()` work uniformly with the other `ff-*` crates.
-
-## MSRV
-
-Rust 1.93.0 (edition 2024).
+- API reference: <https://docs.rs/ff-remux>
+- What this crate is for: [design.md](https://github.com/itsakeyfut/avio/blob/main/docs/specs/crates/ff-remux/design.md)
+- The book: <https://itsakeyfut.github.io/avio/> (Japanese: <https://itsakeyfut.github.io/avio/ja/>)
 
 ## License
 
-MIT OR Apache-2.0
+MIT OR Apache-2.0, at your option. FFmpeg itself is LGPL 2.1 or later by default.

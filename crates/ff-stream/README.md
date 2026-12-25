@@ -1,93 +1,79 @@
 # ff-stream
 
-Produce HLS and DASH adaptive bitrate output from any video source. Define a rendition ladder,
-point it at an input file, and receive a package ready for CDN delivery.
+[![Crates.io](https://img.shields.io/crates/v/ff-stream.svg)](https://crates.io/crates/ff-stream)
+[![Docs.rs](https://docs.rs/ff-stream/badge.svg)](https://docs.rs/ff-stream)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
-`ff-stream` is a safe, ergonomic wrapper over FFmpeg's adaptive-streaming muxers (the HLS and DASH segmenters in libavformat), driving the encode-and-mux loop from a rendition ladder. Errors are typed and chain their source (`StreamError`), so a failure reads as an actionable message rather than a raw FFmpeg return code.
+**Package a video as HLS or DASH, at one bitrate or a ladder of them, or push it live.**
 
-It is an independent crate: use it on its own, or combine it with the other `ff-*` crates to build any media app or editing model. The `ff-*` crates are model-free primitives that impose no editing model; [`avio`](https://github.com/itsakeyfut/avio) is one editing engine built on top of them. See the [library comparison](https://github.com/itsakeyfut/avio#choosing-a-rust-ffmpeg-library) to choose the right layer.
+`ff-stream` writes the playlists, manifests and segments that adaptive players expect. Give it
+an input file and the renditions you want, and it encodes and segments them in one pass. For
+live output it takes frames you push and sends them to HLS, DASH, RTMP or SRT. Uploading the
+result to a server or CDN is left to you.
 
-## Installation
+What it covers:
+
+- `HlsOutput` and `DashOutput`: one rendition from a file.
+- `AbrLadder`: several renditions from one file, with a master playlist.
+- `LiveHlsOutput`, `LiveDashOutput` and `LiveAbrLadder`: segmented output from pushed frames.
+- `RtmpOutput`, and `SrtOutput` behind the `srt` feature.
+- `FanoutOutput`: the same frames to several outputs at once.
+
+## A pure building block
+
+`ff-stream` is a pure part. It does not know whether the video it packages came from avio,
+another engine, a camera or a game, and it does not need to. Like a semiconductor in an
+appliance, it does the same work whatever is built around it. A file or a stream of frames goes
+in, playlists and segments come out. Anything specific to a domain, such as timelines, tracks,
+clips, edits or history, stays in the code that uses it.
+
+## Where it sits
+
+`ff-stream` depends on `ff-decode`, `ff-encode`, `ff-pipeline`, `ff-format`, `ff-common` and
+`ff-sys`. No other crate in the workspace builds on it.
+
+## Install
 
 ```toml
 [dependencies]
 ff-stream = "0.18"
 ```
 
-## HLS Output
+FFmpeg's development libraries must be installed before this crate builds; see
+[Installing FFmpeg](https://itsakeyfut.github.io/avio/part-1/installing.html).
 
-`HlsOutput` is a consuming builder. Setters take `self` and return `Self`; validation is
-deferred to `build()`, and `write()` performs the encode-and-mux.
+## Example
 
-```rust
-use ff_stream::HlsOutput;
-use std::time::Duration;
+Three HLS renditions from one source:
+
+```rust,no_run
+use ff_stream::{AbrLadder, Rendition};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    HlsOutput::new("hls_output/")
-        .input("source.mp4") // any file FFmpeg can demux
-        .segment_duration(Duration::from_secs(6))
-        .keyframe_interval(48)
-        .build()?
-        .write()?;
-    // Writes hls_output/playlist.m3u8 and numbered segments (segment000.ts, …).
+    AbrLadder::new("source.mp4")
+        .add_rendition(Rendition::new(1920, 1080, 6_000_000))
+        .add_rendition(Rendition::new(1280, 720, 3_000_000))
+        .add_rendition(Rendition::new(854, 480, 1_500_000))
+        .hls("hls_output/")?;
+    // hls_output/master.m3u8, plus one sub-directory per rendition.
     Ok(())
 }
 ```
 
-## DASH Output
+Call `.dash("dash_output/")` instead for a DASH manifest.
 
-```rust
-use ff_stream::DashOutput;
-use std::time::Duration;
+## Feature flags
 
-DashOutput::new("dash_output/")
-    .input("source.mp4")
-    .segment_duration(Duration::from_secs(4))
-    .build()?
-    .write()?;
-// Writes dash_output/manifest.mpd and the corresponding segments.
-```
+| Feature | Default | Enables |
+|---|:---:|---|
+| `srt` | no | `SrtOutput`; needs an FFmpeg build with libsrt |
 
-## Rendition Ladder
+## Learn more
 
-`AbrLadder` produces multi-rendition HLS or DASH output from a single input. Each `Rendition`
-specifies the output resolution and target bitrate. The ladder owns its own terminal methods:
-`hls(output_dir)` and `dash(output_dir)`.
-
-```rust
-use ff_stream::{AbrLadder, Rendition};
-
-AbrLadder::new("source.mp4")
-    .add_rendition(Rendition::new(1920, 1080, 6_000_000))
-    .add_rendition(Rendition::new(1280, 720, 3_000_000))
-    .add_rendition(Rendition::new(854, 480, 1_500_000))
-    .hls("hls_output/")?;
-// Writes hls_output/master.m3u8 plus a numbered sub-directory per rendition.
-```
-
-| Field | Type | Description |
-|---|---|---|
-| `width` | `u32` | Output frame width in pixels |
-| `height` | `u32` | Output frame height in pixels |
-| `bitrate` | `u64` | Target video bitrate in bits per second |
-
-## Error Handling
-
-Common variants (not exhaustive):
-
-| Variant | When it occurs |
-|---|---|
-| `StreamError::InvalidConfig` | Missing input, empty ladder, or conflicting options |
-| `StreamError::UnsupportedCodec` | A codec the HLS/DASH muxer cannot package was requested |
-| `StreamError::Encode` | Wrapped `EncodeError` from a rendition encode stage |
-| `StreamError::Io` | Write failure on the output directory |
-| `StreamError::Ffmpeg` | An underlying FFmpeg call returned an error |
-
-## MSRV
-
-Rust 1.93.0 (edition 2024).
+- API reference: <https://docs.rs/ff-stream>
+- What this crate is for: [design.md](https://github.com/itsakeyfut/avio/blob/main/docs/specs/crates/ff-stream/design.md)
+- The book: <https://itsakeyfut.github.io/avio/> (Japanese: <https://itsakeyfut.github.io/avio/ja/>)
 
 ## License
 
-MIT OR Apache-2.0
+MIT OR Apache-2.0, at your option. FFmpeg itself is LGPL 2.1 or later by default.

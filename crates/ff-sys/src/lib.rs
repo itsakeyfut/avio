@@ -110,3 +110,8 @@ pub use scale_context::ScaleContext;
 pub use sws_matrix::SwsMatrix;
 pub use utils::{av_error_string, ensure_initialized};
 // check_av_error! is re-exported at the crate root automatically via #[macro_export]
+
+/// This crate's README, run as doctests so its example cannot fall out of step with the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;

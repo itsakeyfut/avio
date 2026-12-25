@@ -1,99 +1,73 @@
 # ff-sys
 
-## Why ff-sys?
+[![Crates.io](https://img.shields.io/crates/v/ff-sys.svg)](https://crates.io/crates/ff-sys)
+[![Docs.rs](https://docs.rs/ff-sys/badge.svg)](https://docs.rs/ff-sys)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
-Crates like [`ffmpeg-sys-next`](https://crates.io/crates/ffmpeg-sys-next), [`ffmpeg-next`](https://crates.io/crates/ffmpeg-next), and [`rsmpeg`](https://crates.io/crates/rsmpeg) already wrap FFmpeg well. `ff-sys` does not try to replace them; it is the purpose-built FFI base for the `ff-*` / `avio` family, optimised for that one job:
+**FFmpeg bindings and a thin layer of owned FFmpeg handles for the `ff-*` crates.**
 
-- **Version and ABI control**: it targets FFmpeg 7.x / 8.x directly and owns exactly which versions and ABI quirks it supports (for example the `SWS_*` flag change between libswscale 8 and 9, handled via the `ffmpeg8` cfg).
-- **Self-contained build detection**: the build script locates FFmpeg per platform on its own (vcpkg via `VCPKG_ROOT` on Windows, pkg-config on Linux, Homebrew on macOS) and drives bindgen through `LIBCLANG_PATH`, so the family is not bound to another crate's build-script assumptions.
-- **An implementation detail, not a public API**: application code uses the safe `ff-*` crates, never `ff-sys` directly, so "mature vs. new" matters less for a base you are not meant to depend on.
+`ff-sys` is the bottom of the `ff-*` primitives that avio is built on. It holds the bindgen
+output for FFmpeg 7.x and 8.x and a small hand-written layer over it, so that every other crate
+reaches FFmpeg through one place. Most code should not depend on it directly: the safe crates
+above it (`ff-probe`, `ff-decode`, `ff-encode` and the others) are the intended way in.
 
-Building your own project on FFmpeg directly? The crates above are excellent choices. Building on `avio`? You already get `ff-sys` transitively; reach for the safe `ff-*` crates.
+What it covers:
 
-## Installation Prerequisites
+- Raw FFmpeg bindings, generated at build time.
+- Owned handles (`Frame`, `Packet`, `CodecContext`, `FormatContext`, `ScaleContext`,
+  `ResampleContext`, `HwDeviceContext`) that free their FFmpeg resource exactly once on drop.
+- `AvError` and `av_error_string` for turning FFmpeg return codes into readable errors.
+- Queries on the linked FFmpeg build, such as whether it has SRT support.
+- Finding FFmpeg at build time: vcpkg through `VCPKG_ROOT` on Windows (with `LIBCLANG_PATH`
+  for bindgen), pkg-config on Linux, Homebrew or pkg-config on macOS.
 
-**FFmpeg 7.x or 8.x** development libraries must be available on your system before building any crate in this workspace. FFmpeg 6.x is not supported (the `SWS_*` flags differ in API shape); 8.x is detected automatically via the `SwsFlags` enum (the `ffmpeg8` cfg).
+## A pure building block
 
-### Windows
+`ff-sys` is a pure part. It does not know about avio, about any engine, or about what the
+program around it is for, and it never needs to, the way a screw in an appliance holds the same
+whatever the appliance turns out to be. It takes FFmpeg calls in and gives back owned handles
+and readable errors. Anything specific to a domain, such as timelines, tracks, clips, edits or
+history, stays in the code that uses it.
 
-Install FFmpeg via [vcpkg](https://github.com/microsoft/vcpkg):
+## Where it sits
 
-```sh
-vcpkg install ffmpeg[core,drawtext]:x64-windows
+`ff-sys` is the bottom of the stack and depends on no other `ff-*` crate. Every crate that calls
+FFmpeg builds on it: `ff-probe`, `ff-decode`, `ff-encode`, `ff-remux`, `ff-filter`,
+`ff-analysis`, `ff-preview` and `ff-stream`.
+
+## Install
+
+```toml
+[dependencies]
+ff-sys = "0.18"
 ```
 
-The `drawtext` feature adds freetype, which the default triplet does not build; without it every text clip fails when its filter graph is built.
+FFmpeg's development libraries must be installed before this crate builds; see
+[Installing FFmpeg](https://itsakeyfut.github.io/avio/part-1/installing.html).
 
-The build script reads `VCPKG_ROOT` to locate the installation (defaulting to `C:\vcpkg`) and expects FFmpeg under `<VCPKG_ROOT>\installed\x64-windows`. bindgen also requires libclang: set `LIBCLANG_PATH` to your LLVM `bin` directory (containing `libclang.dll`) if it is not in a standard location such as `C:\Program Files\LLVM\bin`.
+## Example
 
-### Linux
+A few helpers are safe to call directly:
 
-Detected via pkg-config:
-
-```sh
-sudo apt install libavcodec-dev libavformat-dev libavutil-dev \
-                 libavfilter-dev libswscale-dev libswresample-dev
-```
-
-If FFmpeg is installed in a non-standard location, set `PKG_CONFIG_PATH` to its `lib/pkgconfig` directory.
-
-### macOS
-
-```sh
-brew install ffmpeg
-```
-
-## Platform Support
-
-| Platform | Detection            | Notes                                            |
-|----------|----------------------|--------------------------------------------------|
-| Windows  | vcpkg (`VCPKG_ROOT`) | `ffmpeg[core,drawtext]:x64-windows` triplet (freetype for text); `LIBCLANG_PATH` for bindgen |
-| Linux    | pkg-config           | Dev packages (`-dev`) must be installed          |
-| macOS    | Homebrew, pkg-config | Auto-detects `/opt/homebrew` or `/usr/local`, falls back to pkg-config |
-
-## Safe layer
-
-Alongside the raw bindgen output, `ff-sys` ships a hand-written safe layer that isolates the most error-prone FFmpeg call sequences. It is built from **owned RAII types**: each wraps a `NonNull<T>`, is neither `Copy` nor `Clone`, and frees its FFmpeg resource exactly once on `Drop`, so a leak or double-free is not expressible in safe code:
-
-| Owned type                         | Wraps                                                   |
-|------------------------------------|--------------------------------------------------------|
-| `Frame`                            | `AVFrame` (owned; drops once)                           |
-| `Packet`                           | `AVPacket` (owned; drops once)                          |
-| `CodecContext`                     | `AVCodecContext`, codec open/close + `send`/`receive` drain-flush |
-| `FormatContext`                    | `AVFormatContext`, demux/mux lifecycle                  |
-| `ScaleContext`                     | `SwsContext`, pixel-format conversion                   |
-| `ResampleContext`                  | `SwrContext`, sample-format / channel-layout conversion |
-| `HwDeviceContext`                  | Hardware-acceleration device context                    |
-| `AvError`                          | A typed error over FFmpeg's `c_int` return codes        |
-
-The owned types expose **no raw pointers** across their public API: the `as_ptr` / `as_mut_ptr` accessors are `pub(crate)`, sealed so only the `ff-*` crates in this workspace reach the raw handle (guarded by `tests/seal.rs`, #1506). As a result the entire `ff-*` family is raw-pointer-free at its boundaries. Free functions grouped under the `avcodec`, `avformat`, `swscale`, and `swresample` modules cover the remaining stateless helpers.
-
-Everything here is public (`pub`) but meant for use by the higher-level `ff-*` crates rather than for direct consumption.
-
-## Usage
-
-`ff-sys` is normally consumed transitively through the safe `ff-*` crates. A few of the safe helpers are self-contained, however, and can be called directly:
-
-```rust
+```rust,no_run
 use ff_sys::{av_error_string, avformat, error_codes};
 
 fn main() {
-    // Convert an FFmpeg error code into a readable message.
+    // Turn an FFmpeg error code into the message FFmpeg itself would print.
     let msg = av_error_string(error_codes::ENOMEM);
     println!("ENOMEM: {msg}");
 
-    // Query the linked FFmpeg build for optional protocol support.
-    let has_srt = avformat::srt_available();
-    println!("libsrt available: {has_srt}");
+    // Ask the linked FFmpeg build whether it was compiled with libsrt.
+    println!("SRT available: {}", avformat::srt_available());
 }
 ```
 
-Most of the surface is raw FFI and therefore `unsafe`; the safe wrappers above and the `ff-*` crates exist so that application code never has to touch it directly.
+## Learn more
 
-## MSRV
-
-Rust 1.93.0 (edition 2024).
+- API reference: <https://docs.rs/ff-sys>
+- What this crate is for: [design.md](https://github.com/itsakeyfut/avio/blob/main/docs/specs/crates/ff-sys/design.md)
+- The book: <https://itsakeyfut.github.io/avio/> (Japanese: <https://itsakeyfut.github.io/avio/ja/>)
 
 ## License
 
-MIT OR Apache-2.0
+MIT OR Apache-2.0, at your option. FFmpeg itself is LGPL 2.1 or later by default.

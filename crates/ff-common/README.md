@@ -1,59 +1,71 @@
 # ff-common
 
-Shared buffer-pooling abstractions for the ff-* crate family.
+[![Crates.io](https://img.shields.io/crates/v/ff-common.svg)](https://crates.io/crates/ff-common)
+[![Docs.rs](https://docs.rs/ff-common/badge.svg)](https://docs.rs/ff-common)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
-`ff-common` is a small, FFmpeg-free foundation shared across the `ff-*` family: frame-buffer memory pooling (`FramePool`, `PooledBuffer`, `VecPool`). It links no FFmpeg and contains no `unsafe`. Applications usually get it transitively through the decode/encode crates, though `VecPool` is directly usable to control frame allocation.
+**Buffer pools that let frame memory be reused instead of allocated again for every frame.**
 
-## Overview
+Decoding and filtering allocate large buffers on every frame. `ff-common` provides the
+`FramePool` trait, a ready-made pool (`VecPool`) and `PooledBuffer`, which returns its memory
+to the pool when it is dropped. It does not link FFmpeg and contains no `unsafe`.
 
-`ff-common` provides the `FramePool` trait, `PooledBuffer` type, and `VecPool` (a ready-to-use pool implementation) used internally across the `ff-*` crates. It has no external dependencies and does not link against FFmpeg.
+## A pure building block
 
-`PooledBuffer` wraps an allocated block of memory and returns it to the originating pool automatically when dropped, so no manual free call is needed. If no pool is associated, the memory is deallocated. `FramePool` is `Send + Sync`, so pools can be shared across threads without additional locking.
+`ff-common` is a pure part, like a screw: it does the same job in whatever it ends up holding
+together, and never needs to know what that is. It knows nothing of avio, of any engine, or of
+whether its buffers carry video for an editor, a game or a command-line tool. You give it bytes
+to keep and it hands them back when asked. Anything specific to a domain, such as timelines,
+tracks, clips, edits or history, stays in the code that uses it.
 
-## Usage
+## Where it sits
 
-`ff-common` is an internal workspace crate, not intended for direct use in application code. The following program shows `VecPool`, the ready-to-use pool: buffers released to it are reused by later `acquire` calls, and a `PooledBuffer` returns itself to its pool automatically when dropped.
+`ff-common` sits just above `ff-sys` in the dependency order but does not depend on it, or on
+any other `ff-*` crate. `ff-format`, `ff-decode`, `ff-filter`, `ff-pipeline`, `ff-stream`
+and avio build on it.
+
+## Install
+
+```toml
+[dependencies]
+ff-common = "0.18"
+```
+
+This crate does not need FFmpeg installed.
+
+## Example
 
 ```rust
 use ff_common::{FramePool, VecPool};
 
 fn main() {
-    // A pool that retains up to 4 reusable buffers. `VecPool::new`
-    // returns an `Arc<VecPool>` so it can be shared across threads.
+    // A pool that keeps up to 4 buffers for reuse. `new` returns an Arc,
+    // so the pool can be shared between threads.
     let pool = VecPool::new(4);
-    assert_eq!(pool.available(), 0); // starts empty
 
-    // Seed the pool with one buffer, then acquire it back out.
+    // Hand the pool a buffer, then take it back out.
     pool.release(vec![0u8; 2048]);
     assert_eq!(pool.available(), 1);
 
     {
-        // `acquire` hands back the smallest buffer that fits, resized to
-        // the requested length. When `buf` is dropped it returns to `pool`.
+        // `acquire` returns the smallest buffer that fits, resized to the
+        // requested length.
         let buf = pool.acquire(1024).unwrap();
         assert_eq!(buf.len(), 1024);
         assert_eq!(pool.available(), 0);
     }
 
-    // The buffer was automatically returned on drop.
+    // Dropping `buf` returned it to the pool.
     assert_eq!(pool.available(), 1);
-    println!("pool now holds {} buffer(s)", pool.available());
 }
 ```
 
-For a buffer with no backing pool, `PooledBuffer::standalone` wraps an existing `Vec<u8>`; its memory is simply freed when dropped:
+## Learn more
 
-```rust
-use ff_common::PooledBuffer;
-
-let buf = PooledBuffer::standalone(vec![0u8; 4096]);
-assert_eq!(buf.len(), 4096);
-```
-
-## MSRV
-
-Rust 1.93.0 (edition 2024).
+- API reference: <https://docs.rs/ff-common>
+- What this crate is for: [design.md](https://github.com/itsakeyfut/avio/blob/main/docs/specs/crates/ff-common/design.md)
+- The book: <https://itsakeyfut.github.io/avio/> (Japanese: <https://itsakeyfut.github.io/avio/ja/>)
 
 ## License
 
-MIT OR Apache-2.0
+MIT OR Apache-2.0, at your option.

@@ -24,3 +24,8 @@ pub use error::RemuxError;
 pub use ff_format::{ErrorSeverity, MediaError};
 pub use media_ops::{AudioAdder, AudioExtractor, AudioReplacement};
 pub use trim::{StreamCopyTrim, StreamCopyTrimmer};
+
+/// This crate's README, run as doctests so its example cannot fall out of step with the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;

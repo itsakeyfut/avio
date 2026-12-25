@@ -108,3 +108,8 @@ pub use output::StreamOutput;
 pub use rtmp::RtmpOutput;
 #[cfg(feature = "srt")]
 pub use srt_output::SrtOutput;
+
+/// This crate's README, run as doctests so its example cannot fall out of step with the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
