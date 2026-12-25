@@ -26,7 +26,7 @@ avio links against FFmpeg 7.x or 8.x, so install its development libraries first
 ffmpeg`, the `libav*-dev` packages, or vcpkg on Windows). [Installing avio](https://itsakeyfut.github.io/avio/part-1/installing.html)
 has the exact commands for each platform and the feature flags.
 
-## Hello, avio
+## Your first program
 
 Two clips, one fading into the other, exported to a file:
 
