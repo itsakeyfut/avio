@@ -21,8 +21,8 @@
 //!   `(255, 255, 255, 128)`. A consumer that wants straight alpha divides by
 //!   `ao`, guarding `ao == 0`.
 //!
-//! Consumers that flatten to an opaque format (the export path converts rgba to
-//! yuv420p) ignore the alpha and read the premultiplied RGB directly, which is
+//! Consumers that flatten to an opaque format (an encoder converting rgba to
+//! yuv420p, for example) ignore the alpha and read the premultiplied RGB directly, which is
 //! the same thing as compositing over black; consumers that composite further,
 //! or that need to know what a layer covered, read the alpha.
 
@@ -83,9 +83,11 @@ pub struct FrameLayer {
     pub transform: LayerTransform,
     /// Blend mode used when compositing this layer over layers below.
     ///
-    /// Only meaningful with [`CompositeOp::Over`]: the editing model does not
-    /// combine the two, so `avio::gpu::map_scene` emits `Normal` for a layer
-    /// whose composite operator is anything else.
+    /// Applied before [`composite_op`](Self::composite_op): the blend mode decides
+    /// the colour, then the operator decides how much of it survives. With an
+    /// operator other than [`CompositeOp::Over`], `ff-filter`'s CPU compositor
+    /// applies no blend mode, so a caller that needs the two to agree passes
+    /// [`BlendMode::Normal`] there.
     pub blend_mode: BlendMode,
     /// Porter-Duff operator deciding how much of this layer and the canvas
     /// below survive. Defaults to [`CompositeOp::Over`].

@@ -56,7 +56,7 @@ pub struct SceneRunner {
     pub(super) event_tx: mpsc::SyncSender<PlayerEvent>,
     pub(super) sink: Option<Box<dyn FrameSink>>,
     /// Optional injected GPU compositor, tried before the built-in CPU compositor.
-    /// `avio` supplies one over `ff-render`; `None` (the default) uses the CPU path.
+    /// `None` (the default) uses the CPU path.
     pub(super) gpu_compositor: Option<Box<dyn PreviewCompositor>>,
     pub(super) current_pts: Arc<AtomicU64>,
     pub(super) paused: Arc<AtomicBool>,
@@ -108,7 +108,7 @@ pub struct SceneRunner {
     /// Project output canvas. When `Some`, every layer is placed on a canvas of these
     /// dimensions (the base included, at its native size unless scaled) and every
     /// composited frame is canvas-sized. `None` composites at the base clip's own
-    /// size, the standalone behaviour an engine never asks for.
+    /// size.
     pub(super) canvas: Option<(u32, u32)>,
     /// Timeline-global generated `lavfi` overlay, composited as the topmost layer
     /// (above every file overlay). `None` when the timeline set no `lavfi_overlay`.
@@ -171,7 +171,7 @@ impl SceneRunner {
     }
 
     /// Register an external GPU compositor tried before the built-in CPU path.
-    /// Call before [`run`](Self::run). `avio` supplies one over `ff-render`.
+    /// Call before [`run`](Self::run). `ff-render` provides the pieces for one.
     pub fn set_gpu_compositor(&mut self, compositor: Box<dyn PreviewCompositor>) {
         self.gpu_compositor = Some(compositor);
     }
@@ -328,7 +328,7 @@ impl SceneRunner {
                     // unrelated reason, and the CPU compositor refuses the operator
                     // outright (#1753), so the base frame is what gets shown. Said
                     // once per layer set rather than per frame. With no GPU attached
-                    // at all the timeline is refused up front by the engine's open.
+                    // at all, such a scene is refused up front at open.
                     if new_layer_set
                         && matches!(e, ff_filter::FilterError::UnsupportedCompositeOp { .. })
                     {
@@ -713,7 +713,7 @@ impl SceneRunner {
                     // clip. Without it this clip ends exactly where the next
                     // one starts, the branch below advances, and the transition-entry
                     // check further down is never reached — which is why an
-                    // engine-derived scene never blended (#1737).
+                    // scene with a crossfade never blended (#1737).
                     let handle = self.clips[active].video_handle;
 
                     // Skip frames before in_point (e.g. right after a seek).
@@ -1106,7 +1106,7 @@ impl SceneRunner {
                         }
 
                         // Update overlays (held-frame, advanced by PTS) and composite
-                        // the V1 base with them through the shared compositor.
+                        // the base with them through the shared compositor.
                         let active_overlays = self.sync_overlays(timeline_pts);
                         self.sync_lavfi(timeline_pts);
                         let base_layer = RealtimeLayer::with_dimensions(

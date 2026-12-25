@@ -288,9 +288,9 @@ impl RenderNodeCpu for LumaMaskNode {
     ///
     /// That buffer is the previous node's output, where the GPU path uses the
     /// *original* source frame. The two agree when this node is first in the graph;
-    /// an effect in front of it makes them differ. The compositor drives only the GPU
-    /// path, and its own divergence from the CPU `geq` in that position is a known v1
-    /// limitation (see `avio::gpu_compositor`'s `LumaMask` arm).
+    /// an effect in front of it makes them differ. So on the GPU path, a luma mask
+    /// after another effect does not match a CPU `geq` mask in the same position;
+    /// this is a known limitation.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn process_cpu(&self, rgba: &mut [u8], _w: u32, _h: u32) {
         for base in rgba.as_chunks_mut::<4>().0 {

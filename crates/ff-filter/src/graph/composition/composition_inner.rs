@@ -262,9 +262,9 @@ unsafe fn build_video_composition_unsafe(
 
     // Pre-compute which layers should skip their overlay because the next
     // layer will cross-fade from them.  skip_overlay[i] is true when
-    // layers[i+1] carries a `FilterStep::XFade`. The caller (engine derive) only
-    // emits an XFade on a clip that follows its same-track predecessor, and emits
-    // layers in track order, so the transition partner is always layers[i].
+    // layers[i+1] carries a `FilterStep::XFade`. This relies on the caller placing a
+    // layer that carries an XFade directly after the layer it fades from, so the
+    // transition partner is always layers[i].
     let skip_overlay: Vec<bool> = (0..layer_count)
         .map(|i| {
             layers.get(i + 1).is_some_and(|next| {
@@ -284,7 +284,7 @@ unsafe fn build_video_composition_unsafe(
 
     for (idx, layer) in layers.iter().enumerate() {
         let is_last = idx == layer_count - 1;
-        // The layer's start on the timeline and its position, for a placement.
+        // The layer's start in the output and its position, for a placement.
         let layer_start = layer
             .effects
             .iter()
@@ -489,10 +489,9 @@ unsafe fn build_video_composition_unsafe(
             }
         }
 
-        // Timeline trim (`Trim` + `ResetPts`) arrives as the leading entries in
-        // `layer.effects` (emitted by the engine derive) and the placement
-        // (`OffsetPts`) follows any `Speed`, which is where a placement has to sit to
-        // survive the retime. All of them are built by the per-layer effects loop
+        // A source trim (`Trim` + `ResetPts`) arrives as the leading entries in
+        // `layer.effects` and the start offset (`OffsetPts`) follows any `Speed`,
+        // which is where an offset has to sit to survive the retime. All of them are built by the per-layer effects loop
         // below; see `VideoLayer::effects` for the ordering contract.
 
         let sx = layer.scale_x.value_at(Duration::ZERO);
@@ -829,7 +828,7 @@ unsafe fn build_video_composition_unsafe(
                     );
                 }
                 // Each side placed on its own canvas, the incoming one starting at
-                // its clip's start, and the fade run premultiplied: `xfade` mixes
+                // its layer's start, and the fade run premultiplied: `xfade` mixes
                 // every plane linearly, and straight alpha darkens where only one
                 // side covers the pixel (#1790, measured in #2052).
                 let canvas = (canvas_width, canvas_height);
@@ -885,7 +884,7 @@ unsafe fn build_video_composition_unsafe(
                 // plane with the colour, alpha included, so the transparent surround
                 // of a placed layer would turn opaque and cover the tracks below. Its
                 // alpha is taken from a plain fade of the two sides' alphas instead,
-                // so the dip shows only where the clips cover.
+                // so the dip shows only where the layers cover.
                 let dip = matches!(
                     transition,
                     crate::XfadeTransition::FadeBlack | crate::XfadeTransition::FadeWhite
@@ -936,7 +935,7 @@ unsafe fn build_video_composition_unsafe(
 
         if skip_overlay[idx] {
             // The next layer will xfade from this one; defer the overlay. A chain
-            // already placed by a cross-fade keeps the start of its first clip.
+            // already placed by a cross-fade keeps the start of its first layer.
             saved_chain = chain_end;
             if placed {
                 saved_xy = (AnimatedValue::Static(0.0), AnimatedValue::Static(0.0));
@@ -1610,8 +1609,8 @@ pub(super) fn build_realtime_composition(
 /// canvas `buffersrc` (the returned slot) unless placing it would be a per-frame
 /// copy, in which case it is the accumulator itself; layers 1.. are composited on
 /// top via the **same** `add_blend_normal_step` / `add_blend_photographic_step`
-/// primitives the export path uses, so the per-clip effects and blend modes match
-/// the rendered output. Output is `rgba`, canvas-sized, for direct read-back.
+/// primitives [`build_video_composition`] uses, so per-layer effects and blend modes
+/// match its output. Output is `rgba`, canvas-sized, for direct read-back.
 ///
 /// # Safety
 ///
@@ -1686,9 +1685,9 @@ unsafe fn build_realtime_composition_unsafe(
     }
 
     // Animation entries registered by per-layer opacity/position tracks and by
-    // `*Animated` per-clip effects. When non-empty the graph is returned animated so
+    // `*Animated` per-layer effects. When non-empty the graph is returned animated so
     // the per-frame tick drives them. Declared before the base-effects loop so base
-    // (V1) effect animations (e.g. Ken Burns `CropAnimated`) are collected too.
+    // layer effect animations (e.g. Ken Burns `CropAnimated`) are collected too.
     let mut animations: Vec<AnimationEntry> = Vec::new();
 
     // The canvas every layer is placed on, in pixels. `None` is a
@@ -1828,8 +1827,8 @@ unsafe fn build_realtime_composition_unsafe(
         let Some(top_src) = src_ctxs[idx] else {
             bail!(graph, format!("missing buffersrc for layer={idx}"));
         };
-        // Apply the engine-derived static transform (scale multiplier + rotation,
-        // evaluated at t=0 to match the export path), then its per-clip effects. The
+        // Apply the layer's static transform (scale multiplier + rotation,
+        // evaluated at t=0 to match the export path), then its effects. The
         // layer keeps its own size at 1.0, as on the export path: force-scaling it to
         // the canvas first made an overlay fill the canvas in the preview only
         // (#1790).
@@ -1936,7 +1935,7 @@ unsafe fn build_realtime_composition_unsafe(
                 Err(e) => bail!(graph, format!("composite failed layer={idx}: {e:?}")),
             }
         } else if layer.blend_mode == BlendMode::Normal {
-            // Lower the engine's `AnimatedValue` opacity/position to the existing
+            // Lower the layer's `AnimatedValue` opacity/position to the existing
             // blend parameters (static value, or a track wired for `send_command`).
             #[allow(clippy::cast_possible_truncation)]
             let (opacity, opacity_track) = match &layer.opacity {
@@ -2186,10 +2185,10 @@ unsafe fn build_audio_mix_unsafe(
         log::debug!("audio mix track={idx} amovie source path={path}");
         let mut chain_end = amovie_ctx;
 
-        // Source trim (in/out) and timeline offset arrive as leading entries in
-        // `track.effects` (emitted by the engine derive: `ATrim` + `AResetPts`
-        // for the source window, `AudioDelay` for the timeline offset) and are
-        // built by the per-track effects loop below.
+        // Source trim (in/out) and start offset arrive as leading entries in
+        // `track.effects` (`ATrim` + `AResetPts` for the source window,
+        // `AudioDelay` for the offset) and are built by the per-track effects
+        // loop below.
 
         if track.sample_rate != sample_rate {
             let src_rate = track.sample_rate;
@@ -2276,10 +2275,10 @@ unsafe fn build_audio_mix_unsafe(
             );
         }
 
-        // (Timeline offset is applied via an `AudioDelay` effect in the loop below.)
+        // (The start offset is applied via an `AudioDelay` effect in the loop below.)
 
         // Volume (always inserted so the node can be targeted by send_command)
-        // A route picks the clip's channels before the volume and the balance pan
+        // A route picks the input's channels before the volume and the balance pan
         // act on them: after the pan, which keeps only its source's first two
         // channels, a route to any other channel read silence (#2004).
         let route = track
@@ -2412,16 +2411,16 @@ unsafe fn build_audio_mix_unsafe(
             // path at any factor. Its ring buffer silently overflows above 2.0 (the
             // internal assert skips the check when tempo > 2.0), and it produces NaN
             // when both the current fragment and the ring buffer are silent (the
-            // cross-correlation denominator goes 0/0), which a timeline carrying silent
-            // tracks reaches easily. `asetrate` + `aresample` is free of WSOLA
+            // cross-correlation denominator goes 0/0), which a mix with silent inputs
+            // reaches easily. `asetrate` + `aresample` is free of WSOLA
             // arithmetic, so it is used for every non-unity speed.
             //
             // **The two expansions do not mean the same thing.** This one shifts the
             // pitch with the speed (the "vinyl effect"); the single-source builder's
             // `add_atempo_chain` preserves it. So `speed` sounds different depending on
-            // which builder a clip went through, and that difference is not settled:
-            // making them agree would change what `speed` means in the editing model,
-            // which wants a decision rather than a quiet choice here (#1863 records it and
+            // which builder an input went through, and that difference is not settled:
+            // making them agree would change what `speed` means to every caller, which
+            // wants a decision rather than a quiet choice here (#1863 records it and
             // does not decide).
             let result = if let crate::FilterStep::Speed { factor } = step {
                 // For small ratios (e.g. 1.5x) the SWR FIR is only ~48 taps, so the
@@ -2493,9 +2492,9 @@ unsafe fn build_audio_mix_unsafe(
                 )
             } else if let crate::FilterStep::AudioDelay { ms } = step {
                 // `sample_rate` is the rate `adelay` sees, so the sample count below is
-                // in the right unit. That is not obvious, because the engine's track
-                // spec carries the target rate and the conditional `aresample` above
-                // therefore never fires, leaving `amovie` emitting the file's own rate
+                // in the right unit. That is not obvious, because a caller that sets a
+                // track's `sample_rate` to the mix rate makes the conditional
+                // `aresample` above never fire, leaving `amovie` emitting the file's own rate
                 // into this chain. It holds because `adelay` reads `delays` in
                 // `config_input`, after format negotiation, and negotiation resolves
                 // this link to the rate the sink demands: every filter between here and
@@ -2504,14 +2503,13 @@ unsafe fn build_audio_mix_unsafe(
                 //
                 // Measured rather than assumed, because the alternative was an explicit
                 // `add_rate_normaliser` here of the kind `Speed` needs above. With a
-                // 44.1 kHz source and no normaliser the clip still lands within one
+                // 44.1 kHz source and no normaliser the input still lands within one
                 // sample of `offset * 48000`, so the node would have been dead weight.
                 // `Speed` is not the same case: `asetrate` takes an absolute rate at
                 // construction, before negotiation has decided anything.
                 //
-                // The assumption is pinned by
-                // `audio_offset_precision::the_export_should_place_a_clip_on_the_right_sample_at_44_1_khz`,
-                // which fails if negotiation ever stops doing this (#1915).
+                // The assumption is pinned by an offset precision test with a 44.1 kHz
+                // source, which fails if negotiation ever stops doing this (#1915).
                 crate::filter_inner::add_audio_delay_step(
                     graph,
                     chain_end,
@@ -4013,7 +4011,7 @@ unsafe fn link(
 /// so a layer whose size is known only at run time, or one larger than the canvas,
 /// is placed without its size being known here. The canvas starts at `start`
 /// seconds, the layer's own start: `xfade` consumes its second input from its first
-/// frame, so a canvas starting at zero would lose a clip that starts later (#2052).
+/// frame, so a canvas starting at zero would lose a layer that starts later (#2052).
 /// Rgba, because in a subsampled format `overlay` snaps the position to the chroma
 /// grid. The placed stream ends with the layer.
 ///
@@ -4115,7 +4113,7 @@ unsafe fn add_placement_overlay(
 
 /// Links the two placed sides into `xfade_ctx` for a dip transition and returns
 /// the result with its alpha replaced by a plain cross-fade of the sides' alphas, so
-/// the dip colour shows only where the clips cover (#1790).
+/// the dip colour shows only where the layers cover (#1790).
 ///
 /// # Safety
 ///

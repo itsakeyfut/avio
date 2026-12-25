@@ -26,14 +26,13 @@ pub struct AudioTrack {
     /// (`AnimatedValue::Track`) is not yet implemented; the initial value at
     /// `Duration::ZERO` is used and a warning is emitted.
     pub pan: AnimatedValue<f64>,
-    // Note (#1331): source trim (in/out) and timeline placement (offset) are not
-    // fields. The caller (engine derive) expresses them as leading effects —
-    // `ATrim` + `AResetPts` for the source window, `AudioDelay` for the timeline
-    // offset — so `AudioTrack` is model-free.
+    // Note (#1331): source trim (in/out) and start offset are not fields. The
+    // caller expresses them as leading effects: `ATrim` + `AResetPts` for the
+    // source window, `AudioDelay` for the offset.
     /// Ordered per-track audio effect chain applied before mixing.
     ///
     /// Each [`FilterStep`] is inserted as a filter node after the track's
-    /// volume node and before the `amix` node. Any timeline trim/placement steps
+    /// volume node and before the `amix` node. Any trim or offset steps
     /// the caller emits (`ATrim` + `AResetPts` + `AudioDelay`) belong at the front
     /// of this list. Use audio-relevant variants such as [`FilterStep::Volume`],
     /// [`FilterStep::AFadeIn`], and [`FilterStep::ACompressor`].
@@ -231,7 +230,7 @@ mod tests {
 
     #[test]
     fn audio_track_with_audio_delay_effect_should_insert_adelay() {
-        // A timeline offset is expressed by the caller as an AudioDelay effect.
+        // A start offset is expressed by the caller as an AudioDelay effect.
         // Build fails (nonexistent file) but NOT at "filter not found: adelay".
         let result = MultiTrackAudioMixer::new(48_000, ChannelLayout::Stereo)
             .add_track(AudioTrack {

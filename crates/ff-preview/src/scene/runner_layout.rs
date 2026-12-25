@@ -247,7 +247,7 @@ mod tests {
     use super::super::types::{Scene, ScenePlacement, SceneSource, SceneVideoTrack};
     use super::*;
 
-    /// A minimal one-clip Solid `Scene` at `w`x`h` (a generated V1 base clip).
+    /// A minimal one-placement Solid `Scene` at `w`x`h` (a generated base placement).
     fn solid_scene(w: u32, h: u32) -> Scene {
         let layer = RealtimeLayerDescriptor::default();
         let placement = ScenePlacement {

@@ -1,9 +1,8 @@
 //! Real-time playback of a [`Scene`].
 //!
 //! [`ScenePlayer`] opens every placement on the base video track of a [`Scene`]
-//! and plays them back in order, mapping each clip's frame PTS to the unified
-//! timeline coordinate. The `Scene` is a model-agnostic description an engine
-//! derives from its editing model.
+//! and plays them back in order, mapping each placement's frame PTS onto the
+//! scene's single time axis.
 //!
 //! | Type | Role |
 //! |------|------|
@@ -78,9 +77,9 @@ fn resolve_canvas_dims(scene: &Scene) -> (u32, u32) {
 }
 
 /// Builds the constant held frame for a generated source (pulled once via
-/// `ff-filter`'s `SolidSource` / `TextSource`, the same `color` / `drawtext` filters
-/// export uses), or `None` when unavailable — e.g. the filters are missing on a
-/// minimal `FFmpeg`, so the clip renders nothing rather than failing `open`.
+/// `ff-filter`'s `SolidSource` / `TextSource`, over the `color` / `drawtext` filters),
+/// or `None` when unavailable, for example when the filters are missing on a minimal `FFmpeg`,
+/// so the placement renders nothing rather than failing `open`.
 fn generated_held_frame(source: &SceneSource, cw: u32, ch: u32, fps: f64) -> Option<VideoFrame> {
     if cw == 0 || ch == 0 {
         log::warn!("generated source has no canvas size to render into, cw={cw} ch={ch}");
@@ -93,7 +92,7 @@ fn generated_held_frame(source: &SceneSource, cw: u32, ch: u32, fps: f64) -> Opt
         SceneSource::Text(spec) => {
             TextSource::new(spec, cw, ch, fps).map(|mut s| pull_first(&mut s))
         }
-        // The same raster the export writes as its still, so no filter is needed.
+        // `rasterize` already gives the frame, so no filter is needed.
         SceneSource::Shape(spec) => {
             return VideoFrame::from_rgba(cw, ch, spec.rasterize(cw, ch))
                 .map_err(|e| log::warn!("shape raster invalid, rendering nothing, error={e}"))
@@ -114,9 +113,8 @@ fn generated_held_frame(source: &SceneSource, cw: u32, ch: u32, fps: f64) -> Opt
     }
 }
 
-/// The timeline span of a generated clip, from its `out_point` (a generated source is
-/// infinite, so `out_point` bounds it — mirroring the export-side
-/// `GeneratedSourceNeedsDuration`). Warns and yields zero when unbounded.
+/// The span of a generated placement, from its `out_point` (a generated source is
+/// infinite, so `out_point` bounds it). Warns and yields zero when unbounded.
 fn generated_span(out_point: Option<Duration>, in_pt: Duration) -> Duration {
     if let Some(op) = out_point {
         op.saturating_sub(in_pt)
@@ -244,9 +242,6 @@ const CHANNEL_CAP: usize = 64;
 /// Playback is limited to the base video track (`video_tracks[0]`). When any
 /// placement carries an audio stream, an [`AudioMixer`] is created and audio is
 /// mixed into the stereo output from [`PlayerHandle::pop_audio_samples`].
-///
-/// This player is model-agnostic: an engine derives the [`Scene`] from its
-/// editing model and hands it here.
 pub struct ScenePlayer;
 
 impl ScenePlayer {
@@ -763,7 +758,8 @@ impl ScenePlayer {
             .is_some_and(|c| c.timeline_start == Duration::ZERO);
         let (initial_audio_cancel, initial_audio_thread) = if first_clip_at_origin {
             if let Some(handle) = clip_states.first().and_then(|c| c.audio_track.clone()) {
-                // The first V1 clip has audio, so it is a file source; derive its path.
+                // The first base placement has audio, so it is a file source; get its
+                // path.
                 let source = source_path(&clip_states[0].source);
                 let in_pt = clip_states[0].in_point;
                 let clip0_speed = clip_states[0].speed;

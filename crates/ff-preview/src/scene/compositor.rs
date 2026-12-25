@@ -5,8 +5,8 @@
 //! compositor (which `ff-preview` cannot reach directly, since `ff-render` depends
 //! on `ff-preview`, not the reverse) can inject one through this seam: the runner
 //! tries the injected compositor first and falls back to the CPU path whenever it
-//! returns `None` (no GPU, an unsupported layer, or a GPU error). This is how the
-//! `avio` engine wires `ff-render` into the preview without a dependency cycle.
+//! returns `None` (no GPU, an unsupported layer, or a GPU error). Implement it to
+//! plug in a GPU compositor; `ff-render` provides the pieces for one.
 
 use std::time::Duration;
 
@@ -14,10 +14,10 @@ use ff_filter::{RealtimeLayer, XfadeTransition};
 use ff_format::VideoFrame;
 
 /// An external compositor the preview runner can use in place of its built-in CPU
-/// compositor. Implemented by `avio` over `ff-render`; see the module docs.
+/// compositor. Implement it to plug in a GPU compositor; see the module docs.
 pub trait PreviewCompositor: Send {
     /// Composite `layers` (bottom to top, paired with each layer's decoded `rgba`
-    /// frame) into a single `rgba` frame at timeline time `t`, targeting the
+    /// frame) into a single `rgba` frame at scene time `t`, targeting the
     /// `canvas` output size.
     ///
     /// Returns `Some((rgba, width, height))` on success, or `None` to fall back to
@@ -57,13 +57,13 @@ pub trait PreviewCompositor: Send {
         None
     }
 
-    /// Drops whatever the implementor carries from one clip into the next.
+    /// Drops whatever the implementor carries from one source into the next.
     ///
-    /// The runner calls this when playback crosses a clip boundary. It exists for a
-    /// **stateful** effect: motion blur accumulates an exposure trail across the
-    /// frames of one clip, and without a reset at the cut the outgoing clip's trail
-    /// bleeds into the incoming clip's first frame. The export path has always done
-    /// this; playback did not, which is what #1705 fixes.
+    /// The runner calls this when the base layer switches to another placement, so
+    /// temporal effects do not carry over. It exists for a **stateful** effect:
+    /// motion blur accumulates an exposure trail across the frames of one source, and
+    /// without a reset at the switch the outgoing source's trail bleeds into the
+    /// incoming source's first frame (#1705).
     ///
     /// Defaults to a no-op, so an implementor that carries nothing across frames is
     /// unaffected.

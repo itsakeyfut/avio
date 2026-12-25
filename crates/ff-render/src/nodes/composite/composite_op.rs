@@ -24,9 +24,9 @@
 //! [`BlendMode`](super::BlendMode) is a *colour* function of two pixels;
 //! `CompositeOp` is *alpha* algebra deciding how much of each side survives.
 //! W3C applies them in that order, blend then composite, which is how
-//! `shaders/blend.wgsl` is written. avio's editing model does not combine them:
-//! a layer with a non-`Over` composite has its blend mode ignored, so
-//! `avio::gpu::map_scene` emits `Normal` for those layers.
+//! `shaders/blend.wgsl` is written. `ff-filter`'s CPU compositor does not combine
+//! them: on a non-`Over` layer it applies no blend mode, so a caller that needs the
+//! CPU and GPU results to agree pairs any other operator with `BlendMode::Normal`.
 //!
 //! # Why the CPU path differs
 //!

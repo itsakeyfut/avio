@@ -33,7 +33,7 @@ impl RenderNodeCpu for UnpremultiplyNode {
                 continue;
             }
             for c in &mut pixel[0..3] {
-                // FFmpeg's integer formula, so this path and the CPU export agree.
+                // FFmpeg's integer formula, so this path and FFmpeg's agree.
                 *c = u8::try_from((u32::from(*c) * 255 / a).min(255)).unwrap_or(u8::MAX);
             }
         }

@@ -14,7 +14,7 @@ use std::time::Duration;
 /// its video it says more than the video holds. That is routine: an AAC encoder emits
 /// whole 1024-sample frames, so 15 video frames at 30 fps (0.5s) sit beside 24 audio
 /// packets (0.512s) and the container reports 0.512s. Reporting that as the video's
-/// duration made a composition's length depend on how long the audio in a source file
+/// duration would make the video's length depend on how long the audio in the same file
 /// happened to be (#1861).
 ///
 /// The container's duration remains the right answer for the *file*, which is what

@@ -4,10 +4,7 @@
 //!
 //! `ff-render` sits above `ff-preview` in the crate stack and implements
 //! [`ff_preview::FrameSink`], so a [`RenderGraph`] can be attached to a
-//! [`ff_preview::PlayerRunner`] as an opt-in [`GpuFrameSink`]. It is not the
-//! default preview compositor: avio composites preview on the CPU today, and
-//! making GPU compositing the default across avio is tracked separately in
-//! issue #1365.
+//! [`ff_preview::PlayerRunner`] as an opt-in [`GpuFrameSink`].
 //!
 //! ## Feature flags
 //!

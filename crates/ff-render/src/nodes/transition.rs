@@ -1,8 +1,9 @@
-//! Two-clip transition nodes: a directional wipe, a linear fade, a per-pixel dissolve,
-//! and a two-phase dip to a solid colour. Like [`CrossfadeNode`](super::crossfade::CrossfadeNode), the second clip
-//! (B) is carried as RGBA bytes in the node and uploaded to a GPU texture at render
-//! time: a single render graph has one source, so B cannot arrive as a second GPU
-//! input. Clip A is the node's input (`inputs[0]` / the `process_cpu` argument).
+//! Two-input transition nodes: a directional wipe, a linear fade, a per-pixel dissolve,
+//! and a two-phase dip to a solid colour. The outgoing frame (A) is the node's input
+//! (`inputs[0]` / the `process_cpu` argument). Like
+//! [`CrossfadeNode`](super::crossfade::CrossfadeNode), the incoming frame (B) is carried
+//! as RGBA bytes in the node and uploaded to a GPU texture at render time: a single
+//! render graph has one source, so B cannot arrive as a second GPU input.
 
 use super::RenderNodeCpu;
 
@@ -17,8 +18,8 @@ fn lerp_u8(a: f32, b: f32, t: f32) -> u8 {
 ///
 /// It is what makes the dip *not* a linear ramp -- the solid colour is reached about a
 /// fifth of the way in and held through the middle, where a linear dip would only touch
-/// it at the midpoint. The linear version this replaced diverged from a real export by a
-/// mean of 78 (#1732).
+/// it at the midpoint. The linear version this replaced diverged from `FFmpeg`'s output
+/// by a mean of 78 (#1732).
 const DIP_PHASE: f32 = 0.2;
 
 /// `smoothstep(e0, e1, x)`; callers guarantee `e1 > e0`.
@@ -27,27 +28,27 @@ fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Directional wipe that reveals clip B behind a moving edge.
+/// Directional wipe that reveals frame B behind a moving edge.
 ///
-/// `progress = 0` outputs clip A, `progress = 1` outputs clip B, and an edge sweeps
-/// across the frame between them. `angle` (radians) points along the axis clip B
+/// `progress = 0` outputs frame A, `progress = 1` outputs frame B, and an edge sweeps
+/// across the frame between them. `angle` (radians) points along the axis frame B
 /// **grows from**, because the mask fills where the projection
-/// exceeds the sweeping threshold: at `angle = 0` clip B enters from the **right** and
+/// exceeds the sweeping threshold: at `angle = 0` frame B enters from the **right** and
 /// the edge travels right-to-left; at `angle = π/2` it enters from the **bottom**.
 ///
 /// That is the opposite of how `FFmpeg` names its `xfade` wipes — `wiperight` sweeps its
-/// edge rightward, so clip B enters from the left and maps to `angle = π`.
+/// edge rightward, so frame B enters from the left and maps to `angle = π`.
 ///
 /// `softness` feathers the edge (normalised units).
 pub struct WipeTransitionNode {
-    /// Transition progress `[0, 1]`: 0 = clip A, 1 = clip B.
+    /// Transition progress `[0, 1]`: 0 = frame A, 1 = frame B.
     pub progress: f32,
     /// Edge feather half-width in normalised units (0 = hard edge).
     pub softness: f32,
-    /// Axis clip B grows from, in radians: `0` = from the right, `π/2` = from the
+    /// Axis frame B grows from, in radians: `0` = from the right, `π/2` = from the
     /// bottom. See the type docs — this is the opposite of the `FFmpeg` wipe names.
     pub angle: f32,
-    /// Clip B as RGBA bytes (`to_width × to_height × 4`).
+    /// Frame B as RGBA bytes (`to_width × to_height × 4`).
     pub to_rgba: Vec<u8>,
     /// Width of `to_rgba`.
     pub to_width: u32,
@@ -56,7 +57,7 @@ pub struct WipeTransitionNode {
 }
 
 impl WipeTransitionNode {
-    /// Creates a wipe from clip A (the node input) to clip B (`to_rgba`).
+    /// Creates a wipe from frame A (the node input) to frame B (`to_rgba`).
     #[must_use]
     pub fn new(
         progress: f32,
@@ -79,11 +80,11 @@ impl WipeTransitionNode {
     /// The B-weight (`mask`) for the pixel at `(x, y)` on a `w` x `h` grid. Shared by
     /// the CPU and GPU paths (`wipe.wgsl` uses the identical formula) so they agree.
     ///
-    /// Clip B occupies the side where `proj` exceeds `center`, and `center` sweeps down
+    /// Frame B occupies the side where `proj` exceeds `center`, and `center` sweeps down
     /// as `progress` rises -- so B fills in from the **high** end of the projected axis.
     ///
     /// A hard edge (`softness == 0`) along one of the four axes takes an exact integer
-    /// rule instead, because those are the four `FFmpeg` wipes and the export has to be
+    /// rule instead, because those are the four `FFmpeg` wipes and this node has to be
     /// able to reproduce them. `FFmpeg` compares the pixel index against an integer edge
     /// `z` (`vf_xfade.c`, `WIPE*_TRANSITION`), which puts the seam half a pixel away from
     /// where a normalised threshold puts it -- one column, but a column that a per-pixel
@@ -152,13 +153,13 @@ impl RenderNodeCpu for WipeTransitionNode {
     }
 }
 
-/// Linear cross-blend: clip A mixed into clip B by `progress`.
+/// Linear cross-blend: frame A mixed into frame B by `progress`.
 ///
 /// This is `FFmpeg`'s `xfade=transition=fade`, not its `dissolve` — `dissolve` reveals
-/// clip B one pixel at a time and never produces a mixed value (see
+/// frame B one pixel at a time and never produces a mixed value (see
 /// [`DissolveTransitionNode`]).
 ///
-/// `progress = 0` outputs clip A, `progress = 1` outputs clip B, and every value
+/// `progress = 0` outputs frame A, `progress = 1` outputs frame B, and every value
 /// between is the per-channel mix of the two (alpha included, as the sibling
 /// transitions do).
 ///
@@ -173,9 +174,9 @@ impl RenderNodeCpu for WipeTransitionNode {
 /// `build_pipeline` hard-codes that format), so it does not run in an `Rgba16Float`
 /// graph.
 pub struct FadeTransitionNode {
-    /// Transition progress `[0, 1]`: 0 = clip A, 1 = clip B.
+    /// Transition progress `[0, 1]`: 0 = frame A, 1 = frame B.
     pub progress: f32,
-    /// Clip B as RGBA bytes (`to_width × to_height × 4`).
+    /// Frame B as RGBA bytes (`to_width × to_height × 4`).
     pub to_rgba: Vec<u8>,
     /// Width of `to_rgba`.
     pub to_width: u32,
@@ -184,7 +185,7 @@ pub struct FadeTransitionNode {
 }
 
 impl FadeTransitionNode {
-    /// Creates a fade from clip A (the node input) to clip B (`to_rgba`).
+    /// Creates a fade from frame A (the node input) to frame B (`to_rgba`).
     #[must_use]
     pub fn new(progress: f32, to_rgba: Vec<u8>, to_width: u32, to_height: u32) -> Self {
         Self {
@@ -212,10 +213,10 @@ impl RenderNodeCpu for FadeTransitionNode {
     }
 }
 
-/// Per-pixel dissolve: clip B shows through wherever the supplied `mask` is set.
+/// Per-pixel dissolve: frame B shows through wherever the supplied `mask` is set.
 ///
 /// This is `FFmpeg`'s `xfade=transition=dissolve`. Unlike [`FadeTransitionNode`] every
-/// output pixel is *fully* clip A or *fully* clip B, never a mixture of them — the node
+/// output pixel is *fully* frame A or *fully* frame B, never a mixture of them: the node
 /// selects, it does not blend.
 ///
 /// It takes no progress of its own: which pixels have turned over is entirely the mask's
@@ -225,7 +226,7 @@ impl RenderNodeCpu for FadeTransitionNode {
 /// `build_pipeline` hard-codes that format), so it does not run in an `Rgba16Float`
 /// graph.
 pub struct DissolveTransitionNode {
-    /// Per-pixel selection as an RGBA mask: `255` shows clip B, `0` shows clip A.
+    /// Per-pixel selection as an RGBA mask: `255` shows frame B, `0` shows frame A.
     ///
     /// Supplied rather than computed. `FFmpeg`'s dissolve keys off
     /// `fract(sinf(x*12.9898 + y*78.233) * 43758.545)`, whose argument reaches ~110 000
@@ -234,7 +235,7 @@ pub struct DissolveTransitionNode {
     /// than the CPU reference. `ff_filter::dissolve_mask` builds this once and both
     /// paths read it (#1732).
     pub mask: Vec<u8>,
-    /// Clip B as RGBA bytes (`to_width × to_height × 4`).
+    /// Frame B as RGBA bytes (`to_width × to_height × 4`).
     pub to_rgba: Vec<u8>,
     /// Width of `to_rgba`.
     pub to_width: u32,
@@ -243,7 +244,7 @@ pub struct DissolveTransitionNode {
 }
 
 impl DissolveTransitionNode {
-    /// Creates a dissolve from clip A (the node input) to clip B (`to_rgba`), revealing B
+    /// Creates a dissolve from frame A (the node input) to frame B (`to_rgba`), revealing B
     /// wherever `mask` is set. Build `mask` with `ff_filter::dissolve_mask`.
     #[must_use]
     pub fn new(mask: Vec<u8>, to_rgba: Vec<u8>, to_width: u32, to_height: u32) -> Self {
@@ -281,10 +282,10 @@ impl RenderNodeCpu for DissolveTransitionNode {
     }
 }
 
-/// Two-phase transition: clip A fades to a solid `color`, then the colour fades to
-/// clip B. `progress = 0.5` is the fully solid dip (a fade-to-black/white/brand dip).
+/// Two-phase transition: frame A fades to a solid `color`, then the colour fades to
+/// frame B. `progress = 0.5` is the fully solid dip (a fade-to-black/white/brand dip).
 pub struct DipToColorNode {
-    /// Transition progress `[0, 1]`: 0 = clip A, 1 = clip B, with `color` solid across
+    /// Transition progress `[0, 1]`: 0 = frame A, 1 = frame B, with `color` solid across
     /// the middle (see this module's `DIP_PHASE`).
     pub progress: f32,
     /// Dip colour in RGB, normally `[0, 1]`.
@@ -292,9 +293,10 @@ pub struct DipToColorNode {
     /// Values **outside** that range are meaningful and are not clamped until the final
     /// write: reproducing `FFmpeg`'s `fadeblack` / `fadewhite` needs the dip endpoint to
     /// be the luma level 0 / 255 expanded out of limited range, which lands just outside
-    /// `[0, 1]`. `avio`'s `map_transition` is what supplies those values.
+    /// `[0, 1]`: `(0 - 16/255) * 255/219` for black and `(1 - 16/255) * 255/219` for
+    /// white, in every channel.
     pub color: [f32; 3],
-    /// Clip B as RGBA bytes (`to_width × to_height × 4`).
+    /// Frame B as RGBA bytes (`to_width × to_height × 4`).
     pub to_rgba: Vec<u8>,
     /// Width of `to_rgba`.
     pub to_width: u32,
@@ -303,7 +305,7 @@ pub struct DipToColorNode {
 }
 
 impl DipToColorNode {
-    /// Creates a dip-to-colour transition from clip A to clip B (`to_rgba`).
+    /// Creates a dip-to-colour transition from frame A to frame B (`to_rgba`).
     #[must_use]
     pub fn new(
         progress: f32,
@@ -394,7 +396,7 @@ fn tex_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 
 /// The compiled pipeline for `label`, built once per device and reused afterwards.
 ///
-/// Transition nodes are constructed per frame (they own the incoming clip's pixels), so
+/// Transition nodes are constructed per frame (they own the incoming frame's pixels), so
 /// without this the shader would be compiled per frame: measured at roughly 5 ms a time,
 /// which a 30 fps preview cannot spend. The pipeline is a pure function of the shader and
 /// the layout, so one entry serves every node of that kind on this device (#1726).
@@ -533,7 +535,7 @@ fn build_pipeline(
     }
 }
 
-/// Uploads clip B to a temporary `Rgba8Unorm` texture.
+/// Uploads frame B to a temporary `Rgba8Unorm` texture.
 #[cfg(feature = "wgpu")]
 fn upload_frame(
     ctx: &crate::context::RenderContext,
@@ -825,8 +827,8 @@ mod tests {
     fn wipe_at_progress_one_should_keep_ffmpegs_final_column() {
         // `FFmpeg`'s edge is an integer and its comparison is strict, so the last column
         // never flips: at progress 1 the axis-`+x` rule is `x > floor(w * 0)` = `x > 0`,
-        // leaving column 0 on clip A. Reproducing that asymmetry is the point -- the
-        // export has to land on FFmpeg's pixels, not on a tidier convention (#1732).
+        // leaving column 0 on frame A. Reproducing that asymmetry is the point -- the
+        // node has to land on FFmpeg's pixels, not on a tidier convention (#1732).
         let a = vec![
             10u8, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255,
         ];
@@ -853,7 +855,7 @@ mod tests {
     #[test]
     fn wipe_hard_edge_should_land_on_ffmpegs_integer_column() {
         // 8x1, angle 0 (axis +x), softness 0, progress 0.5. `FFmpeg`'s WIPELEFT computes
-        // `z = width * (1 - progress) = 4` and takes clip B where `x > z`, so columns
+        // `z = width * (1 - progress) = 4` and takes frame B where `x > z`, so columns
         // 0..=4 are A and 5..=7 are B -- an asymmetric split, not four and four. A
         // normalised threshold puts the seam a column earlier, which is the entire
         // divergence this rule fixes (#1732).
@@ -882,7 +884,7 @@ mod tests {
         assert_eq!(rgba, original, "size mismatch must be a no-op");
     }
 
-    /// Clip A and clip B of the dissolve tests: every channel differs between the two
+    /// Frames A and B of the dissolve tests: every channel differs between the two
     /// and no channel repeats within a frame, so a swapped pair, a dropped channel or a
     /// transposed one all show up in the assertions below.
     const FADE_A: [u8; 4] = [10, 200, 30, 255];
@@ -950,7 +952,7 @@ mod tests {
     #[test]
     fn dissolve_should_follow_the_mask_pixel_for_pixel() {
         // The property that separates this node from `FadeTransitionNode`: it *selects*,
-        // so every pixel stays fully one clip or the other, and which one is the mask's
+        // so every pixel stays fully one frame or the other, and which one is the mask's
         // decision rather than the node's. Pinning the selection exactly (not "about
         // half") is what makes the node reusable for `FFmpeg`'s own dissolve, whose mask
         // is computed elsewhere precisely because it cannot be recomputed here.
@@ -986,7 +988,7 @@ mod tests {
 
     #[test]
     fn dissolve_mask_size_mismatch_should_leave_rgba_unchanged() {
-        // Clip B is the right size but the mask is not: still a no-op rather than a
+        // Frame B is the right size but the mask is not: still a no-op rather than a
         // partially-applied frame.
         let node = DissolveTransitionNode::new(vec![255u8; 8], vec![200u8; 4], 1, 1);
         let original = vec![10u8, 200, 30, 255];
@@ -1094,7 +1096,7 @@ mod gpu_tests {
         let Some(ctx) = ctx() else {
             return;
         };
-        // AC2 of #1726: a transition node carries the incoming clip's pixels, so it is
+        // AC2 of #1726: a transition node carries the incoming frame's pixels, so it is
         // rebuilt every frame. Without the shared cache each rebuild recompiled the
         // shader -- about 5 ms, which a 30 fps preview cannot spend. Drive several
         // frames of one kind and assert the device compiled it once.
@@ -1186,7 +1188,7 @@ mod gpu_tests {
             return;
         };
         // The CPU mirror of this is `wipe_hard_edge_should_land_on_ffmpegs_integer_column`;
-        // the shader has to agree column for column or the export and the preview drift.
+        // the shader has to agree column for column or the CPU and GPU paths drift.
         let a: Vec<u8> = (0..8).flat_map(|_| [10u8, 20, 30, 255]).collect();
         let b: Vec<u8> = (0..8).flat_map(|_| [200u8, 210, 220, 255]).collect();
         let out = RenderGraph::new(Arc::clone(&ctx))

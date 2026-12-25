@@ -168,9 +168,9 @@ pub enum PitchAlgo {
 /// against a real export (#1732).
 ///
 /// Lives here, beside [`XfadeTransition`], because it is a property of that transition
-/// and every consumer needs the *same* one: the CPU reference in `ff-preview`, the GPU
-/// node's mask in `ff-render`, and the export path in `avio` would otherwise each carry
-/// a copy of arithmetic that has to agree bit for bit.
+/// and every consumer needs the *same* one. Any renderer that must reproduce `FFmpeg`'s
+/// dissolve, on the CPU or on the GPU, would otherwise carry its own copy of arithmetic
+/// that has to agree bit for bit.
 #[must_use]
 pub fn xfade_frand(x: u32, y: u32) -> f32 {
     #[allow(clippy::cast_precision_loss)] // pixel coordinates are exact in f32
@@ -191,7 +191,7 @@ pub fn xfade_frand(x: u32, y: u32) -> f32 {
 /// Held by the caller, because only the caller knows when the frame size changes: the
 /// length is the whole of what ties a field to a frame, so a consumer must check
 /// `field.len() == w * h` before trusting one rather than assume its own dimensions still
-/// hold. `ff_preview::apply_xfade` does exactly that and falls back to computing.
+/// hold, and fall back to computing the hash when the length does not match.
 #[must_use]
 pub fn xfade_frand_field(w: u32, h: u32) -> Vec<f32> {
     let mut field = Vec::with_capacity((w as usize) * (h as usize));
@@ -236,15 +236,16 @@ mod frand_field_tests {
 }
 
 /// The per-pixel selection `xfade=dissolve` makes at `progress`, as an RGBA mask: `255`
-/// where clip B shows through, `0` where clip A does.
+/// where the second input shows through, `0` where the first does.
 ///
 /// `vf_xfade.c` writes the choice as `smooth = frand(x,y)*2 + progress*2 - 1.5`, taking
-/// clip A where `smooth >= 0.5`; with `FFmpeg`'s `progress` running 1 -> 0 that reduces
-/// to clip B wherever [`xfade_frand`] is below `progress` in this crate's convention.
+/// the first input where `smooth >= 0.5`; with `FFmpeg`'s `progress` running 1 -> 0 that
+/// reduces to the second input wherever [`xfade_frand`] is below `progress` in this
+/// crate's convention.
 ///
-/// Exists as a *mask* so the GPU path can render the same dissolve: the hash cannot be
-/// recomputed in `WGSL` (see [`xfade_frand`]), so `ff_render::DissolveTransitionNode`
-/// takes this instead and the two paths agree by construction.
+/// Exists as a *mask* so a GPU renderer can draw the same dissolve: the hash cannot be
+/// recomputed in `WGSL` (see [`xfade_frand`]), so a GPU node (such as
+/// `ff_render::DissolveTransitionNode`) takes this instead and agrees by construction.
 #[must_use]
 pub fn dissolve_mask(w: u32, h: u32, progress: f32) -> Vec<u8> {
     let mut mask = vec![0u8; (w as usize) * (h as usize) * 4];
@@ -266,12 +267,12 @@ pub fn dissolve_mask(w: u32, h: u32, progress: f32) -> Vec<u8> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum XfadeTransition {
-    /// Reveal clip B one pixel at a time, thresholding a pseudo-random value against
-    /// the progress. **Not** a cross-blend: at 50% every pixel is still fully clip A or
-    /// fully clip B, never a mix of the two. Use [`Fade`](Self::Fade) for a blend.
+    /// Reveal the second input one pixel at a time, thresholding a pseudo-random value
+    /// against the progress. **Not** a cross-blend: at 50% every pixel is still fully
+    /// the first input or fully the second, never a mix of the two. Use [`Fade`](Self::Fade) for a blend.
     Dissolve,
     /// Linear cross-blend: every pixel is `mix(A, B, progress)`, so at 50% the frame is
-    /// the arithmetic mean of the two clips.
+    /// the arithmetic mean of the two inputs.
     Fade,
     /// Wipe from right to left.
     WipeLeft,
@@ -297,7 +298,8 @@ pub enum XfadeTransition {
     FadeGrays,
     /// Pixelize transition.
     Pixelize,
-    /// Dip through black: clip A fades to black, then black fades to clip B.
+    /// Dip through black: the first input fades to black, then black fades to the
+    /// second.
     /// `progress = 0.5` is the fully black frame.
     FadeBlack,
     /// Dip through white, the mirror of [`FadeBlack`](Self::FadeBlack).
@@ -491,8 +493,8 @@ mod tests {
     #[test]
     fn dissolve_mask_should_reveal_about_progress_worth_of_pixels() {
         // `frand` stands in for a uniform draw, so the revealed fraction tracks progress.
-        // Loose on purpose: the exact set is pinned against a real `FFmpeg` export by
-        // `avio`'s `xfade_reference_parity`, and pinning it twice would only duplicate
+        // Loose on purpose: the exact set is pinned against real `FFmpeg` output by a
+        // reference parity test elsewhere, and pinning it twice would only duplicate
         // that without adding a way to be wrong.
         let (w, h) = (64u32, 64u32);
         let total = f64::from(w * h);

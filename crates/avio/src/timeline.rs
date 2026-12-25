@@ -451,6 +451,18 @@ impl Timeline {
     /// Convenience wrapper around [`render_with_progress`](Self::render_with_progress)
     /// that discards progress notifications.
     ///
+    /// # Output settings
+    ///
+    /// Where the [`EncoderConfig`] leaves a setting unset, the render chooses it:
+    ///
+    /// - audio at 48 kHz, in stereo (#1823); a layout other than the sources' is a
+    ///   mix to it, so a downmix or upmix happens only when one is asked for;
+    /// - the video tagged BT.709 primaries, transfer and matrix, and limited range
+    ///   for YUV output (#1888), since every source is converted to BT.709 limited
+    ///   range on the way in.
+    ///
+    /// A colour tag other than BT.709 is refused, because the pixels are BT.709.
+    ///
     /// # Errors
     ///
     /// - [`TimelineError::ClipNotFound`] — a clip's source file is missing

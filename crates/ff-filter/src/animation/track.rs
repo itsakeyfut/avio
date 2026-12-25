@@ -133,9 +133,9 @@ impl AnimationTrack<f64> {
     /// the value is held before the first and after the last keyframe, and
     /// piecewise-interpolated (with per-segment easing) in between.
     ///
-    /// For self-animating `eval=frame` filters (`scale`, `rotate`): the same
-    /// expression is placed in both the preview and export graphs, so the value
-    /// animates identically without `send_command`. Commas are `\,`-escaped for use in
+    /// For self-animating `eval=frame` filters (`scale`, `rotate`): the filter
+    /// evaluates the expression itself from each frame's timestamp, so any graph built
+    /// with it animates the same way without `send_command`. Commas are `\,`-escaped for use in
     /// a filter argument. `Easing::Bezier` falls back to linear in the expression.
     pub fn to_ffmpeg_expr(&self, var: &str) -> String {
         let ks = &self.keyframes;

@@ -444,9 +444,9 @@ impl VideoDecoder {
     /// Returns the frame rate as the ratio the stream declares.
     ///
     /// This is the value the container holds, so `30000/1001` comes back as those two
-    /// integers rather than as a decimal that cannot represent them. A caller that has
-    /// to say which frame a timeline position is on needs this one, because `29.97` and
-    /// `30000/1001` put a long timeline's frames in different places.
+    /// integers rather than as a decimal that cannot represent them. A caller that maps
+    /// a time position to a frame index needs this one, because `29.97` and `30000/1001`
+    /// drift apart over a long duration.
     #[must_use]
     pub fn frame_rate_exact(&self) -> ff_format::Rational {
         self.stream_info.frame_rate()
@@ -455,8 +455,8 @@ impl VideoDecoder {
     /// Returns the duration of the **video stream** this decoder opened.
     ///
     /// Not the container's duration, which follows whichever stream is longest: a file
-    /// whose audio outruns its video says more than the video holds, and reporting that
-    /// here made a composition's length depend on the audio in a source file (#1861).
+    /// whose audio outruns its video says more than the video holds. Reporting that
+    /// here would give the video stream a length set by the file's audio (#1861).
     /// For the duration of the *file*, probe it: `MediaInfo::duration` is the
     /// container's by contract.
     ///

@@ -1,9 +1,8 @@
 //! Pure text/title layer spec types.
 //!
 //! [`TextSpec`] and [`TextStyle`] describe a text layer's content, position, and
-//! styling as plain values, with **no** `FFmpeg` dependency. A rendering primitive
-//! (in `ff-filter`) translates a [`TextSpec`] into a compositable frame; the model
-//! (in `avio`) uses it for first-class text clips. Neither concern leaks here.
+//! styling as plain values, with **no** `FFmpeg` dependency. A renderer (for example
+//! `ff-filter`'s text source) turns a [`TextSpec`] into a frame that can be composited.
 
 use std::path::PathBuf;
 

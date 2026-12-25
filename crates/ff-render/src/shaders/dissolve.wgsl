@@ -1,4 +1,4 @@
-// Per-pixel dissolve: clip B shows through wherever the supplied mask is set.
+// Per-pixel dissolve: frame B shows through wherever the supplied mask is set.
 //
 // The mask is built on the CPU (`ff_filter::dissolve_mask`) rather than derived here.
 // FFmpeg keys its dissolve off `fract(sinf(x*12.9898 + y*78.233) * 43758.545)`, whose

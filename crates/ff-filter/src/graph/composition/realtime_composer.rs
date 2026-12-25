@@ -1,12 +1,12 @@
 //! Real-time multi-layer video compositor fed by externally-decoded frames.
 //!
 //! Unlike [`MultiTrackComposer`](super::MultiTrackComposer) (which decodes
-//! internally via `movie` sources and is pulled to completion for export), a
+//! internally via `movie` sources and is pulled to completion), a
 //! [`RealtimeComposer`] exposes one `buffersrc` input per layer so a host (e.g.
 //! a seekable preview player) feeds already-decoded frames per layer per tick
-//! and pulls one composited frame. Per-clip effects and blend modes are applied
-//! by the **same** `FFmpeg` filter primitives the export path uses, so the
-//! preview matches the rendered output.
+//! and pulls one composited frame. Per-layer effects and blend modes are applied
+//! by the **same** `FFmpeg` filter primitives `MultiTrackComposer` uses, so
+//! effects and blending look the same through either composer.
 
 use ff_format::{PixelFormat, VideoFrame};
 
@@ -33,8 +33,7 @@ pub struct RealtimeLayer {
     pub height: u32,
     /// Pixel format of frames pushed to this layer.
     pub pixel_format: PixelFormat,
-    /// Per-clip video effect chain applied to this layer before compositing
-    /// (the same `FilterStep`s as `Clip::video_effect_chain` / the export path).
+    /// Video filter steps applied to this layer before compositing, in order.
     pub effects: Vec<FilterStep>,
     /// Opacity in `[0.0, 1.0]`, static or animated. Applied via `colorchannelmixer`
     /// alpha when this layer is blended onto the layer below (Normal blend only). An
@@ -48,23 +47,24 @@ pub struct RealtimeLayer {
     pub x: AnimatedValue<f64>,
     /// Overlay Y position; see [`x`](Self::x).
     pub y: AnimatedValue<f64>,
-    /// Horizontal scale multiplier, evaluated statically at t=0 (matching the export
-    /// path): relative to the layer's own frame, so `1.0` leaves it at its native
+    /// Horizontal scale multiplier, evaluated statically at t=0 (as
+    /// [`VideoLayer`](super::VideoLayer) is): relative to the layer's own frame, so `1.0` leaves it at its native
     /// size and `0.5` halves its width. Applied before the layer's effects, on every
     /// layer.
     pub scale_x: AnimatedValue<f64>,
     /// Vertical scale multiplier; see [`scale_x`](Self::scale_x).
     pub scale_y: AnimatedValue<f64>,
-    /// Clockwise rotation in degrees, evaluated statically at t=0 (matching the
-    /// export path); `0.0` = no rotation, exposed corners fill black. Applied before
+    /// Clockwise rotation in degrees, evaluated statically at t=0 (as
+    /// [`VideoLayer`](super::VideoLayer) is); `0.0` = no rotation, exposed corners fill black. Applied before
     /// the layer's effects, on every layer.
     pub rotation: AnimatedValue<f64>,
     /// How this layer blends with the layer below. [`BlendMode::Normal`] uses
     /// `overlay`; other modes use `blend=all_mode=<token>`.
     pub blend_mode: BlendMode,
-    /// Porter-Duff composite operator. Carried for representation parity with the
-    /// export [`VideoLayer`](super::VideoLayer); the realtime builder renders `Over`
-    /// today (the other operators land in C4b).
+    /// Porter-Duff composite operator, as on [`VideoLayer`](super::VideoLayer). An
+    /// operator the filter path cannot build (see
+    /// [`CompositeOp::is_filter_path_supported`]) is refused with
+    /// [`FilterError::UnsupportedCompositeOp`] when the composer is built.
     pub composite_op: CompositeOp,
 }
 
@@ -72,8 +72,8 @@ pub struct RealtimeLayer {
 /// `width` / `height` / `pixel_format`, which are only known once a frame has been
 /// decoded.
 ///
-/// An engine derives a descriptor from its editing model; a real-time driver
-/// realises it into a [`RealtimeLayer`] at decode time via
+/// A caller can describe its layers before any frame is decoded, then realise each
+/// descriptor into a [`RealtimeLayer`] at decode time via
 /// [`RealtimeLayer::with_dimensions`].
 #[derive(Debug, Clone)]
 #[non_exhaustive]
@@ -220,7 +220,7 @@ impl RealtimeComposer {
         Self::with_canvas(layers, None)
     }
 
-    /// Like [`new`](Self::new), but composites onto a project canvas of
+    /// Like [`new`](Self::new), but composites onto an output canvas of
     /// `canvas = (width, height)` pixels: every layer, the base included, is placed
     /// in canvas pixels by its `x` / `y` / `scale` / `rotation`, and the
     /// output is exactly canvas-sized. A base whose frames are not canvas-sized sits
@@ -336,12 +336,11 @@ impl RealtimeComposer {
 }
 
 /// Generates video frames from an `FFmpeg` `lavfi` filtergraph string (e.g.
-/// `color=s=1920x1080:c=black@0.0,drawtext=text='Title'`), so a host such as the
-/// preview runner can feed a timeline-level generated overlay into a
-/// [`RealtimeComposer`] as pushed frames.
+/// `color=s=1920x1080:c=black@0.0,drawtext=text='Title'`), for example to push
+/// as a layer into a [`RealtimeComposer`].
 ///
 /// The output is `rgba` and preserves the graph's own alpha (no canvas is
-/// composited underneath), matching the export path's topmost lavfi layer. Frames
+/// composited underneath). Frames
 /// are produced sequentially via [`pull`](Self::pull); the source exposes no seek,
 /// so a host that seeks rebuilds it from scratch.
 pub struct LavfiSource {
@@ -1618,7 +1617,7 @@ mod tests {
     fn animated_crop_effect_moves_the_cropped_region_across_pts() {
         // A base layer whose left half is red and right half is blue, cropped to a
         // 4-wide window whose x slides 0→4 across 1s. At PTS 0 the window shows the red
-        // half; at PTS 1s it shows the blue half. Proves a `CropAnimated` per-clip
+        // half; at PTS 1s it shows the blue half. Proves a `CropAnimated` per-layer
         // effect surfaces an AnimationEntry from `add_and_link_step` and animates via
         // `send_command` (the #1294 plumbing that unblocks Ken Burns). Probe-gated.
         use crate::animation::{AnimatedValue, AnimationTrack, Easing, Keyframe};
@@ -1962,7 +1961,7 @@ mod tests {
 
     #[test]
     fn rotate_over_base_640x360_canvas_none_reveals_base() {
-        // Exactly the demo's real config: V1 base 640×360 + V2 overlay 640×360, both
+        // Exactly the demo's real config: a 640×360 base + a 640×360 overlay, both
         // same size (identity force-scale), RotateAnimated, canvas=None (aspect Original).
         // Asserts the rotated corner reveals the red base.
         use crate::animation::AnimatedValue;
@@ -2191,8 +2190,8 @@ mod tests {
 
     #[test]
     fn overlay_static_scale_should_shrink_the_overlay_and_reveal_base() {
-        // C4a: an overlay descriptor with a static `scale_x`/`scale_y` (the merged
-        // timeline transform) must build the scale node so the overlay shrinks —
+        // An overlay descriptor with a static `scale_x`/`scale_y` must build the
+        // scale node so the overlay shrinks:
         // otherwise it would cover the whole canvas. A blue overlay at scale 0.5 over
         // a red base covers only the top-left 4×4 quadrant, so the top-left pixel is
         // blue but the bottom-right pixel reveals the red base. Probe-gated (CI's Linux
@@ -2239,8 +2238,8 @@ mod tests {
 
     #[test]
     fn overlay_static_rotation_should_build_and_pull() {
-        // C4a: a static `rotation` field must build the rotate node in the realtime
-        // compositor (the field path, distinct from a per-clip `RotateAnimated` effect)
+        // A static `rotation` field must build the rotate node in the realtime
+        // compositor (the field path, distinct from a per-layer `RotateAnimated` effect)
         // and pull an rgba frame. Probe-gated.
         if RealtimeComposer::new(&[base_8x8()]).is_err() {
             println!("Skipping: FFmpeg filters unavailable");

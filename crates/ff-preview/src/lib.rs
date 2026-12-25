@@ -1,6 +1,6 @@
 //! # ff-preview
 //!
-//! Real-time video/audio preview and proxy workflow for the `avio` crate family.
+//! Real-time video/audio preview and proxy generation.
 //!
 //! This crate provides single-file playback (`PreviewPlayer`) with frame-accurate
 //! seek, A/V sync, and an optional proxy generation workflow.

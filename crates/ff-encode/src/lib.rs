@@ -7,7 +7,7 @@
 // FFmpeg-boundary lints (casts, pointer idioms).
 #![allow(unsafe_code)]
 //!
-//! This crate provides video and audio encoding functionality for timeline export.
+//! This crate encodes video and audio frames into files.
 //! It supports automatic codec selection with LGPL compliance, hardware acceleration,
 //! and provides a clean Builder pattern API.
 //!

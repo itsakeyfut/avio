@@ -684,8 +684,8 @@ mod tests {
     /// A blend mode's uniform bytes are assembled twice: in [`blend_textures`]
     /// here and again in `BlendModeNode::process`. `gpu_nodes.rs` covers all 44
     /// modes on the node path, but every other compositor test uses
-    /// `BlendMode::Normal` (code 0), so nothing exercised a code above 17 on the
-    /// path `avio::gpu::map_scene` actually feeds (#1669).
+    /// `BlendMode::Normal` (code 0), so nothing exercised a code above 17 in the
+    /// multi-layer compositor (#1669).
     ///
     /// `SoftDifference` (40) is continuous, so an off-by-one upstream shifts the
     /// result slightly instead of jumping, unlike the bitwise modes. The second

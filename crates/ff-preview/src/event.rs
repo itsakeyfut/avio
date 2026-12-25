@@ -26,8 +26,8 @@ pub enum PlayerEvent {
 
     /// A live layout update ([`PlayerHandle::update_scene`](crate::playback::player_handle::PlayerHandle::update_scene))
     /// was refused, and the preview still plays the layout it had. An update that
-    /// changes the structure of the scene (the tracks, their order, which clips they
-    /// hold) is refused rather than applied in place: the host reopens the player to
+    /// changes the structure of the scene (the tracks, their order, which placements
+    /// they hold) is refused rather than applied in place: the host reopens the player to
     /// show it (#2021). `reason` says what differed.
     LayoutRejected {
         /// What differed between the playing layout and the update.

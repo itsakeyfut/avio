@@ -32,8 +32,7 @@ use crate::time::Rational;
 /// Because of that bound, and because of how `Rational` reaches it. `Rational`'s `Add`
 /// finishes with `(num / g) as i32`, and a Rust `i64 as i32` **wraps silently**:
 /// 3,000,000,000 becomes -1,294,967,296. A beat position that overflowed through the
-/// operator would be *negative*, placing a clip before the start of the timeline, with
-/// nothing reported. So [`checked_add`](Self::checked_add) and
+/// operator would be *negative*, a position before the start, with nothing reported. So [`checked_add`](Self::checked_add) and
 /// [`checked_sub`](Self::checked_sub) are the only arithmetic here, and `Add`/`Sub` are
 /// deliberately not implemented: an operator has nowhere to put the refusal.
 ///
@@ -197,7 +196,7 @@ mod tests {
     }
 
     /// The bound is refused rather than wrapped. Without this the sum would come back
-    /// negative and place a clip before the start of the timeline.
+    /// negative, a position before the start.
     #[test]
     fn beats_checked_add_should_refuse_a_sum_i32_cannot_hold() {
         // Denominators whose product cannot reduce: two large coprime primes.

@@ -235,9 +235,9 @@ pub(crate) unsafe fn add_and_link_step(
             invert,
         } => {
             // Build here (not via the generic path) so `invert` is applied for
-            // EVERY caller — the realtime compositor and the timeline export both
+            // EVERY caller: `RealtimeComposer` and `MultiTrackComposer` both
             // drive steps through this dispatch, so putting the invert-negation
-            // geq here keeps preview and export consistent.
+            // geq here keeps the two composers consistent.
             let ctx = add_raw_filter_step(
                 graph,
                 prev_ctx,
@@ -261,8 +261,8 @@ pub(crate) unsafe fn add_and_link_step(
         }
         FilterStep::RectMask { .. } | FilterStep::PolygonMatte { .. } => {
             // These build a `geq` using r/g/b/a expressions, which need an RGB input
-            // *with* an alpha plane. The realtime preview feeds rgba so it works,
-            // but the timeline export feeds the source's yuv420p (no alpha) — so the
+            // *with* an alpha plane. `RealtimeComposer` feeds rgba so it works,
+            // but `MultiTrackComposer` feeds the source's yuv420p (no alpha), so the
             // `a=` write is a no-op and the mask vanishes on render. Convert to rgba
             // first so `geq` can write alpha in both paths.
             let fmt = add_raw_filter_step(graph, prev_ctx, "format", "rgba", index, "maskfmt")?;
@@ -443,7 +443,7 @@ pub(crate) unsafe fn add_raw_filter_step(
 /// | 300 s | 0.0313 ms | 0.0208 ms |
 /// | 1800 s | 0.125 ms | 0.0208 ms |
 ///
-/// So a millisecond argument cannot place a clip on a named sample in material of any
+/// So a millisecond argument cannot place audio on a named sample in material of any
 /// length, however precisely the string is written. Converting here, where the rate is
 /// known, is what makes the placement exact (#1915).
 pub(crate) fn audio_delay_args(ms: f64, sample_rate: u32) -> (&'static str, String) {
@@ -463,7 +463,7 @@ pub(crate) fn audio_delay_args(ms: f64, sample_rate: u32) -> (&'static str, Stri
 /// Create and link the node a `FilterStep::AudioDelay` expands to.
 ///
 /// Both graph builders route through here so the conversion from milliseconds to
-/// samples exists once: a clip's placement must not depend on which builder it went
+/// samples exists once: an input's placement must not depend on which builder it went
 /// through. Dispatching on the sign here is also why the node's filter cannot
 /// disagree with its arguments, which a static `filter_name()` could not express.
 ///
@@ -1188,7 +1188,7 @@ mod tests {
 
     // `adelay`'s millisecond form is parsed through a C `float`, so the argument has
     // to name a sample. These compare the whole string because the suffix is the
-    // point: a value that is right in a different unit still places the clip wrong.
+    // point: a value that is right in a different unit still places the audio wrong.
     #[test]
     fn audio_delay_args_should_use_the_sample_suffix() {
         // 1000 ms at 48 kHz is 48000 samples.

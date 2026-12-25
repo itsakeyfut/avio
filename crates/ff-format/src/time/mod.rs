@@ -32,8 +32,8 @@
 //! **The lossy step is the `Duration` conversion, not the frame rate.** One frame at 30 fps
 //! is 33333333.33... nanoseconds and a `Duration` holds whole nanoseconds, so a position
 //! computed from a frame and then converted back lands just below the integer. Truncating
-//! there loses the frame. Measured over 2006 frames in `avio`'s
-//! `tests/frame_rate_round_trip.rs`, flooring the reverse conversion is wrong for between
+//! there loses the frame. Measured over 2006 frames by a frame-rate round-trip test,
+//! flooring the reverse conversion is wrong for between
 //! 135 and 783 of them **at every rate including 25 and 50**, where one frame *is* a whole
 //! number of nanoseconds; rounding is wrong for none at any rate. The broadcast rates are
 //! not a special case here, which is the part that reads as surprising.
@@ -64,16 +64,15 @@ pub use timestamp::Timestamp;
 ///
 /// **The one rounding rule**, so that a caller asking where a frame is and a renderer
 /// deciding where to put one cannot come to different answers. Everything that converts a
-/// position to a frame goes through here: [`Timestamp::as_frame_number`] and, in `avio`,
-/// the export's own placement.
+/// position to a frame should go through here, as [`Timestamp::as_frame_number`] does.
 ///
 /// # Rounding, not truncating
 ///
 /// Nearest, which is load-bearing rather than a preference. Converting a position into a
 /// `Duration` is inexact at every rate, because a frame is rarely a whole number of
 /// nanoseconds and the conversion through `f64` seconds is itself approximate, so
-/// truncating here loses frames. Measured over 2006 frames in `avio`'s
-/// `tests/frame_rate_round_trip.rs`, flooring is wrong for between 135 and 783 of them at
+/// truncating here loses frames. Measured over 2006 frames by a frame-rate round-trip
+/// test, flooring is wrong for between 135 and 783 of them at
 /// every rate **including 25 and 50**, where one frame *is* a whole number of nanoseconds.
 /// Rounding is wrong for none at any rate.
 ///
@@ -84,9 +83,10 @@ pub use timestamp::Timestamp;
 /// The frame count is snapped to a millionth of a frame before it is rounded. Two values
 /// that name the same instant can differ by a nanosecond once each has been through its
 /// own float arithmetic, and at a position exactly half way between two frames that
-/// nanosecond would decide the frame: the end of one clip and the start of the next would
-/// round apart and leave a frame empty or covered twice (#1972, measured in 70 of 1904
-/// razor cuts at half frames). Snapped, both land on the half and round the same way.
+/// nanosecond would decide the frame. Two adjacent spans that meet at that instant, the
+/// end of one and the start of the next, would round apart and leave a frame empty or
+/// covered twice (#1972, measured in 70 of 1904 split points at half frames). Snapped,
+/// both land on the half and round the same way.
 /// Anything further from a tie than a millionth of a frame rounds as before.
 ///
 /// # Examples

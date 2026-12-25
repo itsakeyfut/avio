@@ -12,8 +12,8 @@ use super::composite_op::CompositeOp;
 ///
 /// Assembled in one place because both the standalone `BlendModeNode` and the
 /// multi-layer compositor write it. They used to build the bytes separately, and
-/// a drift between the two would have rendered a different mode on the path
-/// `avio::gpu::map_scene` actually feeds, which no node test would catch.
+/// a drift between the two would have rendered a different mode in the
+/// multi-layer compositor, which no node test would catch.
 ///
 /// Layout: `mode: u32`, `opacity: f32`, `composite: u32`, four bytes of padding.
 #[cfg(feature = "wgpu")]

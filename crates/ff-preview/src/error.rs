@@ -62,17 +62,17 @@ pub enum PreviewError {
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
 
-    /// A seek target lies outside the valid range of the timeline.
+    /// A seek target lies outside the valid range of the scene.
     #[error("seek out of range: pts={pts:?}")]
     SeekOutOfRange {
-        /// The requested presentation timestamp that fell outside all clips.
+        /// The requested presentation timestamp that fell outside all placements.
         pts: std::time::Duration,
     },
 
     /// The scene needs the GPU compositor for something the CPU compositor
     /// refuses to build.
     ///
-    /// Raised at open time so a timeline that cannot play correctly on this
+    /// Raised at open time so a scene that cannot play correctly on this
     /// machine fails before decoding starts, instead of showing frames with the
     /// offending layer silently missing.
     #[error("preview needs the GPU compositor: {reason}")]

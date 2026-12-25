@@ -50,13 +50,13 @@ impl FilterGraphBuilder {
 
     /// Apply a cross-dissolve transition between two video streams using `xfade`.
     ///
-    /// Requires two input slots: slot 0 is clip A (first clip), slot 1 is clip B
-    /// (second clip). Call [`FilterGraph::push_video`] with slot 0 for clip A
-    /// frames and slot 1 for clip B frames.
+    /// Requires two input slots: slot 0 is the first (outgoing) input, slot 1 the
+    /// second (incoming) one. Call [`FilterGraph::push_video`] with slot 0 for the
+    /// first input's frames and slot 1 for the second's.
     ///
     /// - `transition`: the visual transition style.
     /// - `duration`: length of the overlap in seconds. Must be > 0.0.
-    /// - `offset`: PTS offset (seconds) at which clip B starts playing.
+    /// - `offset`: PTS offset (seconds) at which the second input starts playing.
     #[must_use]
     pub fn xfade(mut self, transition: XfadeTransition, duration: f64, offset: f64) -> Self {
         self.steps.push(FilterStep::XFade {

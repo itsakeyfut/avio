@@ -2,7 +2,7 @@
 //!
 //! This module provides the [`PixelFormat`] enum which represents various
 //! pixel formats used in video processing. It supports both packed (RGB/BGRA)
-//! and planar (YUV) formats commonly used in video editing.
+//! and planar (YUV) formats commonly used in video processing.
 //!
 //! # Examples
 //!
@@ -24,7 +24,7 @@ use std::fmt;
 /// Pixel format for video frames.
 ///
 /// This enum represents various pixel formats used in video processing.
-/// It is designed to cover the most common formats used in video editing
+/// It is designed to cover the most common formats used in video processing
 /// while remaining extensible via the `Other` variant.
 ///
 /// # Format Categories

@@ -1,8 +1,7 @@
 //! Solid-color layer source primitive.
 //!
 //! [`SolidSource`] generates a solid-color `rgba` frame stream from a [`Color`]
-//! plus a canvas size and frame rate, with no timeline/track/clip knowledge. It
-//! backs the engine's solid color clips.
+//! plus a canvas size and frame rate.
 
 use ff_format::{Color, VideoFrame};
 
@@ -26,9 +25,8 @@ pub(super) fn solid_color_args(color: Color, width: u32, height: u32, fps: f64) 
 /// Generates a solid-color `rgba` frame stream.
 ///
 /// Frames are produced sequentially via [`pull`](Self::pull); the source exposes
-/// no seek, so a host that seeks rebuilds it. It is model-agnostic: it takes only
-/// a color plus the target canvas size and frame rate (a clip's duration is the
-/// consumer's concern, not the source's).
+/// no seek, so a host that seeks rebuilds it. It takes only a color plus the
+/// target canvas size and frame rate; how long to pull it is the caller's concern.
 pub struct SolidSource {
     graph: FilterGraph,
 }

@@ -11,7 +11,7 @@
 //! - **Video Decoding**: Frame-by-frame decoding with Iterator pattern
 //! - **Audio Decoding**: Sample-level audio extraction
 //! - **Seeking**: Fast keyframe and exact seeking without file re-open
-//! - **Thumbnails**: Efficient thumbnail generation for timelines
+//! - **Thumbnails**: Efficient thumbnail generation
 //! - **Hardware Acceleration**: Optional NVDEC, QSV, AMF, `VideoToolbox`, VAAPI support
 //! - **Frame Pooling**: Memory reuse for reduced allocation overhead
 //!

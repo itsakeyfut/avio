@@ -64,8 +64,7 @@ pub enum FilterStep {
         end: Option<f64>,
     },
     /// Reset timestamps to start at zero (`setpts=PTS-STARTPTS`). Typically
-    /// follows a [`Trim`](Self::Trim) so a placed clip's timeline offset is
-    /// applied from zero.
+    /// follows a [`Trim`](Self::Trim) so a later offset is applied from zero.
     ResetPts,
     /// Hold the stream's last frame for as long as it is pulled
     /// (`tpad=stop=-1:stop_mode=clone`).
@@ -143,7 +142,7 @@ pub enum FilterStep {
         rate: f64,
     },
     /// Shift every frame's presentation timestamp forward by `seconds`
-    /// (`setpts=PTS+round({seconds}/TB)`). Places a layer later on the output timeline.
+    /// (`setpts=PTS+round({seconds}/TB)`). Places a layer later in the output.
     OffsetPts { seconds: f64 },
     /// Scale to a new resolution using the given resampling algorithm.
     Scale {
@@ -193,10 +192,10 @@ pub enum FilterStep {
     Lut3d { path: String },
     /// Brightness/contrast/saturation adjustment via `FFmpeg` `eq` filter.
     ///
-    /// `temperature`/`tint` are carried for the derive-to-ff-render `ColorGradeNode`
-    /// mapping (GPU-default path) and are **not** applied by the CPU `eq` filter, which
-    /// has no such option; they are a GPU-only enrichment (like `MotionBlur.sub_frames`
-    /// on the CPU `tblend`). Range −1.0..=1.0 each, neutral 0.0.
+    /// `temperature`/`tint` are carried as data for a caller that maps this step onto
+    /// a GPU node (such as `ff_render::ColorGradeNode`), and are **not** applied by the
+    /// CPU `eq` filter, which has no such option (like `MotionBlur.sub_frames` on the
+    /// CPU `tblend`). Range −1.0..=1.0 each, neutral 0.0.
     Eq {
         brightness: f32,
         contrast: f32,
@@ -415,8 +414,9 @@ pub enum FilterStep {
     /// fixed at init); instead this **self-animates** via `scale=eval=frame` with the
     /// width/height tracks compiled to `t`-expressions
     /// ([`AnimationTrack::to_ffmpeg_expr`](crate::animation::AnimationTrack::to_ffmpeg_expr)).
-    /// The same expression is placed in both the preview and export graphs, so it
-    /// animates identically. When both are `Static` it renders a plain static `scale`.
+    /// The filter evaluates the expression itself from each frame's timestamp, so any
+    /// graph built from this step animates the same way. When both are `Static` it
+    /// renders a plain static `scale`.
     ScaleAnimated {
         /// Target width in pixels (expression when a `Track`).
         width: AnimatedValue<f64>,
@@ -431,8 +431,8 @@ pub enum FilterStep {
     /// `rotate`'s `angle` option is an expression re-evaluated every frame, so this
     /// **self-animates** via `rotate=angle=EXPR`: the angle track is compiled to a
     /// `t`-expression ([`AnimationTrack::to_ffmpeg_expr`](crate::animation::AnimationTrack::to_ffmpeg_expr))
-    /// and converted degrees→radians. The same expression drives preview and export.
-    /// Output size stays `iw`×`ih` (corners clipped / filled). `Static` → a plain
+    /// and converted degrees→radians. The filter evaluates it from each frame's
+    /// timestamp, so any graph built from this step animates the same way. Output size stays `iw`×`ih` (corners clipped / filled). `Static` → a plain
     /// rotate.
     RotateAnimated {
         /// Rotation angle in **degrees** (clockwise); an expression when a `Track`.
@@ -503,15 +503,15 @@ pub enum FilterStep {
     },
     /// Cross-dissolve transition between two video streams (`xfade`).
     ///
-    /// Requires two input slots: slot 0 is clip A, slot 1 is clip B.
-    /// `duration` is the overlap length in seconds; `offset` is the PTS
-    /// offset (in seconds) at which clip B begins.
+    /// Requires two input slots: slot 0 is the first (outgoing) input, slot 1 the
+    /// second (incoming) one. `duration` is the overlap length in seconds; `offset`
+    /// is the PTS offset (in seconds) at which the second input begins.
     XFade {
         /// Transition style.
         transition: XfadeTransition,
         /// Overlap duration in seconds. Must be > 0.0.
         duration: f64,
-        /// PTS offset (seconds) where clip B starts.
+        /// PTS offset (seconds) where the second input starts.
         offset: f64,
     },
     /// Draw text onto the video using the `drawtext` filter.
@@ -750,9 +750,9 @@ pub enum FilterStep {
     /// `Box<FilterGraphBuilder>` is used to break the otherwise-recursive type:
     /// `FilterStep` → `FilterGraphBuilder` → `Vec<FilterStep>`.
     ///
-    /// Not serialized: this compositor-internal variant carries a
-    /// `FilterGraphBuilder` (which cannot round-trip serde), and it never appears
-    /// in the editing model's persisted effect chains.
+    /// Not serialized: this compositor-internal variant holds a
+    /// `FilterGraphBuilder`, which has no serde support, so a deserialised chain
+    /// cannot contain it.
     #[cfg_attr(feature = "serde", serde(skip))]
     Blend {
         /// Filter pipeline for the top (foreground) layer.
@@ -1011,8 +1011,9 @@ pub enum FilterStep {
     /// presentation time in seconds. So this **self-animates**: the shutter track is
     /// compiled to a `T`-expression
     /// ([`AnimationTrack::to_ffmpeg_expr`](crate::animation::AnimationTrack::to_ffmpeg_expr))
-    /// and folded into the same `A`/`B` mix the constant form uses. The same
-    /// expression drives preview and export.
+    /// and folded into the same `A`/`B` mix the constant form uses. The filter
+    /// evaluates it from each frame's timestamp, so any graph built from this step
+    /// animates the same way.
     ///
     /// **`T`, not `t`.** `blend`'s expression variables are upper-case (`X Y W H SW
     /// SH T N A B TOP BOTTOM`); a lower-case `t` is not among them and would
