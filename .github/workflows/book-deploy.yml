@@ -46,6 +46,8 @@ jobs:
   deploy:
     name: Deploy
     needs: build
+    # As well as the environment's own rules: main only, started by the owner.
+    if: ${{ github.ref == 'refs/heads/main' && github.triggering_actor == github.repository_owner }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
