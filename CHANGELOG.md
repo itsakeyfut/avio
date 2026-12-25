@@ -11,6 +11,90 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.19.0-rc.1] - 2026-12-25
+
+Editing depth and delivery parity. Clips can now ramp their speed, carry presets, be drawn as shapes,
+be turned off without being deleted, have their source replaced, and be placed on a frame, a timecode
+or a beat. Every route reads a source's colour the same way and exports BT.709 by default, and a
+scaled layer is sized from its own frame. Read **Changed** before upgrading: several public enums and
+settings structs are now `#[non_exhaustive]`, and a scaled clip whose aspect differs from the canvas
+renders at a different size than in 0.18.
+
+This release also brings the documentation: a book in Japanese and English
+(<https://itsakeyfut.github.io/avio/>), a short README, one shape for every crate README, and the
+`ff-*` crates described as pure building blocks.
+
+### Changed
+
+- Public enums that grow (codecs, formats, filters and effects, commands, events, errors) and the
+  settings and description structs (codec options, layers, tracks, scene types, presets, text and shape
+  specs, `Clip`, `Track`) are `#[non_exhaustive]`. A struct is built from its constructor (`new` or
+  `Default`) and its public fields are assigned ([#1887](https://github.com/itsakeyfut/avio/issues/1887)) ([#2038](https://github.com/itsakeyfut/avio/issues/2038))
+- A clip's scale, static or animated, is a factor of its own frame on every route: 1.0 is its native
+  size and 0.5 half of it on each axis, whatever the canvas. It was relative to the canvas except at
+  exactly 1.0, which stretched a frame of another aspect ([#1790](https://github.com/itsakeyfut/avio/issues/1790)) ([#2029](https://github.com/itsakeyfut/avio/issues/2029))
+- An export is tagged BT.709 primaries, transfer and matrix by default, and limited range for YUV
+  output; an `EncoderConfig` asking for another colour tag is refused ([#1888](https://github.com/itsakeyfut/avio/issues/1888)) ([#1986](https://github.com/itsakeyfut/avio/issues/1986))
+- The timeline's frame rate is a ratio (`Rational`), so 29.97 is exactly 30000/1001
+  ([#1948](https://github.com/itsakeyfut/avio/issues/1948))
+- `ff-render` and `ff-preview` use wgpu 31 ([#1965](https://github.com/itsakeyfut/avio/issues/1965))
+- `ff_preview::SceneSource` is `PartialEq` but no longer `Eq` ([#1906](https://github.com/itsakeyfut/avio/issues/1906))
+
+### Added
+
+#### avio
+
+- Speed ramps: `Clip::speed_track`, a keyframed speed whose clip lasts as long as the curve takes to
+  consume its source; splits and trims map through the curve ([#1874](https://github.com/itsakeyfut/avio/issues/1874))
+- Shape clips: rectangles with rounded corners, ellipses, lines and polygons, with fill and stroke
+  (`ClipSource::Shape`, `ff_format::ShapeSpec`) ([#1906](https://github.com/itsakeyfut/avio/issues/1906))
+- Effect presets: save a clip's effects and their keyframes to a file and apply them to other clips
+  ([#1886](https://github.com/itsakeyfut/avio/issues/1886))
+- Replace a clip's source and keep its trim, effects and keyframes ([#1894](https://github.com/itsakeyfut/avio/issues/1894))
+- Enable and disable a clip; track mute, solo, enable, rename and reorder as commands ([#1878](https://github.com/itsakeyfut/avio/issues/1878))
+  ([#1826](https://github.com/itsakeyfut/avio/issues/1826))
+- Insert and overwrite at a timeline position ([#1825](https://github.com/itsakeyfut/avio/issues/1825)); a failing command in a batch is named, and an
+  undo step carries a label ([#1885](https://github.com/itsakeyfut/avio/issues/1885))
+- Frame-exact positions and SMPTE timecode ([#1827](https://github.com/itsakeyfut/avio/issues/1827)); musical time, so a clip is placed on a beat
+  ([#1914](https://github.com/itsakeyfut/avio/issues/1914))
+- Silence cut: remove detected silence from a clip and its linked partners ([#1880](https://github.com/itsakeyfut/avio/issues/1880))
+- Source interpretation per clip: pixel aspect ratio and field order, colour range, YCbCr matrix,
+  primaries and transfer, frame rate, alpha mode, audio channel routing, and a variable-frame-rate
+  source read by frame index ([#1898](https://github.com/itsakeyfut/avio/issues/1898))
+- A saved project carries a format version and a migration chain ([#1905](https://github.com/itsakeyfut/avio/issues/1905)); where a source is used
+  before it is replaced or relinked ([#1902](https://github.com/itsakeyfut/avio/issues/1902))
+- `EncoderConfig` carries colour tags, faststart, codec options, audio bitrate and metadata
+  ([#2043](https://github.com/itsakeyfut/avio/issues/2043)); the export's pixel format is chosen and the sound delivered at the rate and layout asked
+  for ([#1808](https://github.com/itsakeyfut/avio/issues/1808)) ([#1823](https://github.com/itsakeyfut/avio/issues/1823))
+
+#### ff-preview
+
+- The preview hands its mixed sound to the host at the rate and channel layout it asks for
+  ([#1917](https://github.com/itsakeyfut/avio/issues/1917))
+
+### Fixed
+
+- Every route reads each source with its own YCbCr matrix and converts it the same way, so the CPU and
+  GPU exports and the preview agree on colour ([#1986](https://github.com/itsakeyfut/avio/issues/1986))
+- A clip fills exactly the frames it occupies on both routes, counted from its in-point and its file's
+  first frame, at any source rate ([#1972](https://github.com/itsakeyfut/avio/issues/1972)) ([#1997](https://github.com/itsakeyfut/avio/issues/1997)) ([#2002](https://github.com/itsakeyfut/avio/issues/2002))
+- A render that wrote nothing usable is an error ([#1918](https://github.com/itsakeyfut/avio/issues/1918)), and a filter-graph failure no longer ends a
+  CPU render as a success ([#2014](https://github.com/itsakeyfut/avio/issues/2014))
+- A clip's sound is placed on the sample its offset names, not truncated to the millisecond ([#1915](https://github.com/itsakeyfut/avio/issues/1915))
+- A transition is placed from the start of the chain it joins ([#2020](https://github.com/itsakeyfut/avio/issues/2020))
+- Anamorphic sources render at their display shape ([#1976](https://github.com/itsakeyfut/avio/issues/1976))
+- A layer of its own size is placed on the canvas before a blend, a composite operator or a transition,
+  so it is neither stretched nor blended outside its box ([#1790](https://github.com/itsakeyfut/avio/issues/1790))
+- Decoding: transport streams seek to a keyframe; frames and images in formats no `PixelFormat` names
+  are converted; a JPEG's full range is reported ([#2001](https://github.com/itsakeyfut/avio/issues/2001)) ([#2010](https://github.com/itsakeyfut/avio/issues/2010)) ([#2011](https://github.com/itsakeyfut/avio/issues/2011)) ([#2017](https://github.com/itsakeyfut/avio/issues/2017))
+- Encoding: a JPEG is written in the range it is tagged with; the audio resampler is rebuilt when the
+  source format changes ([#2013](https://github.com/itsakeyfut/avio/issues/2013)) ([#2035](https://github.com/itsakeyfut/avio/issues/2035))
+- `Rational`'s equality and ordering are transitive ([#2016](https://github.com/itsakeyfut/avio/issues/2016))
+- Filter graph errors from the buffer sink and the normalisation drains are returned rather than read
+  as no frame ([#2019](https://github.com/itsakeyfut/avio/issues/2019)) ([#2034](https://github.com/itsakeyfut/avio/issues/2034))
+
+---
+
 ## [0.18.4] - 2026-09-29
 
 A model-correctness release. Where 0.18.3 changed what a render contains, this one changes what the

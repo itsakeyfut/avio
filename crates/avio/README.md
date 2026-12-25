@@ -34,7 +34,7 @@ avio is the top of the stack. It depends on `ff-format`, `ff-common`, `ff-probe`
 
 ```toml
 [dependencies]
-avio = "0.18"
+avio = "0.19"
 ```
 
 FFmpeg's development libraries must be installed before this crate builds; see

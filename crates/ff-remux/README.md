@@ -35,7 +35,7 @@ domain, such as timelines, tracks, clips, edits or history, stays in the code th
 
 ```toml
 [dependencies]
-ff-remux = "0.18"
+ff-remux = "0.19"
 ```
 
 FFmpeg's development libraries must be installed before this crate builds; see

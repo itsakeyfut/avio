@@ -28,7 +28,7 @@ type. `ff-preview` and avio build on it.
 
 ```toml
 [dependencies]
-ff-probe = "0.18"
+ff-probe = "0.19"
 ```
 
 FFmpeg's development libraries must be installed before this crate builds; see

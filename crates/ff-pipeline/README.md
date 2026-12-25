@@ -34,9 +34,9 @@ as timelines, tracks, clips, edits or history, stays in the code that uses it.
 
 ```toml
 [dependencies]
-ff-pipeline = "0.18"
-ff-filter = "0.18"
-ff-format = "0.18"
+ff-pipeline = "0.19"
+ff-filter = "0.19"
+ff-format = "0.19"
 ```
 
 FFmpeg's development libraries must be installed before this crate builds; see

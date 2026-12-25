@@ -28,7 +28,7 @@ and avio build on it.
 
 ```toml
 [dependencies]
-ff-common = "0.18"
+ff-common = "0.19"
 ```
 
 This crate does not need FFmpeg installed.

@@ -39,7 +39,7 @@ for the GPU. avio builds on it with its `gpu` feature.
 
 ```toml
 [dependencies]
-ff-render = { version = "0.18", features = ["wgpu"] }
+ff-render = { version = "0.19", features = ["wgpu"] }
 ```
 
 Without the `wgpu` feature only the CPU path is built. FFmpeg's development libraries must be
