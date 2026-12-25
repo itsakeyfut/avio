@@ -266,8 +266,8 @@ pub struct Clip {
     /// [`VideoLayer`](ff_filter::VideoLayer). Default `1.0`. Superseded by
     /// [`scale_track`](Self::scale_track) when a track is set. Relative to the source
     /// frame on every route: `0.5` is half the frame's width and height, whatever the
-    /// canvas. An animated [`scale_track`](Self::scale_track) is still relative to
-    /// the canvas (#2029).
+    /// canvas. A [`scale_track`](Self::scale_track) is a factor of the frame in the
+    /// same way (#2029).
     pub scale: f64,
     /// Optional keyframe track animating this clip's [`scale`](Self::scale) over time
     /// (timeline-global time). Drives both scale axes; takes precedence over the

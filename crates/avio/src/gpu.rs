@@ -572,9 +572,8 @@ fn classify_step(step: &FilterStep, t: Duration) -> StepClass {
             algorithm: map_scale_algo(*algorithm),
         }),
         // `ScaleAnimated` is the same resize step as `Scale` with a track for each
-        // dimension (`derive` emits it with the layer scalar
-        // neutralized, sized as `canvas * factor`), so it maps to the same node
-        // evaluated at the frame time. `map_scene` runs per frame, which is what
+        // dimension, in pixels, for callers outside the engine (`derive` emits
+        // `ScaleBy` instead), so it maps to the same node evaluated at the frame time. `map_scene` runs per frame, which is what
         // makes that sound — the same reason the animated blur/sharpen/vignette
         // arms below evaluate at `t`.
         //

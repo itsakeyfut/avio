@@ -606,18 +606,19 @@ fn layer_transform(
         return None;
     }
     let (cw, ch) = (px(canvas.0), px(canvas.1));
-    // A zero-sized canvas has no space to place into, and a non-positive scale has no
-    // extent to draw; either would divide by zero below.
-    if cw <= 0.0 || ch <= 0.0 || lp.scale_x <= 0.0 || lp.scale_y <= 0.0 {
+    // A zero-sized canvas or frame has no space to place into or nothing to draw.
+    if cw <= 0.0 || ch <= 0.0 || frame.0 == 0 || frame.1 == 0 {
         return None;
     }
     // Relative to the layer's own frame on every route, so 1.0 is its native size
     // (#1790): `frame / canvas` is that size as the canvas fraction the transform
-    // takes.
-    let (sx, sy) = (px(frame.0) / cw * lp.scale_x, px(frame.1) / ch * lp.scale_y);
-    if sx <= 0.0 || sy <= 0.0 {
-        return None;
-    }
+    // takes. At least one pixel, as the CPU's `max(1, round(iw * s))`: a scale
+    // track that starts at zero draws a pixel there rather than failing the export
+    // mid-render (#2029).
+    let (sx, sy) = (
+        (px(frame.0) * lp.scale_x).max(1.0) / cw,
+        (px(frame.1) * lp.scale_y).max(1.0) / ch,
+    );
     Some(LayerTransform {
         x: (lp.x / cw + sx / 2.0 - 0.5) / sx,
         y: (lp.y / ch + sy / 2.0 - 0.5) / sy,
@@ -790,14 +791,20 @@ mod tests {
         );
     }
     #[test]
-    fn layer_transform_should_reject_a_degenerate_layer() {
-        // A non-positive scale has no extent to draw, and would divide by zero.
-        assert!(
-            layer_transform(&plan_layer(0.0, 0.0, (0.0, 1.0), 0.0), (64, 64), (64, 64)).is_none()
-        );
-        assert!(
-            layer_transform(&plan_layer(0.0, 0.0, (1.0, -1.0), 0.0), (64, 64), (64, 64)).is_none()
-        );
+    fn layer_transform_should_floor_a_zero_scale_and_reject_a_degenerate_canvas() {
+        // A zero or negative scale draws one pixel, as the CPU's `max(1, round(iw * s))`
+        // does, so a zoom from nothing renders instead of failing mid-export (#2029).
+        for scale in [(0.0, 1.0), (1.0, -1.0)] {
+            let got = layer_transform(&plan_layer(0.0, 0.0, scale, 0.0), (64, 64), (64, 64))
+                .expect("a degenerate scale still places a pixel");
+            let one = 1.0 / 64.0;
+            assert!(
+                (got.scale_x - one).abs() < 1e-6 || (got.scale_y - one).abs() < 1e-6,
+                "{scale:?}: {} x {}",
+                got.scale_x,
+                got.scale_y
+            );
+        }
         // A zero-sized canvas has no space to place into, and a zero-sized frame at
         // scale 1 has no extent.
         assert!(

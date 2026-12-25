@@ -134,10 +134,9 @@ fn animated_geometry(
     let mut scale_y = transform.scale_y.clone();
     let mut rotation = transform.rotation.clone();
 
-    // Rotation is emitted BEFORE scale: `RotateAnimated` supersamples around a stable
-    // input size, so it must run on the un-scaled frame; an animated `ScaleAnimated`
-    // then varies the output size, which the downstream `overlay` handles. (Scale is
-    // uniform for the clip `scale`, so the two commute.)
+    // Rotation runs on the un-scaled frame: `RotateAnimated` supersamples around a
+    // stable input size, and the scale (`ScaleBy`, later in the chain) then varies the
+    // output size, which the downstream `overlay` handles.
     if matches!(transform.rotation, AnimatedValue::Track(_)) {
         steps.push(FilterStep::RotateAnimated {
             // `angle` is degrees (matching the compositor's static rotate node).
@@ -678,8 +677,8 @@ pub(crate) fn video_layer(
     layer.proxy = proxy;
     layer.x = transform.x;
     layer.y = transform.y;
-    // Neutralized when scale/rotation is animated (the animation lives in
-    // `effects` as `ScaleAnimated`/`RotateAnimated`); unchanged when static.
+    // Neutralized where a step carries the transform: the scale always (`ScaleBy`),
+    // the rotation when animated (`RotateAnimated`).
     layer.scale_x = scale_x;
     layer.scale_y = scale_y;
     layer.rotation = rotation;
@@ -730,7 +729,8 @@ pub(crate) fn realtime_descriptor(
     desc.opacity = transform.opacity;
     desc.x = transform.x;
     desc.y = transform.y;
-    // Neutralized when animated (the animation lives in `effects`); else unchanged.
+    // Neutralized where a step carries the transform: the scale always (`ScaleBy`),
+    // the rotation when animated (`RotateAnimated`).
     desc.scale_x = scale_x;
     desc.scale_y = scale_y;
     desc.rotation = rotation;
@@ -1272,8 +1272,8 @@ mod tests {
         assert!(matches!(layer.scale_x, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
         assert!(matches!(layer.scale_y, AnimatedValue::Static(v) if (v - 1.0).abs() < 1e-9));
 
-        // The animation is carried as a ScaleBy step with the factor
-        // track converted to pixels (factor × canvas).
+        // The animation is carried as a ScaleBy step with the factor track unchanged,
+        // a factor of the frame rather than of the canvas (#2029).
         let sa = layer
             .effects
             .iter()
