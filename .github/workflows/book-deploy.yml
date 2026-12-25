@@ -1,0 +1,40 @@
+name: Book deploy
+
+# Publishes the book to GitHub Pages. Run by hand, from main and by the
+# repository owner only; it builds through book.yml so the published book is
+# checked exactly as a pull request is. The github-pages environment should
+# also allow deployments from main only.
+#
+# Third-party actions are pinned to a full commit SHA (tag noted in a comment).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: book-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ github.ref == 'refs/heads/main' && github.triggering_actor == github.repository_owner }}
+    uses: ./.github/workflows/book.yml
+    with:
+      upload: true
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: ${{ github.ref == 'refs/heads/main' && github.triggering_actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
