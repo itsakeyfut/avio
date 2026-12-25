@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [0.19.0-rc.1] - 2026-12-25
+## [0.19.0] - 2026-12-25
 
 Editing depth and delivery parity. Clips can now ramp their speed, carry presets, be drawn as shapes,
 be turned off without being deleted, have their source replaced, and be placed on a frame, a timecode
