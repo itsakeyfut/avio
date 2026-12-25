@@ -1,0 +1,85 @@
+name: macOS
+
+# The test suite on macOS, against Homebrew's FFmpeg 8.x and Metal. It runs on
+# every push to main and by hand on any branch (`gh workflow run macos.yml
+# --ref <branch>`), and is not part of ci.yml's required gate (#2083): the
+# macOS arm64 runners are often unavailable, and a job that never got one turned
+# that gate red while the code was fine. A test that fails here turns this
+# workflow red; a job that never got a runner shows as cancelled. Pull requests
+# do not run it, so a macOS-only failure is found after merge, or before it by
+# running this workflow on the branch.
+#
+# Third-party actions are pinned to a full commit SHA (tag noted in a comment).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to main replaces a run still waiting for a runner.
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  test:
+    name: Test (macos-15)
+    # Pinned to `macos-15` so a new `macos-latest` is adopted by editing this line.
+    # The Intel pool has runners but no ffmpeg@8 bottle, so its install builds from
+    # source for over 30 minutes.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Pinned (#1728). Homebrew's `ffmpeg` moved to 9.x, which drops the deprecated
+      # AVCodec arrays ff-encode reads, and broke every PR overnight. The README
+      # supports 7.x and 8.x, so Linux stays on the pinned 7.1 source build and macOS
+      # covers 8.x. Pinned to the *major*: ffmpeg@8 tracks 8.x rather than an exact
+      # version like the Linux leg's 7.1, because FFmpeg does not remove API within a
+      # major and this leg should still catch real 8.x breakage.
+      #
+      # ffmpeg@8 is keg-only, so ff-sys/build.rs has to be pointed at its keg:
+      # configure_macos() calls try_homebrew() *before* the pkg-config fallback, so
+      # PKG_CONFIG_PATH alone would let whatever `ffmpeg` the image has linked win over
+      # the pin. The prefix goes to a step output rather than $GITHUB_ENV so it reaches
+      # only the cargo step -- HOMEBREW_PREFIX otherwise names the Homebrew root, and
+      # the other steps (rust-cache, install-action) must keep seeing the real one.
+      - name: Install FFmpeg (macOS)
+        id: ffmpeg
+        run: |
+          # `brew update` first: the pin resolves only if the runner's formula index
+          # knows `ffmpeg@8`. Pinning the runner fixes the OS, not the image build,
+          # and successive builds ship Homebrew snapshots that disagree
+          # about that (image 20260728 had it and 20260831 did not), so without this the
+          # same commit passes or fails depending on which build it lands on.
+          brew update
+          # `ffmpeg@8` depends on `openssl@4` (formulae.brew.sh/api/formula/ffmpeg@8.json).
+          # `openssl@4` is not keg-only and its `link_overwrite` covers `bin/openssl`,
+          # `lib/libcrypto*`, `lib/libssl*` and the pkgconfig files, which are the ones
+          # the image's `openssl@3` already owns. Installing it therefore has to lock the
+          # `openssl@3` keg, and doing that from inside the `ffmpeg@8` transaction, which
+          # is already holding a dozen dependency locks, deadlocks against itself:
+          #
+          #   ffmpeg@8: A `brew install ffmpeg@8 pkg-config` process has already locked
+          #   /opt/homebrew/Cellar/openssl@3
+          #
+          # Unlinking first is one invocation holding one lock, and leaves `openssl@4`
+          # nothing to take over. A retry does not help; the lock is not transient (#1944).
+          # `|| true` because a later image may not carry `openssl@3`, which is the state
+          # this is reaching for rather than a failure.
+          brew unlink openssl@3 || true
+          brew install ffmpeg@8 pkg-config
+          echo "prefix=$(brew --prefix ffmpeg@8)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo test --all --all-features
+        env:
+          HOMEBREW_PREFIX: ${{ steps.ffmpeg.outputs.prefix }}
