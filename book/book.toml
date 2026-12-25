@@ -1,0 +1,10 @@
+[book]
+title = "The avio Book"
+authors = ["itsakeyfut"]
+language = "en"
+src = "src"
+
+[output.html]
+git-repository-url = "https://github.com/itsakeyfut/avio"
+edit-url-template = "https://github.com/itsakeyfut/avio/edit/main/book/{path}"
+site-url = "/avio/"

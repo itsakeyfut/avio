@@ -1,0 +1,56 @@
+name: Book
+
+# Builds the book (book/) and checks its links on every pull request that
+# touches it. Publishing to GitHub Pages is a workflow of its own, run by hand
+# (book-deploy.yml), which calls this one to build, so a merge never waits on,
+# or fails with, a deployment.
+#
+# Third-party actions are pinned to a full commit SHA (tag noted in a comment).
+
+on:
+  pull_request:
+    paths:
+      - "book/**"
+      - ".github/workflows/book.yml"
+      - ".github/workflows/book-deploy.yml"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      upload:
+        description: Upload the built book as the Pages artifact
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  MDBOOK_VERSION: "0.5.4"
+
+jobs:
+  build:
+    name: Build and check links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install mdBook
+        run: |
+          url="https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          mkdir -p "$RUNNER_TEMP/mdbook"
+          curl --proto '=https' --tlsv1.2 -fsSL "$url" | tar -xz -C "$RUNNER_TEMP/mdbook"
+          echo "$RUNNER_TEMP/mdbook" >> "$GITHUB_PATH"
+      - name: Build
+        run: mdbook build book
+      # Links inside the book only: an external site being down must not fail a
+      # pull request. The 404 page links to the site root (`site-url`), which
+      # exists only where the book is published.
+      - name: Check links
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: --offline --no-progress --exclude-path book/book/404.html "book/book/**/*.html"
+          fail: true
+      - name: Upload the Pages artifact
+        if: inputs.upload
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: book/book
