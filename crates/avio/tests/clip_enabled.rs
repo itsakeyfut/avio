@@ -64,8 +64,13 @@ fn rendered(t: Timeline, tag: &str, cpu: bool) -> Option<Vec<f64>> {
 }
 
 fn assert_disabled_render(cpu: bool) {
-    let (Some((bright, _gb)), Some((grey, _gg))) = (source("bright", BRIGHT), source("grey", GREY))
-    else {
+    // The CPU and GPU tests run this in parallel, so each writes its own sources:
+    // with shared names, the first to finish deleted the files the other still read.
+    let route = if cpu { "cpu" } else { "gpu" };
+    let (Some((bright, _gb)), Some((grey, _gg))) = (
+        source(&format!("bright_{route}"), BRIGHT),
+        source(&format!("grey_{route}"), GREY),
+    ) else {
         return;
     };
     let Some(enabled) = rendered(timeline(&bright, &grey, true), "on", cpu) else {
