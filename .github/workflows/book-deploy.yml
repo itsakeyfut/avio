@@ -1,25 +1,44 @@
 name: Book deploy
 
-# Publishes the book to GitHub Pages. Run by hand, from main and by the
-# repository owner only; it builds through book.yml so the published book is
-# checked exactly as a pull request is. The github-pages environment should
-# also allow deployments from main only.
+# Publishes the book to GitHub Pages. It starts when a change to the book
+# reaches main, or by hand (`gh workflow run book-deploy.yml`), builds and
+# checks through book.yml, then waits for the repository owner to approve the
+# deployment: the github-pages environment requires that review and accepts
+# main only. Only main is published; a run on another branch stops before
+# building.
 #
 # Third-party actions are pinned to a full commit SHA (tag noted in a comment).
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "book/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Two deployments never race, and neither is cancelled part way.
 concurrency:
   group: book-deploy
   cancel-in-progress: false
 
 jobs:
+  main-only:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse a branch other than main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != refs/heads/main ]; then
+            echo "::error::only main is published; this run is on $REF"
+            exit 1
+          fi
+
   build:
-    if: ${{ github.ref == 'refs/heads/main' && github.triggering_actor == github.repository_owner }}
+    needs: main-only
     uses: ./.github/workflows/book.yml
     with:
       upload: true
@@ -27,7 +46,6 @@ jobs:
   deploy:
     name: Deploy
     needs: build
-    if: ${{ github.ref == 'refs/heads/main' && github.triggering_actor == github.repository_owner }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
