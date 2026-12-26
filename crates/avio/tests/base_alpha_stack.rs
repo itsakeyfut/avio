@@ -187,3 +187,41 @@ fn a_cross_fade_into_a_smaller_clip_under_a_second_track_should_match_on_both_ro
     };
     assert_routes_agree("inside the cross-fade", halves);
 }
+
+/// A dip through black or white over the half only the outgoing clip covers: the
+/// CPU route caps the dip colour at the two sides' faded coverage and shows that
+/// coverage, so over a background half of it shows through (#2098). Frame 20 is
+/// progress 0.5, inside the held colour.
+#[test]
+fn a_dip_over_a_region_one_clip_covers_should_match_on_both_routes() {
+    let Some((base, over, _g1, _g2)) = sources("dip") else {
+        return;
+    };
+    for kind in [XfadeTransition::FadeBlack, XfadeTransition::FadeWhite] {
+        for background in [None, Some(Color::rgb(40, 120, 200))] {
+            let timeline = || {
+                let builder = Timeline::builder().canvas(SIDE, SIDE).frame_rate(30.into());
+                let builder = match background {
+                    Some(c) => builder.background(c),
+                    None => builder,
+                };
+                builder
+                    .video_track(vec![
+                        Clip::new(&base).trim(Duration::ZERO, ms(500)),
+                        Clip::new(&over)
+                            .trim(ms(500), ms(1000))
+                            .offset(ms(500))
+                            .with_transition(kind, ms(333)),
+                    ])
+                    .video_track(vec![overlay(&over)])
+                    .build()
+                    .unwrap()
+            };
+            let tag = format!("dip_{kind:?}_{}", background.is_some());
+            let Some(halves) = both_routes(timeline, &tag, 20) else {
+                return;
+            };
+            assert_routes_agree(&format!("{kind:?}, background {background:?}"), halves);
+        }
+    }
+}

@@ -7,11 +7,17 @@
 
 use super::RenderNodeCpu;
 
-/// Linear interpolation `a + (b - a) * t`, rounded to the nearest byte.
+/// Linear interpolation `a + (b - a) * t`, rounded to the nearest byte; with `t = 0`,
+/// `a` itself rounded and clamped to a byte.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn lerp_u8(a: f32, b: f32, t: f32) -> u8 {
     (a + (b - a) * t + 0.5).clamp(0.0, 255.0) as u8
 }
+
+/// Luma 255 expanded out of limited range, `(255 - 16) / 219`: the most the CPU route's
+/// division by coverage lets a dipped channel reach, relative to that coverage. Mirrors
+/// `PLANE_MAX` in `dip.wgsl`.
+const DIP_PLANE_MAX: f32 = 239.0 / 219.0;
 
 /// `FFmpeg`'s fixed dip phase (`vf_xfade.c`, `FADEBLACK_TRANSITION`): the fraction of
 /// the transition spent reaching the solid colour at each end.
@@ -334,12 +340,7 @@ impl RenderNodeCpu for DipToColorNode {
             );
             return;
         }
-        let colour = [
-            self.color[0] * 255.0,
-            self.color[1] * 255.0,
-            self.color[2] * 255.0,
-            255.0,
-        ];
+        let colour = self.color.map(|c| c * 255.0);
         // `FFmpeg`'s progress is the complement of ours, and both curves are constant
         // over the frame, so they are evaluated once rather than per pixel.
         let g = 1.0 - self.progress;
@@ -351,16 +352,17 @@ impl RenderNodeCpu for DipToColorNode {
             .iter_mut()
             .zip(self.to_rgba.as_chunks::<4>().0)
         {
-            // The dip colour covers only what the two sides cover; see `dip.wgsl`.
-            let cov = (f32::from(px[3]) * g + f32::from(b[3]) * (1.0 - g)) / 255.0;
-            let bg = colour.map(|c| c * cov);
-            for c in 0..4 {
-                let leaving = f32::from(px[c]) * s1 + bg[c] * (1.0 - s1);
-                let arriving = bg[c] * s2 + f32::from(b[c]) * (1.0 - s2);
-                // `lerp_u8(a, b, t)` is `a + (b - a) * t`, so this is
+            // The mix with the colour unscaled, capped at the sides' faded coverage
+            // times `DIP_PLANE_MAX`, at that coverage; see `dip.wgsl`.
+            let cov = f32::from(px[3]) * g + f32::from(b[3]) * (1.0 - g);
+            for c in 0..3 {
+                let leaving = f32::from(px[c]) * s1 + colour[c] * (1.0 - s1);
+                let arriving = colour[c] * s2 + f32::from(b[c]) * (1.0 - s2);
                 // `leaving * g + arriving * (1 - g)` -- FFmpeg's outer `mix`.
-                px[c] = lerp_u8(arriving, leaving, g);
+                let mixed = arriving + (leaving - arriving) * g;
+                px[c] = lerp_u8(mixed.min(cov * DIP_PLANE_MAX), 0.0, 0.0);
             }
+            px[3] = lerp_u8(cov, 0.0, 0.0);
         }
     }
 }
@@ -1194,6 +1196,39 @@ mod gpu_tests {
                     "GPU column {x} channel {i} at progress 0.5 (FFmpeg edge z=4)"
                 );
             }
+        }
+    }
+
+    /// Where only one side covers, the dip is the CPU route's: the mix with the colour
+    /// unscaled, capped at the faded coverage times `DIP_PLANE_MAX`, at that coverage.
+    /// At progress 0.5 a covered pixel dipping to white into an uncovered one mixes to
+    /// about 183, which the coverage of 127.5 caps at 139, at alpha 128. Scaling the
+    /// colour by the coverage instead gave about 84 at alpha 84.
+    #[test]
+    fn dip_should_cap_the_colour_at_the_coverage_where_one_side_covers() {
+        let white = [1.0, 1.0, 1.0];
+        let a = vec![200u8, 100, 50, 255];
+        let mut rgba = a.clone();
+        DipToColorNode::new(0.5, white, vec![0u8; 4], 1, 1).process_cpu(&mut rgba, 1, 1);
+        for (i, &got) in rgba.iter().enumerate() {
+            assert!(
+                (i32::from(got) - if i == 3 { 128 } else { 139 }).abs() <= 1,
+                "CPU channel {i}: {rgba:?}"
+            );
+        }
+
+        let Some(ctx) = ctx() else {
+            return;
+        };
+        let out = RenderGraph::new(Arc::clone(&ctx))
+            .push(DipToColorNode::new(0.5, white, vec![0u8; 4], 1, 1))
+            .process_gpu(&a, 1, 1)
+            .expect("gpu dip");
+        for (i, &got) in out.iter().enumerate() {
+            assert!(
+                (i32::from(got) - if i == 3 { 128 } else { 139 }).abs() <= 2,
+                "GPU channel {i}: {out:?}"
+            );
         }
     }
 
