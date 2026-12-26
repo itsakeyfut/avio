@@ -17,7 +17,7 @@ macro_rules! full_screen {
     };
 }
 
-pub(crate) const BLEND: &str = full_screen!("hsl_common.wgsl", "blend.wgsl");
+pub(crate) const BLEND: &str = full_screen!("blend.wgsl");
 pub(crate) const CHROMA_KEY: &str = full_screen!("chroma_key.wgsl");
 pub(crate) const COLOR_GRADE: &str = full_screen!("color_grade.wgsl");
 pub(crate) const COLOR_MATRIX: &str = full_screen!("color_matrix.wgsl");
@@ -30,7 +30,7 @@ pub(crate) const FILM_GRAIN: &str = full_screen!("film_grain.wgsl");
 pub(crate) const GAUSSIAN_BLUR: &str = full_screen!("gaussian_blur.wgsl");
 pub(crate) const GLOW_BLEND: &str = full_screen!("glow_blend.wgsl");
 pub(crate) const GLOW_EXTRACT: &str = full_screen!("glow_extract.wgsl");
-pub(crate) const HSL: &str = full_screen!("hsl_common.wgsl", "hsl.wgsl");
+pub(crate) const HSL: &str = full_screen!("hsl.wgsl");
 pub(crate) const LUT: &str = full_screen!("lut.wgsl");
 pub(crate) const MASK: &str = full_screen!("mask.wgsl");
 pub(crate) const MOTION_BLUR: &str = full_screen!("motion_blur.wgsl");
@@ -83,7 +83,7 @@ mod tests {
 
     /// Files under `shaders/` that are composed into other shaders rather than built
     /// on their own, so they are validated as part of those.
-    const PRELUDES: &[&str] = &["fullscreen.wgsl", "hsl_common.wgsl"];
+    const PRELUDES: &[&str] = &["fullscreen.wgsl"];
 
     /// Every shader parses and validates, with no GPU adapter. The GPU tests skip
     /// without one, so before this test a shader that did not validate could pass a
