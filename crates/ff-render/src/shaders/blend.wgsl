@@ -32,7 +32,9 @@ struct BlendUniforms {
     // The `CompositeOp` discriminant, pinned by
     // `composite_op_discriminants_should_match_the_shader_codes`.
     composite: u32,
-    _pad1:     f32,
+    // 1 when the overlay's colour is already multiplied by its alpha
+    // (`FrameLayer::premultiplied`).
+    premultiplied: u32,
     // Premultiplied RGB the formula sees where the canvas is uncovered (`.w`
     // unused). It enters the formula only: the Porter-Duff step below still works
     // on the premultiplied canvas, so alpha stays coverage.
@@ -189,7 +191,14 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let base    = textureSample(tex_base,    tex_sampler, in.uv);
     let overlay = textureSample(tex_overlay, tex_sampler, in.uv);
     let a = base.rgb + u.backdrop.rgb * (1.0 - base.a);
-    let b = overlay.rgb;
+    // A premultiplied overlay is divided back here, in f32, so the rest of the
+    // shader sees straight colour. Colour above the alpha survives for `Normal`,
+    // which only scales it; every other formula is written for [0, 1] (the HSL
+    // ones divide by `max + min`), so for those it is capped at 1. A transparent
+    // pixel carries no colour, so its divisor is irrelevant.
+    let straight = overlay.rgb / max(overlay.a, 1e-6);
+    let limited = select(min(straight, vec3<f32>(1.0)), straight, u.mode == 0u);
+    let b = select(overlay.rgb, limited, u.premultiplied != 0u);
 
     var blend_rgb: vec3<f32>;
     switch u.mode {

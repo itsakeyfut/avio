@@ -310,7 +310,7 @@ impl crate::nodes::RenderNode for BlendModeNode {
         // A standalone blend has no canvas behind its base, so its backdrop is black,
         // which leaves the formula's input exactly `base.rgb`.
         let uniforms =
-            super::blend_uniform_bytes(self.mode, self.composite_op, self.opacity, [0.0; 3]);
+            super::blend_uniform_bytes(self.mode, self.composite_op, self.opacity, false, [0.0; 3]);
         ctx.queue.write_buffer(&pd.uniform_buf, 0, &uniforms);
 
         let base_view = tex_base.create_view(&wgpu::TextureViewDescriptor::default());

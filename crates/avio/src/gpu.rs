@@ -54,6 +54,14 @@ pub trait GpuLayerSource {
     fn composite_op(&self) -> CompositeOp;
     /// Ordered per-clip effect chain.
     fn effects(&self) -> &[FilterStep];
+    /// Whether the frame this layer is paired with is already premultiplied, as a
+    /// composite the GPU compositor produced is, so the compositor divides it back
+    /// itself, in f32 and without clipping colour above the alpha. `false` for a
+    /// decoded frame, which is straight; a source tagged premultiplied says so with
+    /// `FilterStep::Unpremultiply` instead, which clips as the CPU route does.
+    fn premultiplied(&self) -> bool {
+        false
+    }
 }
 
 impl GpuLayerSource for VideoLayer {
@@ -174,6 +182,9 @@ impl<T: GpuLayerSource + ?Sized> GpuLayerSource for &T {
     }
     fn effects(&self) -> &[FilterStep] {
         (**self).effects()
+    }
+    fn premultiplied(&self) -> bool {
+        (**self).premultiplied()
     }
 }
 
@@ -386,6 +397,9 @@ pub struct GpuLayerPlan {
     pub composite_op: RenderCompositeOp,
     /// Per-layer effects applied to the source frame before compositing.
     pub effects: Vec<GpuEffect>,
+    /// Whether the layer's frame is premultiplied ([`GpuLayerSource::premultiplied`]),
+    /// so the compositor divides it back itself (`ff_render::FrameLayer::premultiplied`).
+    pub premultiplied: bool,
 }
 
 /// A whole frame's GPU compositing plan: the output canvas and the z-ordered layers.
@@ -475,6 +489,7 @@ pub fn map_scene<L: GpuLayerSource>(layers: &[L], canvas: (u32, u32), t: Duratio
             blend_mode,
             composite_op,
             effects,
+            premultiplied: layer.premultiplied(),
         });
     }
     GpuMapping::Gpu(GpuScenePlan {
@@ -1178,6 +1193,7 @@ mod tests {
         blend_mode: BlendMode,
         composite_op: CompositeOp,
         effects: Vec<FilterStep>,
+        premultiplied: bool,
     }
 
     impl TestLayer {
@@ -1192,6 +1208,7 @@ mod tests {
                 blend_mode: BlendMode::Normal,
                 composite_op: CompositeOp::Over,
                 effects: Vec::new(),
+                premultiplied: false,
             }
         }
     }
@@ -1223,6 +1240,9 @@ mod tests {
         }
         fn effects(&self) -> &[FilterStep] {
             &self.effects
+        }
+        fn premultiplied(&self) -> bool {
+            self.premultiplied
         }
     }
 
@@ -1952,6 +1972,32 @@ mod tests {
         assert!(matches!(
             plan.layers[0].effects[0],
             GpuEffect::ColorGrade { .. }
+        ));
+    }
+
+    /// A layer says itself whether its frame is premultiplied, and the plan carries
+    /// that to the compositor. A source tagged premultiplied says it with
+    /// `FilterStep::Unpremultiply` instead, which stays the clipping node the CPU route
+    /// matches, sole effect or not (#2099).
+    #[test]
+    fn map_scene_should_carry_premultiplied_from_the_layer_not_from_its_effects() {
+        let mut composited = TestLayer::identity();
+        composited.premultiplied = true;
+        let GpuMapping::Gpu(plan) = map_scene(&[composited], (16, 16), Duration::ZERO) else {
+            panic!("a premultiplied layer must map");
+        };
+        assert!(plan.layers[0].premultiplied);
+        assert!(plan.layers[0].effects.is_empty());
+
+        let mut source = TestLayer::identity();
+        source.effects = vec![FilterStep::Unpremultiply];
+        let GpuMapping::Gpu(plan) = map_scene(&[source], (16, 16), Duration::ZERO) else {
+            panic!("a premultiplied source must map");
+        };
+        assert!(!plan.layers[0].premultiplied);
+        assert!(matches!(
+            plan.layers[0].effects.as_slice(),
+            [GpuEffect::Unpremultiply]
         ));
     }
 

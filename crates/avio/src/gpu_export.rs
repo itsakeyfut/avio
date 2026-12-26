@@ -37,7 +37,7 @@ use ff_render::BlendMode as RenderBlendMode;
 use crate::clip::Clip;
 use crate::derive;
 use crate::error::TimelineError;
-use crate::gpu::{GpuEffect, GpuLayerPlan, GpuMapping, map_scene};
+use crate::gpu::{GpuEffect, GpuLayerPlan, GpuLayerSource, GpuMapping, map_scene};
 use crate::gpu_compositor::GpuCompositor;
 use crate::gpu_transition::{GpuTransition, map_transition};
 use crate::track::Track;
@@ -816,10 +816,6 @@ struct TrackSource<'a> {
     /// The layer handed to the stack composite: [`composited_base_layer`] for the base,
     /// and `cur_layer` itself for every other track. Kept in step with `cur_layer`.
     stack_layer: VideoLayer,
-    /// The base's stack layer for a frame with no partly transparent pixel, which
-    /// needs no un-premultiplying; `None` on every other track. See
-    /// [`Self::layer`].
-    opaque_stack_layer: Option<VideoLayer>,
     /// The incoming clip, open only while a transition window is running.
     inc: Option<(ClipSource, VideoLayer)>,
     node: Option<GpuTransition>,
@@ -852,7 +848,6 @@ impl<'a> TrackSource<'a> {
             clip_idx: 0,
             cur: ClipSource::open(first, frame_rate)?,
             stack_layer: stack_layer_for(is_base, &cur_layer),
-            opaque_stack_layer: is_base.then(|| opaque_base_layer(&cur_layer)),
             cur_layer,
             inc: None,
             node: None,
@@ -863,24 +858,17 @@ impl<'a> TrackSource<'a> {
         }))
     }
 
-    /// The layer `frame`, this track's current content, is placed with in the stack
-    /// composite.
-    ///
-    /// For the base, the un-premultiplying layer only when `frame` has a partly
-    /// transparent pixel. The step is an upload, a pass and a blocking read-back per
-    /// frame, and for an opaque base, the usual case, it would change nothing; a sweep
-    /// over the alpha bytes already on the CPU costs far less than that round trip.
-    fn layer(&self, frame: &VideoFrame) -> &VideoLayer {
-        match &self.opaque_stack_layer {
-            Some(opaque) if !has_partial_alpha(frame) => opaque,
-            _ => &self.stack_layer,
+    /// The layer this track's current content is placed with in the stack composite.
+    fn layer(&self) -> StackLayer<'_> {
+        StackLayer {
+            layer: &self.stack_layer,
+            composited: self.is_base,
         }
     }
 
     /// Recomputes [`Self::stack_layer`] after a cut changed `cur_layer`.
     fn refresh_stack_layer(&mut self) {
         self.stack_layer = stack_layer_for(self.is_base, &self.cur_layer);
-        self.opaque_stack_layer = self.is_base.then(|| opaque_base_layer(&self.cur_layer));
     }
 
     /// Opens the window into the next clip, or reports that the track is finished.
@@ -1052,14 +1040,11 @@ fn stack_layer_for(is_base: bool, cur_layer: &VideoLayer) -> VideoLayer {
 /// See [`stack_layer_for`]: the base's half of that choice.
 fn composited_base_layer(layer: &VideoLayer) -> VideoLayer {
     let mut neutral = layer.clone();
-    // The composited base is premultiplied, and the stack reads a layer as straight
-    // colour and multiplies it by its alpha, so a partly transparent base would be
-    // multiplied twice: opacity 0.5 came out at a quarter (#2090). Dividing it back
-    // first is the node a premultiplied source already uses. It costs an upload, a
-    // pass and a blocking read-back, so a frame without partial alpha skips it
-    // (`TrackSource::layer`). A flag on `FrameLayer` would save the round trip
-    // altogether, at the price of a public field threaded through `GpuLayerSource`.
-    neutral.effects = vec![ff_filter::FilterStep::Unpremultiply];
+    // The composited base is premultiplied; `StackLayer` says so to the compositor,
+    // which divides it back in f32 (#2090, #2099). Not `FilterStep::Unpremultiply`:
+    // that is a source's, and clips colour above the alpha as the CPU route does,
+    // where the base's own composite has to keep it.
+    neutral.effects.clear();
     neutral.opacity = AnimatedValue::Static(1.0);
     neutral.blend_mode = BlendMode::Normal;
     neutral.composite_op = CompositeOp::Over;
@@ -1071,28 +1056,44 @@ fn composited_base_layer(layer: &VideoLayer) -> VideoLayer {
     neutral
 }
 
-/// [`composited_base_layer`] without the un-premultiplying step, for a frame whose
-/// alpha is only 0 or 255, on which the step changes nothing.
-fn opaque_base_layer(layer: &VideoLayer) -> VideoLayer {
-    let mut opaque = composited_base_layer(layer);
-    opaque.effects.clear();
-    opaque
+/// A track's layer in the stack composite, saying whether its frame is the track's
+/// own composite (the base), which is premultiplied, or a decoded frame, which is not.
+struct StackLayer<'a> {
+    layer: &'a VideoLayer,
+    composited: bool,
 }
 
-/// Whether an rgba frame has a pixel whose alpha is strictly between 0 and 255. A
-/// frame in any other format, which no composited base is, counts as having one, so
-/// it keeps the un-premultiplying layer.
-fn has_partial_alpha(frame: &VideoFrame) -> bool {
-    if frame.format() != PixelFormat::Rgba {
-        return true;
+impl GpuLayerSource for StackLayer<'_> {
+    fn opacity(&self) -> &AnimatedValue<f64> {
+        self.layer.opacity()
     }
-    frame.plane(0).is_none_or(|plane| {
-        plane
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .any(|px| px[3] != 0 && px[3] != u8::MAX)
-    })
+    fn x(&self) -> &AnimatedValue<f64> {
+        self.layer.x()
+    }
+    fn y(&self) -> &AnimatedValue<f64> {
+        self.layer.y()
+    }
+    fn scale_x(&self) -> &AnimatedValue<f64> {
+        self.layer.scale_x()
+    }
+    fn scale_y(&self) -> &AnimatedValue<f64> {
+        self.layer.scale_y()
+    }
+    fn rotation(&self) -> &AnimatedValue<f64> {
+        self.layer.rotation()
+    }
+    fn blend_mode(&self) -> BlendMode {
+        self.layer.blend_mode()
+    }
+    fn composite_op(&self) -> CompositeOp {
+        self.layer.composite_op()
+    }
+    fn effects(&self) -> &[ff_filter::FilterStep] {
+        self.layer.effects()
+    }
+    fn premultiplied(&self) -> bool {
+        self.composited
+    }
 }
 
 /// A fully transparent `w` x `h` rgba frame: the stand-in for a track that has ended.
@@ -1186,8 +1187,9 @@ pub(crate) fn drain_video_gpu(
         // Measured on the CPU route: with a 6-frame base under a 15-frame overlay, the
         // base's area goes **black** from frame 6 while the overlay keeps rendering, so
         // letting the canvas show through is exactly right.
-        let mut layers: Vec<(&VideoLayer, VideoFrame)> = Vec::with_capacity(sources.len());
-        for (ts, frame) in sources.iter().zip(pulled) {
+        let stack: Vec<StackLayer<'_>> = sources.iter().map(TrackSource::layer).collect();
+        let mut layers: Vec<(&StackLayer<'_>, VideoFrame)> = Vec::with_capacity(sources.len());
+        for ((ts, layer), frame) in sources.iter().zip(&stack).zip(pulled) {
             // A track that has produced nothing yet has no shape of its own to stand in
             // with, so it stands in at canvas size. Dropping it instead would shrink the
             // vector and shift every track above it down a slot, which is exactly the
@@ -1198,7 +1200,7 @@ pub(crate) fn drain_video_gpu(
                 let (w, h) = ts.last_dims.unwrap_or(canvas);
                 transparent_frame(w, h)?
             };
-            layers.push((ts.layer(&frame), frame));
+            layers.push((layer, frame));
         }
         // Each track already composited its own content to the canvas, so a lone track
         // is finished and needs no second pass -- that keeps the single-track export at
@@ -1307,20 +1309,6 @@ mod tests {
 
     use super::*;
     use crate::{Clip, Timeline};
-
-    /// The base skips its un-premultiplying pass only on a frame that has no partly
-    /// transparent pixel; one such pixel anywhere is enough to keep it.
-    #[test]
-    fn has_partial_alpha_should_hold_only_for_an_alpha_strictly_between_0_and_255() {
-        let frame = |alphas: &[u8]| {
-            let rgba: Vec<u8> = alphas.iter().flat_map(|&a| [10, 20, 30, a]).collect();
-            VideoFrame::from_rgba(u32::try_from(alphas.len()).unwrap(), 1, rgba).unwrap()
-        };
-        assert!(!has_partial_alpha(&frame(&[255, 255, 255, 255])));
-        assert!(!has_partial_alpha(&frame(&[0, 255, 0, 255])));
-        assert!(has_partial_alpha(&frame(&[255, 255, 128, 255])));
-        assert!(has_partial_alpha(&frame(&[0, 0, 0, 1])));
-    }
 
     /// A canvas-sized (square) single hard-cut file-source track is the shape the GPU
     /// export handles; the structural checks accept it (the probe is exercised e2e).
