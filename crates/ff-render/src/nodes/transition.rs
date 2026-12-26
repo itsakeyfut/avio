@@ -14,9 +14,10 @@ fn lerp_u8(a: f32, b: f32, t: f32) -> u8 {
     (a + (b - a) * t + 0.5).clamp(0.0, 255.0) as u8
 }
 
-/// Luma 255 expanded out of limited range, `(255 - 16) / 219`: the most the CPU route's
-/// division by coverage lets a dipped channel reach, relative to that coverage. Mirrors
-/// `PLANE_MAX` in `dip.wgsl`.
+/// Luma 0 and 255 expanded out of limited range, `-16 / 219` and `(255 - 16) / 219`:
+/// the range the CPU route's division by coverage holds a dipped luma to, relative to
+/// that coverage. Mirrors `PLANE_MIN` / `PLANE_MAX` in `dip.wgsl`.
+const DIP_PLANE_MIN: f32 = -16.0 / 219.0;
 const DIP_PLANE_MAX: f32 = 239.0 / 219.0;
 
 /// `FFmpeg`'s fixed dip phase (`vf_xfade.c`, `FADEBLACK_TRANSITION`): the fraction of
@@ -352,15 +353,20 @@ impl RenderNodeCpu for DipToColorNode {
             .iter_mut()
             .zip(self.to_rgba.as_chunks::<4>().0)
         {
-            // The mix with the colour unscaled, capped at the sides' faded coverage
-            // times `DIP_PLANE_MAX`, at that coverage; see `dip.wgsl`.
+            // The mix with the colour unscaled, its BT.709 luma clamped to the faded
+            // coverage times the plane's range, at that coverage; see `dip.wgsl`.
             let cov = f32::from(px[3]) * g + f32::from(b[3]) * (1.0 - g);
-            for c in 0..3 {
+            let mut mixed = [0.0f32; 3];
+            for (c, m) in mixed.iter_mut().enumerate() {
                 let leaving = f32::from(px[c]) * s1 + colour[c] * (1.0 - s1);
                 let arriving = colour[c] * s2 + f32::from(b[c]) * (1.0 - s2);
                 // `leaving * g + arriving * (1 - g)` -- FFmpeg's outer `mix`.
-                let mixed = arriving + (leaving - arriving) * g;
-                px[c] = lerp_u8(mixed.min(cov * DIP_PLANE_MAX), 0.0, 0.0);
+                *m = arriving + (leaving - arriving) * g;
+            }
+            let y = 0.2126 * mixed[0] + 0.7152 * mixed[1] + 0.0722 * mixed[2];
+            let held = y.clamp(cov * DIP_PLANE_MIN, cov * DIP_PLANE_MAX);
+            for (c, m) in mixed.iter().enumerate() {
+                px[c] = lerp_u8(m + held - y, 0.0, 0.0);
             }
             px[3] = lerp_u8(cov, 0.0, 0.0);
         }
@@ -1228,6 +1234,40 @@ mod gpu_tests {
             assert!(
                 (i32::from(got) - if i == 3 { 128 } else { 139 }).abs() <= 2,
                 "GPU channel {i}: {out:?}"
+            );
+        }
+    }
+
+    /// Where only the incoming side covers, its colour is still in the mix, and the
+    /// CPU route holds only the luma: the chroma survives. At progress 0.5 dipping to
+    /// white into (200, 100, 50) the mix is about (251, 217, 200), whose luma the
+    /// coverage of 127.5 holds at 139 by taking 84 off every channel. Capping each
+    /// channel instead would have given grey (139, 139, 139).
+    #[test]
+    fn dip_should_hold_the_luma_and_keep_the_chroma_where_the_incoming_side_covers() {
+        let white = [1.0, 1.0, 1.0];
+        let b = vec![200u8, 100, 50, 255];
+        let want = [167i32, 133, 116, 128];
+        let mut rgba = vec![0u8; 4];
+        DipToColorNode::new(0.5, white, b.clone(), 1, 1).process_cpu(&mut rgba, 1, 1);
+        for (c, &got) in rgba.iter().enumerate() {
+            assert!(
+                (i32::from(got) - want[c]).abs() <= 1,
+                "CPU channel {c}: {rgba:?}"
+            );
+        }
+
+        let Some(ctx) = ctx() else {
+            return;
+        };
+        let out = RenderGraph::new(Arc::clone(&ctx))
+            .push(DipToColorNode::new(0.5, white, b, 1, 1))
+            .process_gpu(&[0u8; 4], 1, 1)
+            .expect("gpu dip");
+        for (c, &got) in out.iter().enumerate() {
+            assert!(
+                (i32::from(got) - want[c]).abs() <= 2,
+                "GPU channel {c}: {out:?}"
             );
         }
     }
