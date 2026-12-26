@@ -47,17 +47,24 @@ pub(crate) enum MasterClock {
     /// The position the runner last set. Reads back exactly that until the
     /// runner advances or resets it, so a frame is never early or late and the
     /// pacing loop neither sleeps nor drops.
+    ///
+    /// Only the scene runner builds one, so it exists only with the `timeline`
+    /// feature; without it the variant and its methods would be dead code in a
+    /// build of this crate alone.
+    #[cfg(feature = "timeline")]
     Stepped { pts: Duration },
 }
 
 impl MasterClock {
     /// Whether this is the runner-driven [`Stepped`](Self::Stepped) clock.
+    #[cfg(feature = "timeline")]
     pub(crate) fn is_stepped(&self) -> bool {
         matches!(self, Self::Stepped { .. })
     }
 
     /// Move a [`Stepped`](Self::Stepped) clock forward by `by`. No-op for the
     /// clocks that advance on their own.
+    #[cfg(feature = "timeline")]
     pub(crate) fn advance(&mut self, by: Duration) {
         if let Self::Stepped { pts } = self {
             *pts += by;
@@ -114,6 +121,7 @@ impl MasterClock {
                 base_pts,
                 rate,
             } => *base_pts + started_at.elapsed().mul_f64(*rate),
+            #[cfg(feature = "timeline")]
             Self::Stepped { pts } => *pts,
         }
     }
@@ -131,7 +139,9 @@ impl MasterClock {
     ///   clock reference is available.
     pub(crate) fn should_sync(&self) -> bool {
         match self {
-            Self::System { .. } | Self::Stepped { .. } => true,
+            Self::System { .. } => true,
+            #[cfg(feature = "timeline")]
+            Self::Stepped { .. } => true,
             Self::Audio {
                 samples_consumed,
                 samples_base,
@@ -200,6 +210,7 @@ impl MasterClock {
             return;
         }
         match self {
+            #[cfg(feature = "timeline")]
             Self::Stepped { .. } => {}
             Self::Audio {
                 samples_consumed,
@@ -271,6 +282,7 @@ impl MasterClock {
                 *started_at = Instant::now();
                 *base_pts = base;
             }
+            #[cfg(feature = "timeline")]
             Self::Stepped { pts } => *pts = base,
             Self::Audio {
                 samples_consumed,
@@ -295,6 +307,7 @@ mod tests {
     use super::*;
     use std::thread;
 
+    #[cfg(feature = "timeline")]
     #[test]
     fn master_clock_stepped_should_only_move_on_advance_and_reset() {
         let mut clock = MasterClock::Stepped {
@@ -311,6 +324,7 @@ mod tests {
         assert_eq!(clock.audio_samples_snapshot(), 0);
     }
 
+    #[cfg(feature = "timeline")]
     #[test]
     fn master_clock_stepped_should_ignore_set_rate() {
         let mut clock = MasterClock::Stepped {
@@ -326,6 +340,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "timeline")]
     #[test]
     fn master_clock_advance_should_be_a_no_op_for_a_system_clock() {
         let mut clock = MasterClock::System {
