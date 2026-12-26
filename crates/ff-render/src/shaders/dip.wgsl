@@ -46,9 +46,15 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let phase = 0.2;
     let s1 = smoothstep(1.0 - phase, 1.0, g);
     let s2 = smoothstep(phase, 1.0, g);
-    let bg = vec4<f32>(u.color.rgb, 1.0);
     let a = textureSample(tex_a, samp, in.uv);
     let b = textureSample(tex_b, samp, in.uv);
+    // The dip colour covers only what the two sides cover, faded between them, so a
+    // pixel neither side drew stays transparent and whatever is behind the canvas
+    // shows through it. An opaque dip colour would paint over that region on this
+    // route alone: the CPU route takes the dip's alpha from a plain fade of the two
+    // sides' alphas. Where both sides are opaque `cov` is 1 and nothing changes.
+    let cov = a.a * g + b.a * (1.0 - g);
+    let bg = vec4<f32>(u.color.rgb, 1.0) * cov;
     let leaving  = a * s1 + bg * (1.0 - s1);
     let arriving = bg * s2 + b * (1.0 - s2);
     return leaving * g + arriving * (1.0 - g);
