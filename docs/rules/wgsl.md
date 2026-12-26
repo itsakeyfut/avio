@@ -20,9 +20,12 @@
   - `fullscreen.wgsl` is the full-screen vertex stage (`VertexOutput`, `vs_main`), composed into
     every shader. A shader whose vertex stage needs anything else keeps its own and is not composed
     with it.
-  - `hsl_common.wgsl` is the RGB <-> HSL conversion, composed into `blend` and `hsl`.
-- A new shader gets a `const` in `shaders.rs`, and a new prelude goes in that file's `PRELUDES`
-  list; a test fails on a `.wgsl` file named by neither.
+  - Two functions with the same name are not the same function: share one only when the
+    copies are the same arithmetic in `f32`, since algebraically equal expressions round
+    differently. `blend.wgsl` and `hsl.wgsl` keep separate HSL conversions for that reason
+    (#2094).
+- A new shader gets a line in the `shaders!` list in `shaders.rs`, and a new prelude goes in that
+  file's `PRELUDES` list; a test fails on a `.wgsl` file named by neither.
 - Every composed shader is parsed and validated with naga in a unit test
   (`every_shader_should_parse_and_validate_without_a_gpu`), so a shader error fails a CI leg that
   has no GPU adapter. That test cannot see the interface between the stages, nor the bind group
