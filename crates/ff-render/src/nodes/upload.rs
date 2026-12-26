@@ -397,14 +397,14 @@ impl YuvUploadNode {
                         wgpu::TextureFormat::R8Unorm,
                         wgpu::TextureFormat::Rgba8Unorm,
                         wgpu::TextureSampleType::Float { filterable: false },
-                        include_str!("../shaders/yuv_upload.wgsl"),
+                        crate::shaders::YUV_UPLOAD,
                     ),
                     PlaneLayout::Planar10 => (
                         wgpu::TextureFormat::R16Uint,
                         wgpu::TextureFormat::R16Uint,
                         wgpu::TextureFormat::Rgba16Float,
                         wgpu::TextureSampleType::Uint,
-                        include_str!("../shaders/yuv_upload_10bit.wgsl"),
+                        crate::shaders::YUV_UPLOAD_10BIT,
                     ),
                     PlaneLayout::SemiPlanar10 => (
                         wgpu::TextureFormat::R16Uint,
@@ -412,7 +412,7 @@ impl YuvUploadNode {
                         wgpu::TextureFormat::Rg16Uint,
                         wgpu::TextureFormat::Rgba16Float,
                         wgpu::TextureSampleType::Uint,
-                        include_str!("../shaders/p010_upload.wgsl"),
+                        crate::shaders::P010_UPLOAD,
                     ),
                 };
             let planar = self.layout != PlaneLayout::SemiPlanar10;

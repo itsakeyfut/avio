@@ -80,7 +80,7 @@ impl OverlayNode {
 
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Overlay shader"),
-                source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/overlay.wgsl").into()),
+                source: wgpu::ShaderSource::Wgsl(crate::shaders::OVERLAY.into()),
             });
 
             // binding 0: base, 1: overlay, 2: sampler

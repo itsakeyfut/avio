@@ -170,7 +170,7 @@ fn create_extract_pipeline(ctx: &crate::context::RenderContext, threshold: f32) 
     let device = &ctx.device;
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("Glow extract shader"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/glow_extract.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(crate::shaders::GLOW_EXTRACT.into()),
     });
     let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("Glow extract BGL"),
@@ -193,7 +193,7 @@ fn create_blend_pipeline(ctx: &crate::context::RenderContext, intensity: f32) ->
     let device = &ctx.device;
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("Glow blend shader"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/glow_blend.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(crate::shaders::GLOW_BLEND.into()),
     });
     let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("Glow blend BGL"),

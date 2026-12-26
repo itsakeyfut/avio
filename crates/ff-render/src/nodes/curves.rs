@@ -242,7 +242,7 @@ impl CurvesNode {
 
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Curves shader"),
-                source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/curves.wgsl").into()),
+                source: wgpu::ShaderSource::Wgsl(crate::shaders::CURVES.into()),
             });
             let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("Curves BGL"),

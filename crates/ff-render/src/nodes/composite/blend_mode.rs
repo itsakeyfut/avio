@@ -256,7 +256,7 @@ impl BlendModeNode {
             let device = &ctx.device;
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Blend shader"),
-                source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/blend.wgsl").into()),
+                source: wgpu::ShaderSource::Wgsl(crate::shaders::BLEND.into()),
             });
             let bgl = two_tex_sampler_uniform_bgl(device, "Blend");
             let render_pipeline = fullscreen_pipeline(device, &shader, "Blend", &bgl);

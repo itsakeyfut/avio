@@ -73,7 +73,7 @@ impl CrossfadeNode {
 
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Crossfade shader"),
-                source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/crossfade.wgsl").into()),
+                source: wgpu::ShaderSource::Wgsl(crate::shaders::CROSSFADE.into()),
             });
 
             // binding 0: tex_from, 1: tex_to, 2: sampler, 3: uniforms

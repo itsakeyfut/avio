@@ -90,9 +90,7 @@ impl ColorWheelsNode {
             let device = &ctx.device;
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("ColorWheels shader"),
-                source: wgpu::ShaderSource::Wgsl(
-                    include_str!("../shaders/color_wheels.wgsl").into(),
-                ),
+                source: wgpu::ShaderSource::Wgsl(crate::shaders::COLOR_WHEELS.into()),
             });
             let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("ColorWheels BGL"),

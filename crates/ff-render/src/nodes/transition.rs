@@ -679,7 +679,7 @@ impl super::RenderNode for WipeTransitionNode {
             log::warn!("WipeTransitionNode::process called with no outputs");
             return;
         };
-        let pd = cached_pipeline(ctx, "Wipe", include_str!("../shaders/wipe.wgsl"), 16, false);
+        let pd = cached_pipeline(ctx, "Wipe", crate::shaders::WIPE, 16, false);
         ctx.queue.write_buffer(
             &pd.uniform_buf,
             0,
@@ -712,13 +712,7 @@ impl super::RenderNode for FadeTransitionNode {
         };
         // `crossfade.wgsl` is this node's shader: same binding layout as the other
         // transitions, and its one `f32` uniform is `progress` (see the type docs).
-        let pd = cached_pipeline(
-            ctx,
-            "Fade",
-            include_str!("../shaders/crossfade.wgsl"),
-            16,
-            false,
-        );
+        let pd = cached_pipeline(ctx, "Fade", crate::shaders::CROSSFADE, 16, false);
         ctx.queue.write_buffer(
             &pd.uniform_buf,
             0,
@@ -751,13 +745,7 @@ impl super::RenderNode for DissolveTransitionNode {
         };
         // The only transition that binds a third texture, so the only one that asks
         // `build_pipeline` for the mask entry.
-        let pd = cached_pipeline(
-            ctx,
-            "Dissolve",
-            include_str!("../shaders/dissolve.wgsl"),
-            16,
-            true,
-        );
+        let pd = cached_pipeline(ctx, "Dissolve", crate::shaders::DISSOLVE, 16, true);
         let to_tex = upload_frame(ctx, &self.to_rgba, self.to_width, self.to_height);
         let mask_tex = upload_frame(ctx, &self.mask, self.to_width, self.to_height);
         run_pass(
@@ -792,7 +780,7 @@ impl super::RenderNode for DipToColorNode {
             log::warn!("DipToColorNode::process called with no outputs");
             return;
         };
-        let pd = cached_pipeline(ctx, "Dip", include_str!("../shaders/dip.wgsl"), 32, false);
+        let pd = cached_pipeline(ctx, "Dip", crate::shaders::DIP, 32, false);
         ctx.queue.write_buffer(
             &pd.uniform_buf,
             0,

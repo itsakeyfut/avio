@@ -98,9 +98,7 @@ impl ColorGradeNode {
 
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("ColorGrade shader"),
-                source: wgpu::ShaderSource::Wgsl(
-                    include_str!("../shaders/color_grade.wgsl").into(),
-                ),
+                source: wgpu::ShaderSource::Wgsl(crate::shaders::COLOR_GRADE.into()),
             });
 
             let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {

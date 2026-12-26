@@ -40,6 +40,8 @@ optional  = true
 
 [dev-dependencies]
 futures = { workspace = true }
+# Validates every shader without a GPU. The version wgpu pins, so the lock keeps one naga.
+naga    = { version = "31", features = ["wgsl-in"] }
 
 [[test]]
 name = "gpu_nodes"

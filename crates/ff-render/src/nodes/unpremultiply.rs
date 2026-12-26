@@ -51,9 +51,7 @@ impl UnpremultiplyNode {
 
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Unpremultiply shader"),
-                source: wgpu::ShaderSource::Wgsl(
-                    include_str!("../shaders/unpremultiply.wgsl").into(),
-                ),
+                source: wgpu::ShaderSource::Wgsl(crate::shaders::UNPREMULTIPLY.into()),
             });
 
             let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {

@@ -21,7 +21,7 @@ fn create_mask_pipeline(ctx: &crate::context::RenderContext) -> MaskPipeline {
     let device = &ctx.device;
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("Mask shader"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/mask.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(crate::shaders::MASK.into()),
     });
     let bgl = two_tex_sampler_uniform_bgl(device, "Mask");
     let render_pipeline = fullscreen_pipeline(device, &shader, "Mask", &bgl);

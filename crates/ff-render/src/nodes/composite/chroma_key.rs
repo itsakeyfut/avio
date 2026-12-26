@@ -89,9 +89,7 @@ impl ChromaKeyNode {
             let device = &ctx.device;
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("ChromaKey shader"),
-                source: wgpu::ShaderSource::Wgsl(
-                    include_str!("../../shaders/chroma_key.wgsl").into(),
-                ),
+                source: wgpu::ShaderSource::Wgsl(crate::shaders::CHROMA_KEY.into()),
             });
             let bgl = one_tex_sampler_uniform_bgl(device, "ChromaKey");
             let render_pipeline = fullscreen_pipeline(device, &shader, "ChromaKey", &bgl);

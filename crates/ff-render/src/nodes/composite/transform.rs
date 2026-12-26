@@ -64,9 +64,7 @@ impl TransformNode {
             let device = &ctx.device;
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Transform shader"),
-                source: wgpu::ShaderSource::Wgsl(
-                    include_str!("../../shaders/transform.wgsl").into(),
-                ),
+                source: wgpu::ShaderSource::Wgsl(crate::shaders::TRANSFORM.into()),
             });
             let bgl = one_tex_sampler_uniform_bgl(device, "Transform");
             let render_pipeline = fullscreen_pipeline(device, &shader, "Transform", &bgl);
