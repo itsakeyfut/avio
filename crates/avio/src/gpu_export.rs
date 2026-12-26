@@ -816,10 +816,6 @@ struct TrackSource<'a> {
     /// The layer handed to the stack composite: [`composited_base_layer`] for the base,
     /// and `cur_layer` itself for every other track. Kept in step with `cur_layer`.
     stack_layer: VideoLayer,
-    /// The base's stack layer for a frame with no partly transparent pixel, which
-    /// needs no un-premultiplying; `None` on every other track. See
-    /// [`Self::layer`].
-    opaque_stack_layer: Option<VideoLayer>,
     /// The incoming clip, open only while a transition window is running.
     inc: Option<(ClipSource, VideoLayer)>,
     node: Option<GpuTransition>,
@@ -852,7 +848,6 @@ impl<'a> TrackSource<'a> {
             clip_idx: 0,
             cur: ClipSource::open(first, frame_rate)?,
             stack_layer: stack_layer_for(is_base, &cur_layer),
-            opaque_stack_layer: is_base.then(|| opaque_base_layer(&cur_layer)),
             cur_layer,
             inc: None,
             node: None,
@@ -863,24 +858,14 @@ impl<'a> TrackSource<'a> {
         }))
     }
 
-    /// The layer `frame`, this track's current content, is placed with in the stack
-    /// composite.
-    ///
-    /// For the base, the un-premultiplying layer only when `frame` has a partly
-    /// transparent pixel. The step is an upload, a pass and a blocking read-back per
-    /// frame, and for an opaque base, the usual case, it would change nothing; a sweep
-    /// over the alpha bytes already on the CPU costs far less than that round trip.
-    fn layer(&self, frame: &VideoFrame) -> &VideoLayer {
-        match &self.opaque_stack_layer {
-            Some(opaque) if !has_partial_alpha(frame) => opaque,
-            _ => &self.stack_layer,
-        }
+    /// The layer this track's current content is placed with in the stack composite.
+    fn layer(&self) -> &VideoLayer {
+        &self.stack_layer
     }
 
     /// Recomputes [`Self::stack_layer`] after a cut changed `cur_layer`.
     fn refresh_stack_layer(&mut self) {
         self.stack_layer = stack_layer_for(self.is_base, &self.cur_layer);
-        self.opaque_stack_layer = self.is_base.then(|| opaque_base_layer(&self.cur_layer));
     }
 
     /// Opens the window into the next clip, or reports that the track is finished.
@@ -1055,10 +1040,9 @@ fn composited_base_layer(layer: &VideoLayer) -> VideoLayer {
     // The composited base is premultiplied, and the stack reads a layer as straight
     // colour and multiplies it by its alpha, so a partly transparent base would be
     // multiplied twice: opacity 0.5 came out at a quarter (#2090). Dividing it back
-    // first is the node a premultiplied source already uses. It costs an upload, a
-    // pass and a blocking read-back, so a frame without partial alpha skips it
-    // (`TrackSource::layer`). A flag on `FrameLayer` would save the round trip
-    // altogether, at the price of a public field threaded through `GpuLayerSource`.
+    // first is the step a premultiplied source already carries; as the layer's only
+    // effect, `map_scene` turns it into a premultiplied input the compositor divides
+    // in f32, with no pass of its own (#2099).
     neutral.effects = vec![ff_filter::FilterStep::Unpremultiply];
     neutral.opacity = AnimatedValue::Static(1.0);
     neutral.blend_mode = BlendMode::Normal;
@@ -1069,30 +1053,6 @@ fn composited_base_layer(layer: &VideoLayer) -> VideoLayer {
     neutral.scale_y = AnimatedValue::Static(1.0);
     neutral.rotation = AnimatedValue::Static(0.0);
     neutral
-}
-
-/// [`composited_base_layer`] without the un-premultiplying step, for a frame whose
-/// alpha is only 0 or 255, on which the step changes nothing.
-fn opaque_base_layer(layer: &VideoLayer) -> VideoLayer {
-    let mut opaque = composited_base_layer(layer);
-    opaque.effects.clear();
-    opaque
-}
-
-/// Whether an rgba frame has a pixel whose alpha is strictly between 0 and 255. A
-/// frame in any other format, which no composited base is, counts as having one, so
-/// it keeps the un-premultiplying layer.
-fn has_partial_alpha(frame: &VideoFrame) -> bool {
-    if frame.format() != PixelFormat::Rgba {
-        return true;
-    }
-    frame.plane(0).is_none_or(|plane| {
-        plane
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .any(|px| px[3] != 0 && px[3] != u8::MAX)
-    })
 }
 
 /// A fully transparent `w` x `h` rgba frame: the stand-in for a track that has ended.
@@ -1198,7 +1158,7 @@ pub(crate) fn drain_video_gpu(
                 let (w, h) = ts.last_dims.unwrap_or(canvas);
                 transparent_frame(w, h)?
             };
-            layers.push((ts.layer(&frame), frame));
+            layers.push((ts.layer(), frame));
         }
         // Each track already composited its own content to the canvas, so a lone track
         // is finished and needs no second pass -- that keeps the single-track export at
@@ -1307,20 +1267,6 @@ mod tests {
 
     use super::*;
     use crate::{Clip, Timeline};
-
-    /// The base skips its un-premultiplying pass only on a frame that has no partly
-    /// transparent pixel; one such pixel anywhere is enough to keep it.
-    #[test]
-    fn has_partial_alpha_should_hold_only_for_an_alpha_strictly_between_0_and_255() {
-        let frame = |alphas: &[u8]| {
-            let rgba: Vec<u8> = alphas.iter().flat_map(|&a| [10, 20, 30, a]).collect();
-            VideoFrame::from_rgba(u32::try_from(alphas.len()).unwrap(), 1, rgba).unwrap()
-        };
-        assert!(!has_partial_alpha(&frame(&[255, 255, 255, 255])));
-        assert!(!has_partial_alpha(&frame(&[0, 255, 0, 255])));
-        assert!(has_partial_alpha(&frame(&[255, 255, 128, 255])));
-        assert!(has_partial_alpha(&frame(&[0, 0, 0, 1])));
-    }
 
     /// A canvas-sized (square) single hard-cut file-source track is the shape the GPU
     /// export handles; the structural checks accept it (the probe is exercised e2e).

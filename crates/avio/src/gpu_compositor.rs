@@ -582,7 +582,7 @@ fn assemble(
                 composite_op: lp.composite_op,
                 opacity: lp.opacity,
                 z_order: lp.z_order,
-                premultiplied: false,
+                premultiplied: lp.premultiplied,
             })
             .collect(),
     )
