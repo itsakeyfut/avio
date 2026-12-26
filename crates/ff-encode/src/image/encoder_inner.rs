@@ -384,7 +384,10 @@ fn codec_fallback_format(codec_id: AVCodecID) -> Option<&'static str> {
     if codec_id == AVCodecID_AV_CODEC_ID_MJPEG {
         Some("mjpeg")
     } else if codec_id == AVCodecID_AV_CODEC_ID_PNG {
-        Some("apng")
+        // Not "apng": that muxer takes only an APNG stream and refuses a PNG one
+        // with EINVAL, so every PNG encode failed (#2053). `image2pipe` writes the
+        // one packet as it is, with no filename pattern to satisfy.
+        Some("image2pipe")
     } else if codec_id == AVCodecID_AV_CODEC_ID_TIFF {
         Some("tiff")
     } else if codec_id == AVCodecID_AV_CODEC_ID_WEBP {
@@ -400,7 +403,9 @@ fn preferred_pix_fmt(codec_id: AVCodecID) -> AVPixelFormat {
         // Use YUV420P + AVCOL_RANGE_JPEG (set in open()) instead of the
         // deprecated YUVJ420P alias to avoid "deprecated pixel format" warnings.
         x if x == AVCodecID_AV_CODEC_ID_MJPEG => AVPixelFormat_AV_PIX_FMT_YUV420P,
-        x if x == AVCodecID_AV_CODEC_ID_PNG => AVPixelFormat_AV_PIX_FMT_RGB24,
+        // RGBA so a frame's alpha survives; an opaque frame gets a constant alpha
+        // plane, which PNG's filters compress to almost nothing.
+        x if x == AVCodecID_AV_CODEC_ID_PNG => ff_sys::AVPixelFormat_AV_PIX_FMT_RGBA,
         x if x == AVCodecID_AV_CODEC_ID_BMP => AVPixelFormat_AV_PIX_FMT_BGR24,
         x if x == AVCodecID_AV_CODEC_ID_TIFF => AVPixelFormat_AV_PIX_FMT_RGB24,
         x if x == AVCodecID_AV_CODEC_ID_WEBP => AVPixelFormat_AV_PIX_FMT_YUV420P,
@@ -582,10 +587,10 @@ mod tests {
     }
 
     #[test]
-    fn preferred_pix_fmt_png_should_return_rgb24() {
+    fn preferred_pix_fmt_png_should_return_rgba() {
         assert_eq!(
             preferred_pix_fmt(AVCodecID_AV_CODEC_ID_PNG),
-            AVPixelFormat_AV_PIX_FMT_RGB24
+            ff_sys::AVPixelFormat_AV_PIX_FMT_RGBA
         );
     }
 

@@ -68,7 +68,7 @@ impl ImageEncoderBuilder {
     /// Override the output pixel format.
     ///
     /// If not set, a codec-native default is used (e.g. `YUVJ420P` for JPEG,
-    /// `RGB24` for PNG). Setting an incompatible format may cause encoding to
+    /// `RGBA` for PNG, so alpha is kept). Setting an incompatible format may cause encoding to
     /// fail with an `FFmpeg` error.
     #[must_use]
     pub fn pixel_format(mut self, fmt: PixelFormat) -> Self {
