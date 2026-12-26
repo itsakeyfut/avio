@@ -202,6 +202,34 @@ fn a_document_written_before_the_tempo_existed_should_load_without_one() {
     assert_eq!(loaded.canvas_width(), 640);
 }
 
+/// `v2.json` predates the background colour (#1783), so it must load with none, which
+/// is what keeps an old project rendering on black as it always did.
+#[test]
+fn a_document_written_before_the_background_existed_should_load_without_one() {
+    let loaded = Project::from_json_str(&fixture("v2.json"))
+        .expect("a version 2 document still loads after the background was added")
+        .into_timeline();
+    assert_eq!(loaded.background(), None);
+    assert_eq!(loaded.canvas_width(), 640);
+}
+
+/// A background set on a project comes back from saving and loading it.
+#[test]
+fn a_background_should_survive_saving_and_loading() {
+    let before = Timeline::builder()
+        .canvas(640, 360)
+        .frame_rate(30.into())
+        .background(Color::rgb(30, 120, 200))
+        .video_track(vec![Clip::new("input.mp4").trim(Duration::ZERO, s(2.0))])
+        .build()
+        .expect("a timeline whose clip is never opened still builds");
+    let text = Project::new(before).to_json_string().expect("serialises");
+    let after = Project::from_json_str(&text)
+        .expect("deserialises")
+        .into_timeline();
+    assert_eq!(after.background(), Some(Color::rgb(30, 120, 200)));
+}
+
 /// The promise this change exists for, end to end: a project authored at a broadcast rate
 /// is written and read back holding that exact ratio.
 ///

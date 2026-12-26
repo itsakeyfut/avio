@@ -16,7 +16,7 @@ use ff_filter::{
     VideoLayer,
 };
 use ff_format::{
-    AudioFrame, Beats, ChannelLayout, Rational, Tempo, Timecode, TimecodeError, Timestamp,
+    AudioFrame, Beats, ChannelLayout, Color, Rational, Tempo, Timecode, TimecodeError, Timestamp,
 };
 
 use crate::clip::Clip;
@@ -97,6 +97,13 @@ pub struct Timeline {
     /// `a_document_written_before_the_tempo_existed_should_load_without_one` passes with
     /// and without it, which is how this was established (#1914).
     pub(crate) tempo: Option<Tempo>,
+    /// The colour behind every track, where nothing is drawn; `None` is black.
+    ///
+    /// It is also what a blend mode reads where nothing lies beneath its layer: a
+    /// `Multiply` layer over an empty region renders as the layer times this colour on
+    /// both export routes (#1783). An `Option` for the reason `tempo` is one: a project
+    /// written before the field existed loads as `None`, which renders as it always did.
+    pub(crate) background: Option<Color>,
     /// `video_tracks[track_idx].clips[clip_idx]`; track 0 = bottom layer.
     pub(crate) video_tracks: Vec<Track>,
     pub(crate) audio_tracks: Vec<Track>,
@@ -238,6 +245,13 @@ impl Timeline {
     #[must_use]
     pub const fn tempo(&self) -> Option<Tempo> {
         self.tempo
+    }
+
+    /// The colour behind every track, or `None` for black. See
+    /// [`TimelineBuilder::background`].
+    #[must_use]
+    pub const fn background(&self) -> Option<Color> {
+        self.background
     }
 
     /// Where `beat` falls on the timeline, or `None` when there is no tempo.
@@ -580,6 +594,12 @@ impl Timeline {
         force_cpu: bool,
     ) -> Result<(), TimelineError> {
         let output = output.as_ref();
+        // `build` refuses this, but a project file is read without the builder.
+        if let Some(color) = self.background
+            && color.a != u8::MAX
+        {
+            return Err(TimelineError::TranslucentBackground { color });
+        }
 
         // Compute total expected video frame count from clips with known durations.
         // `None` when any clip runs to end-of-file (out_point not set).
@@ -608,6 +628,7 @@ impl Timeline {
             canvas_explicit: _,
             frame_rate,
             tempo: _,
+            background,
             mut video_tracks,
             mut audio_tracks,
             next_clip_id: _,
@@ -849,6 +870,13 @@ impl Timeline {
             // the encoder uses below. A hardcoded mismatch stretches the video
             // relative to the audio for non-30fps timelines.
             let mut composer = MultiTrackComposer::new(canvas_width, canvas_height).frame_rate(fps);
+            if let Some(c) = background {
+                composer = composer.background(ff_filter::Rgb {
+                    r: f32::from(c.r) / 255.0,
+                    g: f32::from(c.g) / 255.0,
+                    b: f32::from(c.b) / 255.0,
+                });
+            }
             // Inactive tracks (disabled, muted, or shadowed by a solo elsewhere in
             // this list) contribute no layers. The enumerate index is preserved so
             // the per-track cross-fade offset bookkeeping (`prev_end_by_track`)
@@ -1100,6 +1128,7 @@ impl Timeline {
                 start,
                 total_frames,
                 composition_end,
+                background,
             )?;
         } else if let Some(vgraph) = video_graph {
             log::info!("export compositor path=cpu");
@@ -2085,6 +2114,7 @@ pub struct TimelineBuilder {
     canvas_height: Option<u32>,
     frame_rate: Option<Rational>,
     tempo: Option<Tempo>,
+    background: Option<Color>,
     video_tracks: Vec<Track>,
     audio_tracks: Vec<Track>,
     /// See [`TimelineBuilder::lavfi_overlay`].
@@ -2107,6 +2137,7 @@ impl TimelineBuilder {
             canvas_height: None,
             frame_rate: None,
             tempo: None,
+            background: None,
             video_tracks: Vec::new(),
             audio_tracks: Vec::new(),
             lavfi_overlay: None,
@@ -2120,6 +2151,33 @@ impl TimelineBuilder {
         Self {
             canvas_width: Some(width),
             canvas_height: Some(height),
+            ..self
+        }
+    }
+
+    /// Sets the colour behind every track, shown wherever no clip draws: around a
+    /// source smaller than the canvas, and where a clip is moved or scaled away. Unset,
+    /// it is black.
+    ///
+    /// Two fills are not the background yet and stay black: the corners a rotated clip
+    /// leaves inside its own frame, and the bars [`FitMode::Fit`](crate::FitMode::Fit)
+    /// pads a clip with.
+    ///
+    /// A blend mode reads it too. Where nothing lies beneath a layer, the layer blends
+    /// against this colour, so a `Multiply` layer there comes out as the layer times
+    /// the colour, as it would over a solid clip of that colour.
+    ///
+    /// The colour must be opaque: [`build`](Self::build) refuses one whose alpha is
+    /// below 255 with [`TimelineError::TranslucentBackground`]. A see-through programme
+    /// is a different output, not a background.
+    ///
+    /// The export renders it on both routes. The preview does not yet:
+    /// `TimelinePlayer::open` refuses a timeline that sets one rather
+    /// than show it over black.
+    #[must_use]
+    pub fn background(self, color: Color) -> Self {
+        Self {
+            background: Some(color),
             ..self
         }
     }
@@ -2284,9 +2342,17 @@ impl TimelineBuilder {
     /// - [`TimelineError::ClipNotFound`] — canvas/fps auto-probe needed but
     ///   the first video clip's source file does not exist
     /// - [`TimelineError::Decode`] — the first video clip could not be opened
+    /// - [`TimelineError::TranslucentBackground`] — the background is not opaque
     pub fn build(self) -> Result<Timeline, TimelineError> {
         if self.video_tracks.is_empty() && self.audio_tracks.is_empty() {
             return Err(TimelineError::NoInput);
+        }
+        // Refused rather than drawn opaque: the alpha would otherwise be dropped
+        // without a word, and a translucent programme is what alpha output is for.
+        if let Some(color) = self.background
+            && color.a != u8::MAX
+        {
+            return Err(TimelineError::TranslucentBackground { color });
         }
 
         // A clip whose source cannot serve the track it was placed on. The builder
@@ -2378,6 +2444,7 @@ impl TimelineBuilder {
             canvas_explicit,
             frame_rate,
             tempo: self.tempo,
+            background: self.background,
             video_tracks,
             audio_tracks,
             next_clip_id,
@@ -2551,6 +2618,10 @@ impl Timeline {
     ///
     /// Video track `0` is the V1 base (crossfade transitions apply); tracks `1..`
     /// are overlays (transitions forced off, matching the compositor).
+    ///
+    /// The timeline's [`background`](Self::background) is not carried: a `Scene`
+    /// has no background colour, and
+    /// `TimelinePlayer::open` refuses a timeline that sets one.
     ///
     /// This is otherwise a pure model projection, with one exception: a **transition
     /// boundary** is probed, because its duration is clamped to the handle the

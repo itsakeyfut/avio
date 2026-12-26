@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 use ff_decode::{SeekMode, VideoDecoder};
 use ff_encode::VideoEncoder;
 use ff_filter::{AnimatedValue, BlendMode, CompositeOp, VideoLayer, XfadeTransition};
-use ff_format::{PixelFormat, VideoFrame};
+use ff_format::{Color, PixelFormat, VideoFrame};
 use ff_pipeline::Progress;
 use ff_render::BlendMode as RenderBlendMode;
 
@@ -1096,7 +1096,13 @@ pub(crate) fn drain_video_gpu(
     start: Instant,
     total_frames: Option<u64>,
     composition_end: Option<Duration>,
+    background: Option<Color>,
 ) -> Result<(), TimelineError> {
+    // Every composite blends against the background, and only the frame handed to
+    // the encoder is laid over it. Flattening inside the compositor would make the
+    // base track's own composite opaque, and the stack composite would then give the
+    // `In` / `Out` / `Atop` / `Xor` layers above it full coverage to work against.
+    core.set_backdrop(background);
     let mut sources: Vec<TrackSource<'_>> = Vec::with_capacity(tracks.len());
     for track in tracks {
         let is_base = sources.is_empty();
@@ -1161,7 +1167,7 @@ pub(crate) fn drain_video_gpu(
                 .ok_or_else(|| fell_back("the track stack"))?
         };
         emit_frame(
-            Some(composited),
+            Some(flatten_onto(composited, background)),
             encoder,
             &mut video_idx,
             on_progress,
@@ -1176,6 +1182,36 @@ pub(crate) fn drain_video_gpu(
 #[allow(clippy::cast_precision_loss)] // frame index fits the f64 mantissa
 fn output_time(video_idx: u32, frame_rate: f64) -> Duration {
     Duration::from_secs_f64(f64::from(video_idx) / frame_rate)
+}
+
+/// Lays a composited frame over the timeline's background: `rgb + bg * (1 - a)`,
+/// opaque.
+///
+/// The composite is premultiplied with coverage alpha, which is the frame laid over
+/// black, so with no background, or a black one, there is nothing to do and the frame
+/// passes through untouched; that keeps an export without a background at the cost it
+/// had. On the CPU rather than as one more GPU pass because the single-track export
+/// has no stack composite to fold it into, and an upload, a pass and a second readback
+/// cost more than one sweep over the bytes already read back.
+fn flatten_onto(
+    (mut rgba, w, h): (Vec<u8>, u32, u32),
+    background: Option<Color>,
+) -> (Vec<u8>, u32, u32) {
+    let Some(bg) = background.filter(|c| (c.r, c.g, c.b) != (0, 0, 0)) else {
+        return (rgba, w, h);
+    };
+    let bg = [u16::from(bg.r), u16::from(bg.g), u16::from(bg.b)];
+    for px in rgba.as_chunks_mut::<4>().0 {
+        let gap = 255 - u16::from(px[3]);
+        for (c, b) in px.iter_mut().zip(bg) {
+            // Rounded division. A premultiplied pixel cannot pass 255 here; `min`
+            // keeps one that is not premultiplied from wrapping.
+            let v = u16::from(*c) + (b * gap + 127) / 255;
+            *c = u8::try_from(v.min(255)).unwrap_or(u8::MAX);
+        }
+        px[3] = 255;
+    }
+    (rgba, w, h)
 }
 
 /// Reads back an already-composited frame, pushes it to the encoder, advances the
