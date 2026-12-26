@@ -113,9 +113,11 @@ pub(super) fn canvas_args(
     fps_str: &str,
     composition_duration: Option<Duration>,
 ) -> String {
-    let r = (background.r.clamp(0.0, 1.0) * 255.0) as u8;
-    let g_ch = (background.g.clamp(0.0, 1.0) * 255.0) as u8;
-    let b = (background.b.clamp(0.0, 1.0) * 255.0) as u8;
+    // Rounded, not truncated: a channel given as `n / 255` can land a hair under
+    // `n` in `f32`, and truncating it would hand `color` the level below.
+    let r = (background.r.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let g_ch = (background.g.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let b = (background.b.clamp(0.0, 1.0) * 255.0).round() as u8;
     let mut args =
         format!("c=#{r:02x}{g_ch:02x}{b:02x}:s={canvas_width}x{canvas_height}:r={fps_str}");
     if let Some(d) = composition_duration {
@@ -240,10 +242,27 @@ unsafe fn build_video_composition_unsafe(
     }
     log::debug!("video composition color source args={color_args_str}");
 
+    // `color` converts its colour to YUV with the matrix negotiated on its output
+    // link, which is BT.601 unless something downstream asks otherwise. Black and grey
+    // come out the same under either matrix, which is why the tag below was once
+    // enough; a chromatic background did not (rgb(40, 120, 200) read back as
+    // rgb(31, 117, 204), #1783). Asking for BT.709 here makes it draw in the matrix
+    // the tag then states.
+    let base_ctx = match crate::filter_inner::add_raw_filter_step(
+        graph,
+        base_ctx,
+        "format",
+        "color_spaces=bt709",
+        0,
+        "canvas_csp",
+    ) {
+        Ok(ctx) => ctx,
+        Err(e) => bail!(graph, format!("canvas colour space: {e}")),
+    };
+
     // Every layer meets the canvas in BT.709 (#1986), and a layer drawn onto it keeps
     // the canvas frame's properties, so an untagged canvas would have the result read
-    // as BT.601 by every converter after it. The canvas is a flat colour, so tagging
-    // it is the whole of what it needs.
+    // as BT.601 by every converter after it.
     let base_ctx = match crate::filter_inner::add_raw_filter_step(
         graph,
         base_ctx,
