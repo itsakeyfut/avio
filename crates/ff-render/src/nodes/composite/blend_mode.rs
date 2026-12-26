@@ -263,7 +263,7 @@ impl BlendModeNode {
             let sampler = linear_sampler(device, "Blend");
             let uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("Blend uniforms"),
-                size: 16,
+                size: super::BLEND_UNIFORM_SIZE as u64,
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
@@ -307,8 +307,10 @@ impl crate::nodes::RenderNode for BlendModeNode {
             "Blend overlay",
         );
 
-        // Write uniforms: [mode_u32, opacity_f32, pad, pad] = 16 bytes.
-        let uniforms = super::blend_uniform_bytes(self.mode, self.composite_op, self.opacity);
+        // A standalone blend has no canvas behind its base, so its backdrop is black,
+        // which leaves the formula's input exactly `base.rgb`.
+        let uniforms =
+            super::blend_uniform_bytes(self.mode, self.composite_op, self.opacity, [0.0; 3]);
         ctx.queue.write_buffer(&pd.uniform_buf, 0, &uniforms);
 
         let base_view = tex_base.create_view(&wgpu::TextureViewDescriptor::default());

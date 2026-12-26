@@ -11,8 +11,10 @@
 // this file `a` = base (canvas) and `b` = overlay (layer). The helper functions
 // mirror `nodes/composite/blend_math.rs` one for one.
 //
-// Alpha convention: the canvas carries premultiplied RGB blended against an
-// opaque black backdrop, and its alpha is coverage. The final step is a
+// Alpha convention: the canvas carries premultiplied RGB and its alpha is
+// coverage. The blend formula reads the canvas flattened over `u.backdrop`, the
+// colour behind everything drawn so far; with a black backdrop that is `base.rgb`
+// itself. The final step is a
 // Porter-Duff composite selected by `u.composite`; see the note at the end of
 // `fs_main`.
 struct VertexOutput {
@@ -52,6 +54,10 @@ struct BlendUniforms {
     // `composite_op_discriminants_should_match_the_shader_codes`.
     composite: u32,
     _pad1:     f32,
+    // Premultiplied RGB the formula sees where the canvas is uncovered (`.w`
+    // unused). It enters the formula only: the Porter-Duff step below still works
+    // on the premultiplied canvas, so alpha stays coverage.
+    backdrop:  vec4<f32>,
 }
 
 const PI: f32 = 3.14159265358979323846;
@@ -197,7 +203,7 @@ fn vivid_light_ch(a: f32, b: f32) -> f32 {
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let base    = textureSample(tex_base,    tex_sampler, in.uv);
     let overlay = textureSample(tex_overlay, tex_sampler, in.uv);
-    let a = base.rgb;
+    let a = base.rgb + u.backdrop.rgb * (1.0 - base.a);
     let b = overlay.rgb;
 
     var blend_rgb: vec3<f32>;
@@ -381,8 +387,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     //
     // The blend above is deliberately *not* reweighted by the backdrop alpha the
     // way W3C's `Cs' = (1 - ab) * Cs + ab * B(Cb, Cs)` would: it blends against
-    // an opaque black backdrop, which is what the CPU compositor's
-    // `color=c=#000000` canvas does, and the CPU compositor is the reference. The
+    // the canvas flattened over the opaque `u.backdrop` (black unless the caller
+    // sets one), which is what the CPU compositor's opaque `color` canvas does, and
+    // the CPU compositor is the reference. The
     // clamp reproduces the float-to-8-bit conversion for the modes the
     // `DEPTH == 32` branch leaves outside [0, 1]; `FrameLayer.opacity` is not
     // clamped either, so an out-of-range value extrapolates and the

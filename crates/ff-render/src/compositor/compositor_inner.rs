@@ -6,8 +6,8 @@ use ff_format::{PixelFormat, VideoFrame};
 use crate::context::RenderContext;
 use crate::error::RenderError;
 use crate::nodes::composite::{
-    fullscreen_pipeline, linear_sampler, submit_render_pass, two_tex_sampler_uniform_bgl,
-    upload_rgba_texture,
+    BLEND_UNIFORM_SIZE, fullscreen_pipeline, linear_sampler, submit_render_pass,
+    two_tex_sampler_uniform_bgl, upload_rgba_texture,
 };
 use crate::nodes::upload::chroma_dims;
 use crate::nodes::{BlendMode, CompositeOp, RenderNode, TransformNode, YuvFormat, YuvUploadNode};
@@ -49,7 +49,7 @@ impl CompositorGraph {
         let blend_sampler = linear_sampler(device, "Compositor blend");
         let blend_uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Compositor blend uniforms"),
-            size: 16,
+            size: BLEND_UNIFORM_SIZE as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -70,6 +70,7 @@ impl CompositorGraph {
         layers: &[FrameLayer],
         w: u32,
         h: u32,
+        backdrop: [f32; 3],
     ) -> Result<wgpu::Texture, RenderError> {
         let mut canvas = create_canvas(ctx, w, h);
 
@@ -101,6 +102,7 @@ impl CompositorGraph {
                 layer.blend_mode,
                 layer.composite_op,
                 layer.opacity,
+                backdrop,
             );
             canvas = new_canvas;
         }
@@ -325,8 +327,9 @@ fn blend_textures(
     mode: BlendMode,
     composite: CompositeOp,
     opacity: f32,
+    backdrop: [f32; 3],
 ) {
-    let uniforms = crate::nodes::composite::blend_uniform_bytes(mode, composite, opacity);
+    let uniforms = crate::nodes::composite::blend_uniform_bytes(mode, composite, opacity, backdrop);
     ctx.queue.write_buffer(uniform_buf, 0, &uniforms);
 
     let base_view = base_tex.create_view(&wgpu::TextureViewDescriptor::default());
@@ -900,6 +903,102 @@ mod tests {
                     && (i32::from(got[2]) - 240).abs() <= 2
                     && got[3] >= 253,
                 "row {row} is covered, so `In` must show layer 1 opaquely; got {got:?}"
+            );
+        }
+    }
+
+    /// Two layers: a half-height one covering rows 1 and 2, then a full-canvas one
+    /// with `mode` and `op`, composited with `backdrop` set. Returns the read-back
+    /// canvas.
+    fn composite_over_a_band(
+        ctx: &Arc<RenderContext>,
+        backdrop: ff_format::Color,
+        mode: BlendMode,
+        op: CompositeOp,
+        above: [u8; 4],
+    ) -> Vec<u8> {
+        let (w, h) = (4u32, 4u32);
+        let mut compositor = crate::Compositor::new(Arc::clone(ctx), w, h);
+        compositor.set_backdrop(Some(backdrop));
+        let mut layers = vec![
+            crate::FrameLayer {
+                frame: VideoFrame::from_rgba(w, h, [200u8, 120, 60, 255].repeat((w * h) as usize))
+                    .expect("below frame"),
+                transform: crate::LayerTransform {
+                    scale_y: 0.5,
+                    ..Default::default()
+                },
+                blend_mode: BlendMode::Normal,
+                composite_op: CompositeOp::Over,
+                opacity: 1.0,
+                z_order: 0,
+            },
+            crate::FrameLayer {
+                frame: VideoFrame::from_rgba(w, h, above.repeat((w * h) as usize))
+                    .expect("above frame"),
+                transform: crate::LayerTransform::default(),
+                blend_mode: mode,
+                composite_op: op,
+                opacity: 1.0,
+                z_order: 1,
+            },
+        ];
+        let tex = compositor.composite(&mut layers).expect("compositor path");
+        readback(ctx, &tex, w, h)
+    }
+
+    /// The backdrop is what a blend formula reads where nothing has drawn: a
+    /// `Multiply` over the uncovered bands is the layer times the backdrop, the
+    /// answer the CPU route gives over a canvas filled with that colour. Without the
+    /// backdrop the bands would be black, which is what separates the two.
+    #[test]
+    fn compositor_should_blend_an_uncovered_pixel_against_the_backdrop() {
+        let Some(ctx) = gpu_ctx() else {
+            return;
+        };
+        let out = composite_over_a_band(
+            &ctx,
+            ff_format::Color::rgb(200, 100, 50),
+            BlendMode::Multiply,
+            CompositeOp::Over,
+            [128, 255, 200, 255],
+        );
+        // 200*128/255, 100*255/255, 50*200/255.
+        let want = [100i32, 100, 39];
+        for row in [0u32, 3] {
+            let i = (row * 4 * 4) as usize;
+            for (ch, &v) in want.iter().enumerate() {
+                assert!(
+                    (i32::from(out[i + ch]) - v).abs() <= 2,
+                    "row {row} channel {ch}: want ~{v}, got {}",
+                    out[i + ch]
+                );
+            }
+        }
+    }
+
+    /// The backdrop enters the blend formula only. Coverage stays what was drawn, so
+    /// `In` over the uncovered bands still draws nothing: had the backdrop been
+    /// cleared into the canvas as an opaque colour, `In` would see full coverage and
+    /// show the layer there.
+    #[test]
+    fn compositor_backdrop_should_leave_composite_in_masked_to_the_coverage_below() {
+        let Some(ctx) = gpu_ctx() else {
+            return;
+        };
+        let out = composite_over_a_band(
+            &ctx,
+            ff_format::Color::rgb(200, 100, 50),
+            BlendMode::Normal,
+            CompositeOp::In,
+            [60, 180, 240, 255],
+        );
+        for row in [0u32, 3] {
+            let i = (row * 4 * 4) as usize;
+            assert_eq!(
+                &out[i..i + 4],
+                &[0, 0, 0, 0],
+                "row {row} is outside the coverage below, so `In` must leave it empty"
             );
         }
     }
