@@ -25,7 +25,7 @@ runs:
   steps:
     - name: Install build dependencies
       shell: bash
-      run: sudo apt-get install -y nasm pkg-config libclang-dev
+      run: sudo apt-get install -y nasm pkg-config libclang-dev zlib1g-dev
 
     - name: Cache FFmpeg ${{ inputs.version }}
       id: cache-ffmpeg
@@ -33,8 +33,10 @@ runs:
       with:
         path: ${{ inputs.prefix }}
         # Keyed on the verified tarball hash so a poisoned cache cannot
-        # substitute a different FFmpeg build.
-        key: ffmpeg-${{ inputs.version }}-${{ inputs.sha256 }}-ubuntu-${{ runner.arch }}
+        # substitute a different FFmpeg build, and on a configuration tag that is
+        # bumped whenever the `configure` line below changes, so a build without
+        # the new components is not restored. `png` added PNG (#2053).
+        key: ffmpeg-${{ inputs.version }}-${{ inputs.sha256 }}-png-ubuntu-${{ runner.arch }}
 
     - name: Build FFmpeg ${{ inputs.version }} from source
       if: steps.cache-ffmpeg.outputs.cache-hit != 'true'
@@ -63,11 +65,12 @@ runs:
           --enable-swscale \
           --enable-swresample \
           --enable-avfilter \
-          --enable-decoder=h264,aac,mp3,flac,vorbis,opus,pcm_s16le,pcm_f32le \
-          --enable-encoder=aac,pcm_s16le,mpeg4 \
-          --enable-demuxer=mov,mp4,matroska,mp3,flac,ogg,wav,srt \
-          --enable-muxer=ipod,mp4,mov,matroska \
-          --enable-parser=h264,aac,mpegaudio,flac,vorbis,opus \
+          --enable-decoder=h264,aac,mp3,flac,vorbis,opus,pcm_s16le,pcm_f32le,png \
+          --enable-encoder=aac,pcm_s16le,mpeg4,png \
+          --enable-demuxer=mov,mp4,matroska,mp3,flac,ogg,wav,srt,image2,png_pipe \
+          --enable-muxer=ipod,mp4,mov,matroska,image2pipe \
+          --enable-parser=h264,aac,mpegaudio,flac,vorbis,opus,png \
+          --enable-zlib \
           --enable-protocol=file \
           --enable-shared \
           --disable-static
