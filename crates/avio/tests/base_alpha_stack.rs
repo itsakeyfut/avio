@@ -75,8 +75,8 @@ fn right_half(path: &Path, n: usize) -> [f64; 3] {
 fn both_routes(
     timeline: impl Fn() -> Timeline,
     tag: &str,
-    n: usize,
-) -> Option<([f64; 3], [f64; 3])> {
+    frames: &[usize],
+) -> Option<Vec<([f64; 3], [f64; 3])>> {
     if avio::GpuCompositor::new().is_none() {
         println!("Skipping: no GPU adapter, so both legs would be the CPU route");
         return None;
@@ -107,7 +107,12 @@ fn both_routes(
                 .all(|r| r.starts_with("export compositor path=gpu tracks=2")),
         "the render has to take the GPU route with both tracks in its stack: {routes:?}"
     );
-    Some((right_half(&cpu, n), right_half(&gpu, n)))
+    Some(
+        frames
+            .iter()
+            .map(|&n| (right_half(&cpu, n), right_half(&gpu, n)))
+            .collect(),
+    )
 }
 
 fn assert_routes_agree(what: &str, (cpu, gpu): ([f64; 3], [f64; 3])) {
@@ -149,9 +154,10 @@ fn a_half_transparent_base_under_a_second_track_should_match_on_both_routes() {
         } else {
             "plain"
         };
-        let Some(halves) = both_routes(timeline, tag, 0) else {
+        let Some(halves) = both_routes(timeline, tag, &[0]) else {
             return;
         };
+        let [halves] = halves[..] else { unreachable!() };
         assert_routes_agree(&format!("background {background:?}"), halves);
     }
 }
@@ -182,8 +188,67 @@ fn a_cross_fade_into_a_smaller_clip_under_a_second_track_should_match_on_both_ro
             .build()
             .unwrap()
     };
-    let Some(halves) = both_routes(timeline, "fade", 20) else {
+    let Some(halves) = both_routes(timeline, "fade", &[20]) else {
         return;
     };
+    let [halves] = halves[..] else { unreachable!() };
     assert_routes_agree("inside the cross-fade", halves);
+}
+
+/// A dip through black or white over the half only one clip covers: the CPU route
+/// holds the luma at the two sides' faded coverage and shows that coverage, so over a
+/// background part of it shows through (#2098). Both directions, because only where
+/// the incoming clip covers is its colour still in the mix, which is what tells a held
+/// luma from a capped channel. Frames 20 and 22 are progress 0.5 and 0.7 of a window
+/// opening at frame 15. Progress 0.1 over the outgoing-only half is still 8 levels apart
+/// and is left out until #2102 settles why.
+#[test]
+fn a_dip_over_a_region_one_clip_covers_should_match_on_both_routes() {
+    let Some((base, over, _g1, _g2)) = sources("dip") else {
+        return;
+    };
+    for kind in [XfadeTransition::FadeBlack, XfadeTransition::FadeWhite] {
+        for background in [None, Some(Color::rgb(40, 120, 200))] {
+            // `true`: the full-canvas clip fades into the 32x64 one, so only the outgoing
+            // side covers the right half; `false`: the other way round.
+            for outgoing_covers in [true, false] {
+                let (first, second) = if outgoing_covers {
+                    (&base, &over)
+                } else {
+                    (&over, &base)
+                };
+                let timeline = || {
+                    let builder = Timeline::builder().canvas(SIDE, SIDE).frame_rate(30.into());
+                    let builder = match background {
+                        Some(c) => builder.background(c),
+                        None => builder,
+                    };
+                    builder
+                        .video_track(vec![
+                            Clip::new(first).trim(Duration::ZERO, ms(500)),
+                            Clip::new(second)
+                                .trim(ms(500), ms(1000))
+                                .offset(ms(500))
+                                .with_transition(kind, ms(333)),
+                        ])
+                        .video_track(vec![overlay(&over)])
+                        .build()
+                        .unwrap()
+                };
+                let tag = format!("dip_{kind:?}_{}_{outgoing_covers}", background.is_some());
+                let frames = [20, 22];
+                let Some(halves) = both_routes(timeline, &tag, &frames) else {
+                    return;
+                };
+                for (n, pair) in frames.iter().zip(halves) {
+                    assert_routes_agree(
+                        &format!(
+                            "{kind:?}, background {background:?}, outgoing covers {outgoing_covers}, frame {n}"
+                        ),
+                        pair,
+                    );
+                }
+            }
+        }
+    }
 }
