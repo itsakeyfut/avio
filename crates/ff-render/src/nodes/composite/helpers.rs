@@ -15,19 +15,22 @@ use super::composite_op::CompositeOp;
 /// a drift between the two would have rendered a different mode in the
 /// multi-layer compositor, which no node test would catch.
 ///
-/// Layout: `mode: u32`, `opacity: f32`, `composite: u32`, four bytes of padding,
-/// then `backdrop: vec4<f32>` (premultiplied RGB in `[0, 1]`, the fourth lane unused).
+/// Layout: `mode: u32`, `opacity: f32`, `composite: u32`, `premultiplied: u32`
+/// (`1` when the overlay's colour is premultiplied), then `backdrop: vec4<f32>`
+/// (premultiplied RGB in `[0, 1]`, the fourth lane unused).
 #[cfg(feature = "wgpu")]
 pub(crate) fn blend_uniform_bytes(
     mode: BlendMode,
     composite: CompositeOp,
     opacity: f32,
+    premultiplied: bool,
     backdrop: [f32; 3],
 ) -> [u8; BLEND_UNIFORM_SIZE] {
     let mut out = [0u8; BLEND_UNIFORM_SIZE];
     out[0..4].copy_from_slice(&(mode as u32).to_le_bytes());
     out[4..8].copy_from_slice(&opacity.to_le_bytes());
     out[8..12].copy_from_slice(&(composite as u32).to_le_bytes());
+    out[12..16].copy_from_slice(&u32::from(premultiplied).to_le_bytes());
     for (i, c) in backdrop.iter().enumerate() {
         out[16 + i * 4..20 + i * 4].copy_from_slice(&c.to_le_bytes());
     }

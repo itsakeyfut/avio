@@ -582,6 +582,7 @@ fn assemble(
                 composite_op: lp.composite_op,
                 opacity: lp.opacity,
                 z_order: lp.z_order,
+                premultiplied: false,
             })
             .collect(),
     )
@@ -681,6 +682,7 @@ mod tests {
             blend_mode: ff_render::BlendMode::Normal,
             composite_op: ff_render::CompositeOp::Over,
             effects: Vec::new(),
+            premultiplied: false,
         }
     }
 

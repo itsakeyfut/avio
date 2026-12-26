@@ -102,6 +102,7 @@ impl CompositorGraph {
                 layer.blend_mode,
                 layer.composite_op,
                 layer.opacity,
+                layer.premultiplied,
                 backdrop,
             );
             canvas = new_canvas;
@@ -327,9 +328,16 @@ fn blend_textures(
     mode: BlendMode,
     composite: CompositeOp,
     opacity: f32,
+    premultiplied: bool,
     backdrop: [f32; 3],
 ) {
-    let uniforms = crate::nodes::composite::blend_uniform_bytes(mode, composite, opacity, backdrop);
+    let uniforms = crate::nodes::composite::blend_uniform_bytes(
+        mode,
+        composite,
+        opacity,
+        premultiplied,
+        backdrop,
+    );
     ctx.queue.write_buffer(uniform_buf, 0, &uniforms);
 
     let base_view = base_tex.create_view(&wgpu::TextureViewDescriptor::default());
@@ -663,6 +671,7 @@ mod tests {
             composite_op: CompositeOp::Over,
             opacity: 1.0,
             z_order: 0,
+            premultiplied: false,
         }];
         let tex = compositor.composite(&mut layers).expect("compositor path");
         let comp_rgb = readback(&ctx, &tex, w, h);
@@ -714,6 +723,7 @@ mod tests {
                 composite_op: CompositeOp::Over,
                 opacity: 1.0,
                 z_order: 0,
+                premultiplied: false,
             },
             crate::FrameLayer {
                 frame: VideoFrame::from_rgba(w, h, ov_rgba.clone()).expect("overlay frame"),
@@ -722,6 +732,7 @@ mod tests {
                 composite_op: CompositeOp::Over,
                 opacity: 1.0,
                 z_order: 1,
+                premultiplied: false,
             },
         ];
         let tex = compositor.composite(&mut layers).expect("compositor path");
@@ -771,6 +782,7 @@ mod tests {
             composite_op: CompositeOp::Over,
             opacity: 0.5,
             z_order: 0,
+            premultiplied: false,
         }];
         let tex = compositor.composite(&mut layers).expect("compositor path");
         let out = readback(&ctx, &tex, w, h);
@@ -820,6 +832,7 @@ mod tests {
             composite_op: CompositeOp::Over,
             opacity: 1.0,
             z_order: 0,
+            premultiplied: false,
         }];
         let tex = compositor.composite(&mut layers).expect("compositor path");
         let out = readback(&ctx, &tex, w, h);
@@ -871,6 +884,7 @@ mod tests {
                 composite_op: CompositeOp::Over,
                 opacity: 1.0,
                 z_order: 0,
+                premultiplied: false,
             },
             crate::FrameLayer {
                 frame: VideoFrame::from_rgba(w, h, above).expect("above frame"),
@@ -879,6 +893,7 @@ mod tests {
                 composite_op: CompositeOp::In,
                 opacity: 1.0,
                 z_order: 1,
+                premultiplied: false,
             },
         ];
         let tex = compositor.composite(&mut layers).expect("compositor path");
@@ -932,6 +947,7 @@ mod tests {
                 composite_op: CompositeOp::Over,
                 opacity: 1.0,
                 z_order: 0,
+                premultiplied: false,
             },
             crate::FrameLayer {
                 frame: VideoFrame::from_rgba(w, h, above.repeat((w * h) as usize))
@@ -941,10 +957,54 @@ mod tests {
                 composite_op: op,
                 opacity: 1.0,
                 z_order: 1,
+                premultiplied: false,
             },
         ];
         let tex = compositor.composite(&mut layers).expect("compositor path");
         readback(ctx, &tex, w, h)
+    }
+
+    /// One full-canvas layer at `rgba`, marked `premultiplied` or not, over the empty
+    /// canvas; the read-back's first pixel.
+    fn composite_one(ctx: &Arc<RenderContext>, rgba: [u8; 4], premultiplied: bool) -> [u8; 4] {
+        let (w, h) = (2u32, 2u32);
+        let mut compositor = crate::Compositor::new(Arc::clone(ctx), w, h);
+        let mut layers = vec![crate::FrameLayer {
+            frame: VideoFrame::from_rgba(w, h, rgba.repeat((w * h) as usize)).expect("frame"),
+            transform: crate::LayerTransform::default(),
+            blend_mode: BlendMode::Normal,
+            composite_op: CompositeOp::Over,
+            opacity: 1.0,
+            z_order: 0,
+            premultiplied,
+        }];
+        let tex = compositor.composite(&mut layers).expect("compositor path");
+        let out = readback(ctx, &tex, w, h);
+        [out[0], out[1], out[2], out[3]]
+    }
+
+    /// A premultiplied layer composites as its straight equivalent does, and colour
+    /// above its alpha survives: 139 at alpha 128 stays 139, where dividing it back in
+    /// 8 bits first would clip it at 255 and the blend would bring it to 128 (#2099).
+    #[test]
+    fn compositor_should_composite_a_premultiplied_layer_as_its_straight_equivalent() {
+        let Some(ctx) = gpu_ctx() else {
+            return;
+        };
+        let straight = composite_one(&ctx, [200, 100, 50, 128], false);
+        let premultiplied = composite_one(&ctx, [100, 50, 25, 128], true);
+        for c in 0..4 {
+            assert!(
+                (i32::from(straight[c]) - i32::from(premultiplied[c])).abs() <= 1,
+                "channel {c}: straight {straight:?}, premultiplied {premultiplied:?}"
+            );
+        }
+        let above = composite_one(&ctx, [139, 139, 139, 128], true);
+        assert_eq!(
+            above,
+            [139, 139, 139, 128],
+            "colour above the alpha must survive"
+        );
     }
 
     /// The backdrop is what a blend formula reads where nothing has drawn: a
@@ -1024,6 +1084,7 @@ mod tests {
             composite_op: CompositeOp::Over,
             opacity: 1.0,
             z_order: 0,
+            premultiplied: false,
         }];
         let (rgba, out_w, out_h) = compositor
             .composite_to_rgba(&mut layers)

@@ -98,6 +98,14 @@ pub struct FrameLayer {
     /// Z-order — lower values are further back. Layers are sorted ascending
     /// by this field before compositing.
     pub z_order: i32,
+    /// Whether [`frame`](Self::frame)'s colour is already multiplied by its alpha,
+    /// as this compositor's own output is.
+    ///
+    /// When set, the colour is divided by the alpha in the shader, in `f32`, before
+    /// the blend formula, so the layer composites as its straight equivalent would.
+    /// Colour above its alpha survives this, where dividing it back in 8 bits first
+    /// would clip it at 255; and it costs no pass of its own.
+    pub premultiplied: bool,
 }
 
 /// Stateful high-level multi-layer GPU compositor.
@@ -272,6 +280,7 @@ mod tests {
             composite_op: CompositeOp::Over,
             opacity: 1.0,
             z_order: 0,
+            premultiplied: false,
         };
         assert_eq!(layer.z_order, 0);
         assert!((layer.opacity - 1.0).abs() < 1e-6);
@@ -287,6 +296,7 @@ mod tests {
                 composite_op: CompositeOp::Over,
                 opacity: 1.0,
                 z_order: 3,
+                premultiplied: false,
             },
             FrameLayer {
                 frame: make_frame(),
@@ -295,6 +305,7 @@ mod tests {
                 composite_op: CompositeOp::Over,
                 opacity: 1.0,
                 z_order: 1,
+                premultiplied: false,
             },
             FrameLayer {
                 frame: make_frame(),
@@ -303,6 +314,7 @@ mod tests {
                 composite_op: CompositeOp::Over,
                 opacity: 1.0,
                 z_order: 2,
+                premultiplied: false,
             },
         ];
         layers.sort_unstable_by_key(|l| l.z_order);
