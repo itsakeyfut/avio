@@ -43,18 +43,19 @@ fn encode_png_should_produce_valid_output() {
 
     let encoder = match ImageEncoder::create(&output_path).build() {
         Ok(enc) => enc,
-        // Only a build without the PNG encoder may skip; any other failure is the
-        // defect this test guards (#2053).
-        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
-            println!("Skipping: no PNG encoder in this build: {e}");
-            return;
-        }
         Err(e) => panic!("PNG encoder build failed: {e}"),
     };
 
     let frame = create_black_frame(64, 64);
     match encoder.encode(&frame) {
         Ok(()) => {}
+        // The encoder is looked up when the first frame is encoded, so that is where
+        // a build without one says so. Only that may skip; any other failure is the
+        // defect these tests guard (#2053).
+        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping: no PNG encoder in this build: {e}");
+            return;
+        }
         Err(e) => panic!("PNG encode failed: {e}"),
     }
 
@@ -133,18 +134,19 @@ fn encode_png_with_explicit_dimensions_should_produce_valid_output() {
         .build()
     {
         Ok(enc) => enc,
-        // Only a build without the PNG encoder may skip; any other failure is the
-        // defect this test guards (#2053).
-        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
-            println!("Skipping: no PNG encoder in this build: {e}");
-            return;
-        }
         Err(e) => panic!("PNG encoder build failed: {e}"),
     };
 
     let frame = create_black_frame(64, 64);
     match encoder.encode(&frame) {
         Ok(()) => {}
+        // The encoder is looked up when the first frame is encoded, so that is where
+        // a build without one says so. Only that may skip; any other failure is the
+        // defect these tests guard (#2053).
+        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping: no PNG encoder in this build: {e}");
+            return;
+        }
         Err(e) => panic!("PNG encode failed: {e}"),
     }
 
@@ -253,18 +255,19 @@ fn encode_png_with_quality_should_produce_valid_output() {
 
     let encoder = match ImageEncoder::create(&output_path).quality(60).build() {
         Ok(enc) => enc,
-        // Only a build without the PNG encoder may skip; any other failure is the
-        // defect this test guards (#2053).
-        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
-            println!("Skipping: no PNG encoder in this build: {e}");
-            return;
-        }
         Err(e) => panic!("PNG encoder build failed: {e}"),
     };
 
     let frame = create_black_frame(64, 64);
     match encoder.encode(&frame) {
         Ok(()) => {}
+        // The encoder is looked up when the first frame is encoded, so that is where
+        // a build without one says so. Only that may skip; any other failure is the
+        // defect these tests guard (#2053).
+        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping: no PNG encoder in this build: {e}");
+            return;
+        }
         Err(e) => panic!("PNG encode failed: {e}"),
     }
 
@@ -309,22 +312,28 @@ fn encode_png_with_rgb24_pixel_format_should_produce_valid_output() {
         .build()
     {
         Ok(enc) => enc,
-        // Only a build without the PNG encoder may skip; any other failure is the
-        // defect this test guards (#2053).
-        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
-            println!("Skipping: no PNG encoder in this build: {e}");
-            return;
-        }
         Err(e) => panic!("PNG encoder build failed: {e}"),
     };
 
     let frame = create_black_frame(64, 64);
     match encoder.encode(&frame) {
         Ok(()) => {}
+        // The encoder is looked up when the first frame is encoded, so that is where
+        // a build without one says so. Only that may skip; any other failure is the
+        // defect these tests guard (#2053).
+        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping: no PNG encoder in this build: {e}");
+            return;
+        }
         Err(e) => panic!("PNG encode failed: {e}"),
     }
 
     assert_valid_output_file(&output_path);
+    // RGBA is the default now, so an explicit `Rgb24` is how a caller gets a PNG
+    // without alpha, and it has to be honoured.
+    if let Some(decoded) = read_back(&output_path) {
+        assert_eq!(decoded.format(), PixelFormat::Rgb24);
+    }
 }
 
 #[test]
@@ -358,18 +367,19 @@ fn encode_png_should_create_file() {
 
     let encoder = match ImageEncoder::create(&output_path).build() {
         Ok(enc) => enc,
-        // Only a build without the PNG encoder may skip; any other failure is the
-        // defect this test guards (#2053).
-        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
-            println!("Skipping: no PNG encoder in this build: {e}");
-            return;
-        }
         Err(e) => panic!("PNG encoder build failed: {e}"),
     };
 
     let frame = create_black_frame(64, 48);
     match encoder.encode(&frame) {
         Ok(()) => {}
+        // The encoder is looked up when the first frame is encoded, so that is where
+        // a build without one says so. Only that may skip; any other failure is the
+        // defect these tests guard (#2053).
+        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping: no PNG encoder in this build: {e}");
+            return;
+        }
         Err(e) => panic!("PNG encode failed: {e}"),
     }
 
@@ -571,24 +581,19 @@ fn encode_png_should_round_trip_rgba_pixels_with_their_alpha() {
         10, 20, 30, 0,
     ];
     let frame = ff_format::VideoFrame::from_rgba(2, 2, pixels.clone()).unwrap();
-    let encoder = match ImageEncoder::create(&output_path).build() {
-        Ok(enc) => enc,
+    let encoder = ImageEncoder::create(&output_path)
+        .build()
+        .unwrap_or_else(|e| panic!("PNG encoder build failed: {e}"));
+    match encoder.encode(&frame) {
+        Ok(()) => {}
         Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
             println!("Skipping: no PNG encoder in this build: {e}");
             return;
         }
-        Err(e) => panic!("PNG encoder build failed: {e}"),
-    };
-    encoder
-        .encode(&frame)
-        .unwrap_or_else(|e| panic!("PNG encode failed: {e}"));
-
-    let decoded = match ff_decode::ImageDecoder::open(&output_path).build() {
-        Ok(d) => d.decode().unwrap(),
-        Err(e) => {
-            println!("Skipping the read-back: no PNG decoder in this build: {e}");
-            return;
-        }
+        Err(e) => panic!("PNG encode failed: {e}"),
+    }
+    let Some(decoded) = read_back(&output_path) else {
+        return;
     };
     assert_eq!(
         decoded.format(),
@@ -601,4 +606,20 @@ fn encode_png_should_round_trip_rgba_pixels_with_their_alpha() {
         .flat_map(|y| plane[y * stride..y * stride + 8].iter().copied())
         .collect();
     assert_eq!(rows, pixels);
+}
+
+/// The decoded image at `path`, or `None` when this build has no decoder for it. Any
+/// other failure means the file written is unreadable, which is a failure.
+fn read_back(path: &std::path::Path) -> Option<ff_format::VideoFrame> {
+    let decoded = ff_decode::ImageDecoder::open(path)
+        .build()
+        .and_then(ff_decode::ImageDecoder::decode);
+    match decoded {
+        Ok(frame) => Some(frame),
+        Err(e @ ff_decode::DecodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping the read-back: no decoder for it in this build: {e}");
+            None
+        }
+        Err(e) => panic!("cannot read {} back: {e}", path.display()),
+    }
 }
