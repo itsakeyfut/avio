@@ -37,7 +37,7 @@ use ff_render::BlendMode as RenderBlendMode;
 use crate::clip::Clip;
 use crate::derive;
 use crate::error::TimelineError;
-use crate::gpu::{GpuEffect, GpuLayerPlan, GpuMapping, map_scene};
+use crate::gpu::{GpuEffect, GpuLayerPlan, GpuLayerSource, GpuMapping, map_scene};
 use crate::gpu_compositor::GpuCompositor;
 use crate::gpu_transition::{GpuTransition, map_transition};
 use crate::track::Track;
@@ -859,8 +859,11 @@ impl<'a> TrackSource<'a> {
     }
 
     /// The layer this track's current content is placed with in the stack composite.
-    fn layer(&self) -> &VideoLayer {
-        &self.stack_layer
+    fn layer(&self) -> StackLayer<'_> {
+        StackLayer {
+            layer: &self.stack_layer,
+            composited: self.is_base,
+        }
     }
 
     /// Recomputes [`Self::stack_layer`] after a cut changed `cur_layer`.
@@ -1037,13 +1040,11 @@ fn stack_layer_for(is_base: bool, cur_layer: &VideoLayer) -> VideoLayer {
 /// See [`stack_layer_for`]: the base's half of that choice.
 fn composited_base_layer(layer: &VideoLayer) -> VideoLayer {
     let mut neutral = layer.clone();
-    // The composited base is premultiplied, and the stack reads a layer as straight
-    // colour and multiplies it by its alpha, so a partly transparent base would be
-    // multiplied twice: opacity 0.5 came out at a quarter (#2090). Dividing it back
-    // first is the step a premultiplied source already carries; as the layer's only
-    // effect, `map_scene` turns it into a premultiplied input the compositor divides
-    // in f32, with no pass of its own (#2099).
-    neutral.effects = vec![ff_filter::FilterStep::Unpremultiply];
+    // The composited base is premultiplied; `StackLayer` says so to the compositor,
+    // which divides it back in f32 (#2090, #2099). Not `FilterStep::Unpremultiply`:
+    // that is a source's, and clips colour above the alpha as the CPU route does,
+    // where the base's own composite has to keep it.
+    neutral.effects.clear();
     neutral.opacity = AnimatedValue::Static(1.0);
     neutral.blend_mode = BlendMode::Normal;
     neutral.composite_op = CompositeOp::Over;
@@ -1053,6 +1054,46 @@ fn composited_base_layer(layer: &VideoLayer) -> VideoLayer {
     neutral.scale_y = AnimatedValue::Static(1.0);
     neutral.rotation = AnimatedValue::Static(0.0);
     neutral
+}
+
+/// A track's layer in the stack composite, saying whether its frame is the track's
+/// own composite (the base), which is premultiplied, or a decoded frame, which is not.
+struct StackLayer<'a> {
+    layer: &'a VideoLayer,
+    composited: bool,
+}
+
+impl GpuLayerSource for StackLayer<'_> {
+    fn opacity(&self) -> &AnimatedValue<f64> {
+        self.layer.opacity()
+    }
+    fn x(&self) -> &AnimatedValue<f64> {
+        self.layer.x()
+    }
+    fn y(&self) -> &AnimatedValue<f64> {
+        self.layer.y()
+    }
+    fn scale_x(&self) -> &AnimatedValue<f64> {
+        self.layer.scale_x()
+    }
+    fn scale_y(&self) -> &AnimatedValue<f64> {
+        self.layer.scale_y()
+    }
+    fn rotation(&self) -> &AnimatedValue<f64> {
+        self.layer.rotation()
+    }
+    fn blend_mode(&self) -> BlendMode {
+        self.layer.blend_mode()
+    }
+    fn composite_op(&self) -> CompositeOp {
+        self.layer.composite_op()
+    }
+    fn effects(&self) -> &[ff_filter::FilterStep] {
+        self.layer.effects()
+    }
+    fn premultiplied(&self) -> bool {
+        self.composited
+    }
 }
 
 /// A fully transparent `w` x `h` rgba frame: the stand-in for a track that has ended.
@@ -1146,8 +1187,9 @@ pub(crate) fn drain_video_gpu(
         // Measured on the CPU route: with a 6-frame base under a 15-frame overlay, the
         // base's area goes **black** from frame 6 while the overlay keeps rendering, so
         // letting the canvas show through is exactly right.
-        let mut layers: Vec<(&VideoLayer, VideoFrame)> = Vec::with_capacity(sources.len());
-        for (ts, frame) in sources.iter().zip(pulled) {
+        let stack: Vec<StackLayer<'_>> = sources.iter().map(TrackSource::layer).collect();
+        let mut layers: Vec<(&StackLayer<'_>, VideoFrame)> = Vec::with_capacity(sources.len());
+        for ((ts, layer), frame) in sources.iter().zip(&stack).zip(pulled) {
             // A track that has produced nothing yet has no shape of its own to stand in
             // with, so it stands in at canvas size. Dropping it instead would shrink the
             // vector and shift every track above it down a slot, which is exactly the
@@ -1158,7 +1200,7 @@ pub(crate) fn drain_video_gpu(
                 let (w, h) = ts.last_dims.unwrap_or(canvas);
                 transparent_frame(w, h)?
             };
-            layers.push((ts.layer(), frame));
+            layers.push((layer, frame));
         }
         // Each track already composited its own content to the canvas, so a lone track
         // is finished and needs no second pass -- that keeps the single-track export at

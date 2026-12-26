@@ -1007,6 +1007,49 @@ mod tests {
         );
     }
 
+    /// Colour above the alpha survives for `Normal` only. Every other formula is
+    /// written for [0, 1], and the HSL ones divide by `max + min`, so for them it is
+    /// capped at 1 first: `Saturation` of (1.5, 0.5, 0.5) would otherwise come out as
+    /// an infinite saturation. The capped overlay is (1, 0.5, 0.5), so it must agree
+    /// with its straight twin of that colour.
+    #[test]
+    fn compositor_should_cap_a_premultiplied_overlay_above_its_alpha_for_other_modes() {
+        let Some(ctx) = gpu_ctx() else {
+            return;
+        };
+        let run = |overlay: [u8; 4], premultiplied: bool| {
+            let (w, h) = (2u32, 2u32);
+            let mut compositor = crate::Compositor::new(Arc::clone(&ctx), w, h);
+            let layer = |frame, blend_mode, premultiplied, z_order| crate::FrameLayer {
+                frame,
+                transform: crate::LayerTransform::default(),
+                blend_mode,
+                composite_op: CompositeOp::Over,
+                opacity: 1.0,
+                z_order,
+                premultiplied,
+            };
+            let base = VideoFrame::from_rgba(w, h, [100u8, 150, 200, 255].repeat(4)).unwrap();
+            let top = VideoFrame::from_rgba(w, h, overlay.repeat(4)).unwrap();
+            let mut layers = vec![
+                layer(base, BlendMode::Normal, false, 0),
+                layer(top, BlendMode::Saturation, premultiplied, 1),
+            ];
+            let tex = compositor.composite(&mut layers).expect("compositor path");
+            let out = readback(&ctx, &tex, w, h);
+            [out[0], out[1], out[2], out[3]]
+        };
+        // Premultiplied (192, 64, 64) at alpha 128 is straight (1.5, 0.5, 0.5).
+        let capped = run([192, 64, 64, 128], true);
+        let straight = run([255, 128, 128, 128], false);
+        for c in 0..4 {
+            assert!(
+                (i32::from(capped[c]) - i32::from(straight[c])).abs() <= 2,
+                "channel {c}: capped {capped:?}, straight {straight:?}"
+            );
+        }
+    }
+
     /// The backdrop is what a blend formula reads where nothing has drawn: a
     /// `Multiply` over the uncovered bands is the layer times the backdrop, the
     /// answer the CPU route gives over a canvas filled with that colour. Without the

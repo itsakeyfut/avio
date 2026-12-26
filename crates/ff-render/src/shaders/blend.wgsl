@@ -192,9 +192,13 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let overlay = textureSample(tex_overlay, tex_sampler, in.uv);
     let a = base.rgb + u.backdrop.rgb * (1.0 - base.a);
     // A premultiplied overlay is divided back here, in f32, so the rest of the
-    // shader sees straight colour and colour above the alpha is not clipped. A
-    // transparent pixel carries no colour, so its divisor is irrelevant.
-    let b = select(overlay.rgb, overlay.rgb / max(overlay.a, 1e-6), u.premultiplied != 0u);
+    // shader sees straight colour. Colour above the alpha survives for `Normal`,
+    // which only scales it; every other formula is written for [0, 1] (the HSL
+    // ones divide by `max + min`), so for those it is capped at 1. A transparent
+    // pixel carries no colour, so its divisor is irrelevant.
+    let straight = overlay.rgb / max(overlay.a, 1e-6);
+    let limited = select(min(straight, vec3<f32>(1.0)), straight, u.mode == 0u);
+    let b = select(overlay.rgb, limited, u.premultiplied != 0u);
 
     var blend_rgb: vec3<f32>;
     switch u.mode {
