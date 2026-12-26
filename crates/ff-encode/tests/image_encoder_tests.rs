@@ -43,19 +43,19 @@ fn encode_png_should_produce_valid_output() {
 
     let encoder = match ImageEncoder::create(&output_path).build() {
         Ok(enc) => enc,
-        Err(e) => {
-            println!("Skipping: {e}");
+        // Only a build without the PNG encoder may skip; any other failure is the
+        // defect this test guards (#2053).
+        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping: no PNG encoder in this build: {e}");
             return;
         }
+        Err(e) => panic!("PNG encoder build failed: {e}"),
     };
 
     let frame = create_black_frame(64, 64);
     match encoder.encode(&frame) {
         Ok(()) => {}
-        Err(e) => {
-            println!("Skipping: {e}");
-            return;
-        }
+        Err(e) => panic!("PNG encode failed: {e}"),
     }
 
     assert_valid_output_file(&output_path);
@@ -133,19 +133,19 @@ fn encode_png_with_explicit_dimensions_should_produce_valid_output() {
         .build()
     {
         Ok(enc) => enc,
-        Err(e) => {
-            println!("Skipping: {e}");
+        // Only a build without the PNG encoder may skip; any other failure is the
+        // defect this test guards (#2053).
+        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping: no PNG encoder in this build: {e}");
             return;
         }
+        Err(e) => panic!("PNG encoder build failed: {e}"),
     };
 
     let frame = create_black_frame(64, 64);
     match encoder.encode(&frame) {
         Ok(()) => {}
-        Err(e) => {
-            println!("Skipping: {e}");
-            return;
-        }
+        Err(e) => panic!("PNG encode failed: {e}"),
     }
 
     assert_valid_output_file(&output_path);
@@ -253,19 +253,19 @@ fn encode_png_with_quality_should_produce_valid_output() {
 
     let encoder = match ImageEncoder::create(&output_path).quality(60).build() {
         Ok(enc) => enc,
-        Err(e) => {
-            println!("Skipping: {e}");
+        // Only a build without the PNG encoder may skip; any other failure is the
+        // defect this test guards (#2053).
+        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping: no PNG encoder in this build: {e}");
             return;
         }
+        Err(e) => panic!("PNG encoder build failed: {e}"),
     };
 
     let frame = create_black_frame(64, 64);
     match encoder.encode(&frame) {
         Ok(()) => {}
-        Err(e) => {
-            println!("Skipping: {e}");
-            return;
-        }
+        Err(e) => panic!("PNG encode failed: {e}"),
     }
 
     assert_valid_output_file(&output_path);
@@ -309,19 +309,19 @@ fn encode_png_with_rgb24_pixel_format_should_produce_valid_output() {
         .build()
     {
         Ok(enc) => enc,
-        Err(e) => {
-            println!("Skipping: {e}");
+        // Only a build without the PNG encoder may skip; any other failure is the
+        // defect this test guards (#2053).
+        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping: no PNG encoder in this build: {e}");
             return;
         }
+        Err(e) => panic!("PNG encoder build failed: {e}"),
     };
 
     let frame = create_black_frame(64, 64);
     match encoder.encode(&frame) {
         Ok(()) => {}
-        Err(e) => {
-            println!("Skipping: {e}");
-            return;
-        }
+        Err(e) => panic!("PNG encode failed: {e}"),
     }
 
     assert_valid_output_file(&output_path);
@@ -358,19 +358,19 @@ fn encode_png_should_create_file() {
 
     let encoder = match ImageEncoder::create(&output_path).build() {
         Ok(enc) => enc,
-        Err(e) => {
-            println!("Skipping: {e}");
+        // Only a build without the PNG encoder may skip; any other failure is the
+        // defect this test guards (#2053).
+        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping: no PNG encoder in this build: {e}");
             return;
         }
+        Err(e) => panic!("PNG encoder build failed: {e}"),
     };
 
     let frame = create_black_frame(64, 48);
     match encoder.encode(&frame) {
         Ok(()) => {}
-        Err(e) => {
-            println!("Skipping: {e}");
-            return;
-        }
+        Err(e) => panic!("PNG encode failed: {e}"),
     }
 
     assert!(
@@ -556,4 +556,49 @@ fn encode_jpeg_should_read_a_full_range_yuv_frame_as_full_range() {
         let got = decoded.plane(0).unwrap()[(32 * 64 + 32) * 4];
         assert!(got.abs_diff(level) <= 2, "level {level} decoded as {got}");
     }
+}
+
+/// An RGBA frame survives a PNG round trip pixel for pixel, its alpha included: four
+/// pixels of distinct colour and alpha, one of them fully transparent.
+#[test]
+fn encode_png_should_round_trip_rgba_pixels_with_their_alpha() {
+    let output_path = test_output_path("test_image_rgba.png");
+    let _guard = FileGuard::new(output_path.clone());
+    let pixels: Vec<u8> = vec![
+        255, 0, 0, 255, //
+        0, 255, 0, 128, //
+        0, 0, 255, 1, //
+        10, 20, 30, 0,
+    ];
+    let frame = ff_format::VideoFrame::from_rgba(2, 2, pixels.clone()).unwrap();
+    let encoder = match ImageEncoder::create(&output_path).build() {
+        Ok(enc) => enc,
+        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping: no PNG encoder in this build: {e}");
+            return;
+        }
+        Err(e) => panic!("PNG encoder build failed: {e}"),
+    };
+    encoder
+        .encode(&frame)
+        .unwrap_or_else(|e| panic!("PNG encode failed: {e}"));
+
+    let decoded = match ff_decode::ImageDecoder::open(&output_path).build() {
+        Ok(d) => d.decode().unwrap(),
+        Err(e) => {
+            println!("Skipping the read-back: no PNG decoder in this build: {e}");
+            return;
+        }
+    };
+    assert_eq!(
+        decoded.format(),
+        PixelFormat::Rgba,
+        "the PNG must carry alpha"
+    );
+    let stride = decoded.stride(0).unwrap();
+    let plane = decoded.plane(0).unwrap();
+    let rows: Vec<u8> = (0..2)
+        .flat_map(|y| plane[y * stride..y * stride + 8].iter().copied())
+        .collect();
+    assert_eq!(rows, pixels);
 }
