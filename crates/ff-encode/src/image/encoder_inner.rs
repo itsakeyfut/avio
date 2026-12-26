@@ -423,10 +423,15 @@ fn preferred_pix_fmt(codec_id: AVCodecID) -> AVPixelFormat {
 /// The `AVPixelFormat` a frame of `fmt` is read as, or `None` for a format that has no
 /// FFmpeg name.
 ///
-/// Every named variant is listed, and `Other` carries its FFmpeg value. Sending an
-/// unlisted one to RGB24, as this used to, read a planar 10-bit frame as packed RGB:
-/// the encode reported success with a garbage image, and swscale read past the end
-/// of the last row (#2105). Only a variant ff-format adds later reaches `None`.
+/// Every named variant is listed. Sending an unlisted one to RGB24, as this used to,
+/// read a planar 10-bit frame as packed RGB: the encode reported success with a
+/// garbage image, and swscale read past the end of the last row (#2105).
+///
+/// `Other` is `None` too, although it carries an FFmpeg value. Its frame holds one
+/// plane whatever the format needs (ff-filter hands one on for any format it does not
+/// name), and swscale given a paletted format, a hardware one or a value FFmpeg does
+/// not know aborts the process or reads through a null plane; an error is the most a
+/// frame that cannot describe itself can get.
 fn pixel_format_to_av(fmt: PixelFormat) -> Option<AVPixelFormat> {
     Some(match fmt {
         PixelFormat::Yuv420p => ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P,
@@ -445,8 +450,6 @@ fn pixel_format_to_av(fmt: PixelFormat) -> Option<AVPixelFormat> {
         PixelFormat::Yuva444p10le => ff_sys::AVPixelFormat_AV_PIX_FMT_YUVA444P10LE,
         PixelFormat::P010le => ff_sys::AVPixelFormat_AV_PIX_FMT_P010LE,
         PixelFormat::Gbrpf32le => ff_sys::AVPixelFormat_AV_PIX_FMT_GBRPF32LE,
-        #[allow(clippy::cast_possible_wrap)]
-        PixelFormat::Other(v) => v as AVPixelFormat,
         // `PixelFormat` is `#[non_exhaustive]`.
         _ => return None,
     })
@@ -630,8 +633,9 @@ mod tests {
         );
     }
 
-    /// Every named format reads as itself, and `Other` as the value it carries. A
-    /// format sent to RGB24 instead was read as packed RGB (#2105).
+    /// Every named format reads as itself, and `Other` as no format at all. A format
+    /// sent to RGB24 instead was read as packed RGB (#2105); `Other` passed to
+    /// swscale could abort the process.
     #[test]
     fn pixel_format_to_av_should_name_every_format() {
         let named = [
@@ -680,11 +684,9 @@ mod tests {
             assert_eq!(pixel_format_to_av(fmt), Some(av), "{fmt:?}");
         }
         #[allow(clippy::cast_sign_loss)]
-        let gray16 = ff_sys::AVPixelFormat_AV_PIX_FMT_GRAY16LE as u32;
-        assert_eq!(
-            pixel_format_to_av(PixelFormat::Other(gray16)),
-            Some(ff_sys::AVPixelFormat_AV_PIX_FMT_GRAY16LE)
-        );
+        let pal8 = ff_sys::AVPixelFormat_AV_PIX_FMT_PAL8 as u32;
+        assert_eq!(pixel_format_to_av(PixelFormat::Other(pal8)), None);
+        assert_eq!(pixel_format_to_av(PixelFormat::Other(100_000)), None);
     }
 
     #[test]

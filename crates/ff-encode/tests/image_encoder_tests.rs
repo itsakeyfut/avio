@@ -688,6 +688,40 @@ fn encode_png_should_read_a_10_bit_frame_as_its_8_bit_twin() {
     );
 }
 
+/// A frame whose format has no name here is refused with an error naming it, never
+/// handed to swscale: a one-plane paletted frame, the shape ff-filter passes on for a
+/// format it does not name, read through a null palette plane and crashed the process.
+#[test]
+fn encode_png_should_refuse_a_frame_of_an_unnamed_format() {
+    #[allow(clippy::cast_sign_loss)]
+    let pal8 = ff_sys::AVPixelFormat_AV_PIX_FMT_PAL8 as u32;
+    let frame = ff_format::VideoFrame::new(
+        vec![ff_format::PooledBuffer::standalone(vec![0u8; 16 * 16])],
+        vec![16],
+        16,
+        16,
+        PixelFormat::Other(pal8),
+        ff_format::Timestamp::default(),
+        true,
+    )
+    .unwrap();
+    let path = test_output_path("unnamed_format.png");
+    let _guard = FileGuard::new(path.clone());
+    let encoder = ImageEncoder::create(&path).build().unwrap();
+    match encoder.encode(&frame) {
+        Err(ff_encode::EncodeError::EncodingFailed { reason, .. }) => {
+            assert!(
+                reason.contains("Other"),
+                "the error must name the format: {reason}"
+            );
+        }
+        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping: no PNG encoder in this build: {e}");
+        }
+        other => panic!("an unnamed format must be refused, got {other:?}"),
+    }
+}
+
 /// The decoded image at `path`, or `None` when this build has no decoder for it. Any
 /// other failure means the file written is unreadable, which is a failure.
 fn read_back(path: &std::path::Path) -> Option<ff_format::VideoFrame> {
