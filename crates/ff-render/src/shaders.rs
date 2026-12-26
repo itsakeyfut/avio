@@ -6,33 +6,44 @@
 //! this module, which is also the list the validation test below walks: a shader
 //! not named here is never validated without a GPU.
 
-pub(crate) const BLEND: &str = include_str!("shaders/blend.wgsl");
-pub(crate) const CHROMA_KEY: &str = include_str!("shaders/chroma_key.wgsl");
-pub(crate) const COLOR_GRADE: &str = include_str!("shaders/color_grade.wgsl");
-pub(crate) const COLOR_MATRIX: &str = include_str!("shaders/color_matrix.wgsl");
-pub(crate) const COLOR_WHEELS: &str = include_str!("shaders/color_wheels.wgsl");
-pub(crate) const CROSSFADE: &str = include_str!("shaders/crossfade.wgsl");
-pub(crate) const CURVES: &str = include_str!("shaders/curves.wgsl");
-pub(crate) const DIP: &str = include_str!("shaders/dip.wgsl");
-pub(crate) const DISSOLVE: &str = include_str!("shaders/dissolve.wgsl");
-pub(crate) const FILM_GRAIN: &str = include_str!("shaders/film_grain.wgsl");
-pub(crate) const GAUSSIAN_BLUR: &str = include_str!("shaders/gaussian_blur.wgsl");
-pub(crate) const GLOW_BLEND: &str = include_str!("shaders/glow_blend.wgsl");
-pub(crate) const GLOW_EXTRACT: &str = include_str!("shaders/glow_extract.wgsl");
-pub(crate) const HSL: &str = include_str!("shaders/hsl.wgsl");
-pub(crate) const LUT: &str = include_str!("shaders/lut.wgsl");
-pub(crate) const MASK: &str = include_str!("shaders/mask.wgsl");
-pub(crate) const MOTION_BLUR: &str = include_str!("shaders/motion_blur.wgsl");
-pub(crate) const OVERLAY: &str = include_str!("shaders/overlay.wgsl");
-pub(crate) const P010_UPLOAD: &str = include_str!("shaders/p010_upload.wgsl");
-pub(crate) const SCALE: &str = include_str!("shaders/scale.wgsl");
-pub(crate) const SHARPEN: &str = include_str!("shaders/sharpen.wgsl");
-pub(crate) const TRANSFORM: &str = include_str!("shaders/transform.wgsl");
-pub(crate) const UNPREMULTIPLY: &str = include_str!("shaders/unpremultiply.wgsl");
-pub(crate) const VIGNETTE: &str = include_str!("shaders/vignette.wgsl");
-pub(crate) const WIPE: &str = include_str!("shaders/wipe.wgsl");
-pub(crate) const YUV_UPLOAD: &str = include_str!("shaders/yuv_upload.wgsl");
-pub(crate) const YUV_UPLOAD_10BIT: &str = include_str!("shaders/yuv_upload_10bit.wgsl");
+/// The files under `shaders/`, in order, behind the shared full-screen vertex stage,
+/// `fullscreen.wgsl`. Preludes come before the shader that uses them.
+macro_rules! full_screen {
+    ($($file:literal),+) => {
+        concat!(
+            include_str!("shaders/fullscreen.wgsl"),
+            $(include_str!(concat!("shaders/", $file))),+
+        )
+    };
+}
+
+pub(crate) const BLEND: &str = full_screen!("blend.wgsl");
+pub(crate) const CHROMA_KEY: &str = full_screen!("chroma_key.wgsl");
+pub(crate) const COLOR_GRADE: &str = full_screen!("color_grade.wgsl");
+pub(crate) const COLOR_MATRIX: &str = full_screen!("color_matrix.wgsl");
+pub(crate) const COLOR_WHEELS: &str = full_screen!("color_wheels.wgsl");
+pub(crate) const CROSSFADE: &str = full_screen!("crossfade.wgsl");
+pub(crate) const CURVES: &str = full_screen!("curves.wgsl");
+pub(crate) const DIP: &str = full_screen!("dip.wgsl");
+pub(crate) const DISSOLVE: &str = full_screen!("dissolve.wgsl");
+pub(crate) const FILM_GRAIN: &str = full_screen!("film_grain.wgsl");
+pub(crate) const GAUSSIAN_BLUR: &str = full_screen!("gaussian_blur.wgsl");
+pub(crate) const GLOW_BLEND: &str = full_screen!("glow_blend.wgsl");
+pub(crate) const GLOW_EXTRACT: &str = full_screen!("glow_extract.wgsl");
+pub(crate) const HSL: &str = full_screen!("hsl.wgsl");
+pub(crate) const LUT: &str = full_screen!("lut.wgsl");
+pub(crate) const MASK: &str = full_screen!("mask.wgsl");
+pub(crate) const MOTION_BLUR: &str = full_screen!("motion_blur.wgsl");
+pub(crate) const OVERLAY: &str = full_screen!("overlay.wgsl");
+pub(crate) const P010_UPLOAD: &str = full_screen!("p010_upload.wgsl");
+pub(crate) const SCALE: &str = full_screen!("scale.wgsl");
+pub(crate) const SHARPEN: &str = full_screen!("sharpen.wgsl");
+pub(crate) const TRANSFORM: &str = full_screen!("transform.wgsl");
+pub(crate) const UNPREMULTIPLY: &str = full_screen!("unpremultiply.wgsl");
+pub(crate) const VIGNETTE: &str = full_screen!("vignette.wgsl");
+pub(crate) const WIPE: &str = full_screen!("wipe.wgsl");
+pub(crate) const YUV_UPLOAD: &str = full_screen!("yuv_upload.wgsl");
+pub(crate) const YUV_UPLOAD_10BIT: &str = full_screen!("yuv_upload_10bit.wgsl");
 
 /// Every composed shader, by the file it is built around.
 #[cfg(test)]
@@ -72,7 +83,7 @@ mod tests {
 
     /// Files under `shaders/` that are composed into other shaders rather than built
     /// on their own, so they are validated as part of those.
-    const PRELUDES: &[&str] = &[];
+    const PRELUDES: &[&str] = &["fullscreen.wgsl"];
 
     /// Every shader parses and validates, with no GPU adapter. The GPU tests skip
     /// without one, so before this test a shader that did not validate could pass a
