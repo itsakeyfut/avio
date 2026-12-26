@@ -41,49 +41,6 @@ struct BlendUniforms {
 
 const PI: f32 = 3.14159265358979323846;
 
-fn hue_to_rgb(p: f32, q: f32, t_in: f32) -> f32 {
-    var t = t_in;
-    if t < 0.0 { t += 1.0; }
-    if t > 1.0 { t -= 1.0; }
-    if t < 1.0 / 6.0 { return p + (q - p) * 6.0 * t; }
-    if t < 0.5 { return q; }
-    if t < 2.0 / 3.0 { return p + (q - p) * (2.0 / 3.0 - t) * 6.0; }
-    return p;
-}
-
-fn rgb_to_hsl(rgb: vec3<f32>) -> vec3<f32> {
-    let max_c = max(max(rgb.r, rgb.g), rgb.b);
-    let min_c = min(min(rgb.r, rgb.g), rgb.b);
-    let l = (max_c + min_c) * 0.5;
-    if max_c == min_c {
-        return vec3<f32>(0.0, 0.0, l);
-    }
-    let delta = max_c - min_c;
-    let s = select(delta / (2.0 - max_c - min_c), delta / (max_c + min_c), l < 0.5);
-    var h: f32;
-    if max_c == rgb.r {
-        h = (rgb.g - rgb.b) / delta + select(6.0, 0.0, rgb.g >= rgb.b);
-    } else if max_c == rgb.g {
-        h = (rgb.b - rgb.r) / delta + 2.0;
-    } else {
-        h = (rgb.r - rgb.g) / delta + 4.0;
-    }
-    return vec3<f32>(h / 6.0, s, l);
-}
-
-fn hsl_to_rgb(hsl: vec3<f32>) -> vec3<f32> {
-    if hsl.y == 0.0 {
-        return vec3<f32>(hsl.z);
-    }
-    let q = select(hsl.z + hsl.y - hsl.z * hsl.y, hsl.z * (1.0 + hsl.y), hsl.z < 0.5);
-    let p = 2.0 * hsl.z - q;
-    return vec3<f32>(
-        hue_to_rgb(p, q, hsl.x + 1.0 / 3.0),
-        hue_to_rgb(p, q, hsl.x),
-        hue_to_rgb(p, q, hsl.x - 1.0 / 3.0),
-    );
-}
-
 // FFmpeg macro equivalents
 //
 // Float equality is deliberate: the C guards are exact comparisons, and widening
