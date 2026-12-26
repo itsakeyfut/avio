@@ -1037,7 +1037,13 @@ fn stack_layer_for(is_base: bool, cur_layer: &VideoLayer) -> VideoLayer {
 /// See [`stack_layer_for`]: the base's half of that choice.
 fn composited_base_layer(layer: &VideoLayer) -> VideoLayer {
     let mut neutral = layer.clone();
-    neutral.effects.clear();
+    // The composited base is premultiplied, and the stack reads a layer as straight
+    // colour and multiplies it by its alpha, so a partly transparent base would be
+    // multiplied twice: opacity 0.5 came out at a quarter (#2090). Dividing it back
+    // first is the node a premultiplied source already uses. Alpha 0 and 255 are left
+    // alone, so an opaque base is unchanged. A flag on `FrameLayer` would save the
+    // pass, at the price of a public field threaded through `GpuLayerSource`.
+    neutral.effects = vec![ff_filter::FilterStep::Unpremultiply];
     neutral.opacity = AnimatedValue::Static(1.0);
     neutral.blend_mode = BlendMode::Normal;
     neutral.composite_op = CompositeOp::Over;
