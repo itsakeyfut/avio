@@ -608,6 +608,120 @@ fn encode_png_should_round_trip_rgba_pixels_with_their_alpha() {
     assert_eq!(rows, pixels);
 }
 
+/// A 16x16 frame of one colour in `format`, given as 8-bit Y, Cb, Cr (and alpha);
+/// a 10-bit format holds each value times 4, which is the same colour.
+fn flat_yuv_frame(format: PixelFormat, yuv: [u16; 3], alpha: Option<u16>) -> ff_format::VideoFrame {
+    let mut frame = ff_format::VideoFrame::empty(16, 16, format).unwrap();
+    let ten_bit = matches!(format, PixelFormat::Yuv444p10le | PixelFormat::Yuva444p10le);
+    let values: Vec<u16> = yuv.iter().copied().chain(alpha).collect();
+    for (i, &v) in values.iter().enumerate() {
+        let plane = frame.plane_mut(i).unwrap();
+        if ten_bit {
+            for px in plane.as_chunks_mut::<2>().0 {
+                *px = (v * 4).to_le_bytes();
+            }
+        } else {
+            plane.fill(u8::try_from(v).unwrap());
+        }
+    }
+    frame
+}
+
+/// The first pixel of the PNG `frame` encodes to, or `None` where this build cannot
+/// encode or decode one.
+fn png_first_pixel(frame: &ff_format::VideoFrame, name: &str) -> Option<[u8; 4]> {
+    let path = test_output_path(name);
+    let _guard = FileGuard::new(path.clone());
+    let encoder = ImageEncoder::create(&path).build().unwrap();
+    match encoder.encode(frame) {
+        Ok(()) => {}
+        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping: no PNG encoder in this build: {e}");
+            return None;
+        }
+        Err(e) => panic!("{name}: PNG encode failed: {e}"),
+    }
+    let decoded = read_back(&path)?;
+    let plane = decoded.plane(0).unwrap();
+    Some([plane[0], plane[1], plane[2], plane[3]])
+}
+
+/// A 10-bit planar frame, with and without alpha, encodes to the picture its 8-bit
+/// twin does. Read as packed RGB24, as an unmapped format used to be, it came out
+/// as garbage while the encode reported success (#2105). Comparing against the
+/// 8-bit path keeps the YCbCr matrix out of the comparison.
+#[test]
+fn encode_png_should_read_a_10_bit_frame_as_its_8_bit_twin() {
+    let yuv = [100, 150, 80];
+    let Some(reference) = png_first_pixel(
+        &flat_yuv_frame(PixelFormat::Yuv444p, yuv, None),
+        "ten_bit_ref.png",
+    ) else {
+        return;
+    };
+    let Some(ten) = png_first_pixel(
+        &flat_yuv_frame(PixelFormat::Yuv444p10le, yuv, None),
+        "ten_bit.png",
+    ) else {
+        return;
+    };
+    let Some(with_alpha) = png_first_pixel(
+        &flat_yuv_frame(PixelFormat::Yuva444p10le, yuv, Some(128)),
+        "ten_bit_alpha.png",
+    ) else {
+        return;
+    };
+    for c in 0..3 {
+        assert!(
+            (i32::from(ten[c]) - i32::from(reference[c])).abs() <= 1,
+            "Yuv444p10le channel {c}: {ten:?} against {reference:?}"
+        );
+        assert!(
+            (i32::from(with_alpha[c]) - i32::from(reference[c])).abs() <= 1,
+            "Yuva444p10le channel {c}: {with_alpha:?} against {reference:?}"
+        );
+    }
+    assert_eq!(ten[3], 255, "an opaque frame stays opaque");
+    assert!(
+        (i32::from(with_alpha[3]) - 128).abs() <= 1,
+        "the alpha must survive: {with_alpha:?}"
+    );
+}
+
+/// A frame whose format has no name here is refused with an error naming it, never
+/// handed to swscale: a one-plane paletted frame, the shape ff-filter passes on for a
+/// format it does not name, read through a null palette plane and crashed the process.
+#[test]
+fn encode_png_should_refuse_a_frame_of_an_unnamed_format() {
+    #[allow(clippy::cast_sign_loss)]
+    let pal8 = ff_sys::AVPixelFormat_AV_PIX_FMT_PAL8 as u32;
+    let frame = ff_format::VideoFrame::new(
+        vec![ff_format::PooledBuffer::standalone(vec![0u8; 16 * 16])],
+        vec![16],
+        16,
+        16,
+        PixelFormat::Other(pal8),
+        ff_format::Timestamp::default(),
+        true,
+    )
+    .unwrap();
+    let path = test_output_path("unnamed_format.png");
+    let _guard = FileGuard::new(path.clone());
+    let encoder = ImageEncoder::create(&path).build().unwrap();
+    match encoder.encode(&frame) {
+        Err(ff_encode::EncodeError::EncodingFailed { reason, .. }) => {
+            assert!(
+                reason.contains("Other"),
+                "the error must name the format: {reason}"
+            );
+        }
+        Err(e @ ff_encode::EncodeError::UnsupportedCodec { .. }) => {
+            println!("Skipping: no PNG encoder in this build: {e}");
+        }
+        other => panic!("an unnamed format must be refused, got {other:?}"),
+    }
+}
+
 /// The decoded image at `path`, or `None` when this build has no decoder for it. Any
 /// other failure means the file written is unreadable, which is a failure.
 fn read_back(path: &std::path::Path) -> Option<ff_format::VideoFrame> {
