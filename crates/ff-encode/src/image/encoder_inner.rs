@@ -91,9 +91,12 @@ impl ImageEncoderInner {
         let codec_id = codec_from_extension(path)?;
         let dst_width = opts.width.unwrap_or_else(|| src.width());
         let dst_height = opts.height.unwrap_or_else(|| src.height());
-        let pix_fmt = opts
-            .pixel_format
-            .map_or_else(|| preferred_pix_fmt(codec_id), pixel_format_to_av);
+        let pix_fmt = match opts.pixel_format {
+            None => preferred_pix_fmt(codec_id),
+            Some(fmt) => pixel_format_to_av(fmt).ok_or_else(|| EncodeError::InvalidConfig {
+                reason: format!("pixel format {fmt:?} has no FFmpeg name"),
+            })?,
+        };
 
         // Find the encoder and allocate the owned codec context, frame, packet,
         // and (below) format context up front so the struct holds them by value.
@@ -204,7 +207,11 @@ impl ImageEncoderInner {
     ///
     /// `self` must have been successfully opened via [`open`].
     unsafe fn encode_frame(&mut self, src: &VideoFrame) -> Result<(), EncodeError> {
-        let src_fmt = pixel_format_to_av(src.format());
+        let src_fmt =
+            pixel_format_to_av(src.format()).ok_or_else(|| EncodeError::EncodingFailed {
+                frame: 0,
+                reason: format!("pixel format {:?} has no FFmpeg name", src.format()),
+            })?;
         let needs_conversion = src_fmt != self.pix_fmt
             || src.width() != self.dst_width
             || src.height() != self.dst_height;
@@ -413,9 +420,15 @@ fn preferred_pix_fmt(codec_id: AVCodecID) -> AVPixelFormat {
     }
 }
 
-/// Map a `PixelFormat` enum value to the corresponding `AVPixelFormat` constant.
-fn pixel_format_to_av(fmt: PixelFormat) -> AVPixelFormat {
-    match fmt {
+/// The `AVPixelFormat` a frame of `fmt` is read as, or `None` for a format that has no
+/// FFmpeg name.
+///
+/// Every named variant is listed, and `Other` carries its FFmpeg value. Sending an
+/// unlisted one to RGB24, as this used to, read a planar 10-bit frame as packed RGB:
+/// the encode reported success with a garbage image, and swscale read past the end
+/// of the last row (#2105). Only a variant ff-format adds later reaches `None`.
+fn pixel_format_to_av(fmt: PixelFormat) -> Option<AVPixelFormat> {
+    Some(match fmt {
         PixelFormat::Yuv420p => ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P,
         PixelFormat::Yuv422p => ff_sys::AVPixelFormat_AV_PIX_FMT_YUV422P,
         PixelFormat::Yuv444p => ff_sys::AVPixelFormat_AV_PIX_FMT_YUV444P,
@@ -427,9 +440,16 @@ fn pixel_format_to_av(fmt: PixelFormat) -> AVPixelFormat {
         PixelFormat::Nv12 => ff_sys::AVPixelFormat_AV_PIX_FMT_NV12,
         PixelFormat::Nv21 => ff_sys::AVPixelFormat_AV_PIX_FMT_NV21,
         PixelFormat::Yuv420p10le => ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P10LE,
+        PixelFormat::Yuv422p10le => ff_sys::AVPixelFormat_AV_PIX_FMT_YUV422P10LE,
+        PixelFormat::Yuv444p10le => ff_sys::AVPixelFormat_AV_PIX_FMT_YUV444P10LE,
+        PixelFormat::Yuva444p10le => ff_sys::AVPixelFormat_AV_PIX_FMT_YUVA444P10LE,
         PixelFormat::P010le => ff_sys::AVPixelFormat_AV_PIX_FMT_P010LE,
-        _ => ff_sys::AVPixelFormat_AV_PIX_FMT_RGB24,
-    }
+        PixelFormat::Gbrpf32le => ff_sys::AVPixelFormat_AV_PIX_FMT_GBRPF32LE,
+        #[allow(clippy::cast_possible_wrap)]
+        PixelFormat::Other(v) => v as AVPixelFormat,
+        // `PixelFormat` is `#[non_exhaustive]`.
+        _ => return None,
+    })
 }
 
 /// Apply a quality value (0–100, 100 = best) to the codec context.
@@ -610,11 +630,68 @@ mod tests {
         );
     }
 
+    /// Every named format reads as itself, and `Other` as the value it carries. A
+    /// format sent to RGB24 instead was read as packed RGB (#2105).
+    #[test]
+    fn pixel_format_to_av_should_name_every_format() {
+        let named = [
+            (
+                PixelFormat::Yuv420p,
+                ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P,
+            ),
+            (
+                PixelFormat::Yuv422p,
+                ff_sys::AVPixelFormat_AV_PIX_FMT_YUV422P,
+            ),
+            (
+                PixelFormat::Yuv444p,
+                ff_sys::AVPixelFormat_AV_PIX_FMT_YUV444P,
+            ),
+            (PixelFormat::Rgb24, ff_sys::AVPixelFormat_AV_PIX_FMT_RGB24),
+            (PixelFormat::Bgr24, ff_sys::AVPixelFormat_AV_PIX_FMT_BGR24),
+            (PixelFormat::Rgba, ff_sys::AVPixelFormat_AV_PIX_FMT_RGBA),
+            (PixelFormat::Bgra, ff_sys::AVPixelFormat_AV_PIX_FMT_BGRA),
+            (PixelFormat::Gray8, ff_sys::AVPixelFormat_AV_PIX_FMT_GRAY8),
+            (PixelFormat::Nv12, ff_sys::AVPixelFormat_AV_PIX_FMT_NV12),
+            (PixelFormat::Nv21, ff_sys::AVPixelFormat_AV_PIX_FMT_NV21),
+            (
+                PixelFormat::Yuv420p10le,
+                ff_sys::AVPixelFormat_AV_PIX_FMT_YUV420P10LE,
+            ),
+            (
+                PixelFormat::Yuv422p10le,
+                ff_sys::AVPixelFormat_AV_PIX_FMT_YUV422P10LE,
+            ),
+            (
+                PixelFormat::Yuv444p10le,
+                ff_sys::AVPixelFormat_AV_PIX_FMT_YUV444P10LE,
+            ),
+            (
+                PixelFormat::Yuva444p10le,
+                ff_sys::AVPixelFormat_AV_PIX_FMT_YUVA444P10LE,
+            ),
+            (PixelFormat::P010le, ff_sys::AVPixelFormat_AV_PIX_FMT_P010LE),
+            (
+                PixelFormat::Gbrpf32le,
+                ff_sys::AVPixelFormat_AV_PIX_FMT_GBRPF32LE,
+            ),
+        ];
+        for (fmt, av) in named {
+            assert_eq!(pixel_format_to_av(fmt), Some(av), "{fmt:?}");
+        }
+        #[allow(clippy::cast_sign_loss)]
+        let gray16 = ff_sys::AVPixelFormat_AV_PIX_FMT_GRAY16LE as u32;
+        assert_eq!(
+            pixel_format_to_av(PixelFormat::Other(gray16)),
+            Some(ff_sys::AVPixelFormat_AV_PIX_FMT_GRAY16LE)
+        );
+    }
+
     #[test]
     fn pixel_format_to_av_yuv420p_should_match() {
         assert_eq!(
             pixel_format_to_av(PixelFormat::Yuv420p),
-            AVPixelFormat_AV_PIX_FMT_YUV420P
+            Some(AVPixelFormat_AV_PIX_FMT_YUV420P)
         );
     }
 
@@ -622,7 +699,7 @@ mod tests {
     fn pixel_format_to_av_rgb24_should_match() {
         assert_eq!(
             pixel_format_to_av(PixelFormat::Rgb24),
-            AVPixelFormat_AV_PIX_FMT_RGB24
+            Some(AVPixelFormat_AV_PIX_FMT_RGB24)
         );
     }
 
