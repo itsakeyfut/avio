@@ -81,6 +81,17 @@ pub enum PreviewError {
         reason: String,
     },
 
+    /// The caller asked for something this preview does not render yet.
+    ///
+    /// Raised at open time, before decoding starts, so the preview fails where the
+    /// caller can act on it instead of playing a picture that differs from the one
+    /// that was asked for.
+    #[error("preview cannot render this: {reason}")]
+    Unsupported {
+        /// What the preview cannot render.
+        reason: String,
+    },
+
     /// The background decode thread panicked and could not be recovered.
     ///
     /// The buffer cannot continue decoding; recover at the application level by
@@ -102,6 +113,7 @@ impl MediaError for PreviewError {
             Self::FileNotFound { .. }
             | Self::NoVideoStream { .. }
             | Self::NeedsGpuCompositor { .. }
+            | Self::Unsupported { .. }
             | Self::Io(_) => ErrorSeverity::Fatal,
         }
     }

@@ -21,6 +21,6 @@ pub use transform::TransformNode;
 
 #[cfg(feature = "wgpu")]
 pub(crate) use helpers::{
-    blend_uniform_bytes, fullscreen_pipeline, linear_sampler, submit_render_pass,
-    two_tex_sampler_uniform_bgl, upload_rgba_texture,
+    BLEND_UNIFORM_SIZE, blend_uniform_bytes, fullscreen_pipeline, linear_sampler,
+    submit_render_pass, two_tex_sampler_uniform_bgl, upload_rgba_texture,
 };

@@ -160,6 +160,9 @@ pub struct GpuCompositor {
     ctx: Arc<RenderContext>,
     /// Compositor cached for its target canvas; rebuilt when the canvas changes.
     compositor: Option<(Compositor, (u32, u32))>,
+    /// What every composite's blend formulas read where nothing has drawn; see
+    /// [`set_backdrop`](Self::set_backdrop).
+    backdrop: Option<ff_format::Color>,
     /// Per-layer effect-graph cache, keyed by `(layer count, layer position)`.
     ///
     /// Being a map at all is what fixes #1770: this was a `Vec` resized per
@@ -187,6 +190,7 @@ impl GpuCompositor {
             Ok(ctx) => Some(Self {
                 ctx: Arc::new(ctx),
                 compositor: None,
+                backdrop: None,
                 effect_cache: HashMap::new(),
             }),
             Err(e) => {
@@ -335,6 +339,7 @@ impl GpuCompositor {
             ));
         }
         let (compositor, _) = self.compositor.as_mut()?;
+        compositor.set_backdrop(self.backdrop);
         compositor.composite_to_rgba(&mut frame_layers).ok()
     }
 
@@ -349,6 +354,16 @@ impl GpuCompositor {
     /// unaffected beyond a one-frame pipeline rebuild.
     pub fn reset_effect_cache(&mut self) {
         self.effect_cache.clear();
+    }
+
+    /// Sets the colour the blend formulas read where nothing lies beneath a layer, for
+    /// every composite from here on; `None` (the default) is black.
+    ///
+    /// The composites stay premultiplied with coverage alpha, so a composite that is
+    /// itself composited again still hands on only what it drew. The caller lays the
+    /// final frame over the same colour (see `ff_render::Compositor::set_backdrop`).
+    pub(crate) fn set_backdrop(&mut self, color: Option<ff_format::Color>) {
+        self.backdrop = color;
     }
 
     /// Applies a layer's mappable effects to its rgba frame via a `RenderGraph`, reusing

@@ -7,11 +7,11 @@
 //! `shaders/blend.wgsl` and [`nodes::BlendModeNode`](crate::BlendModeNode)
 //! implement identically:
 //!
-//! - **Colour** is composited against an **opaque black backdrop**, so the blend
-//!   result is not reweighted by the backdrop alpha the way W3C's
+//! - **Colour** is composited against an **opaque backdrop**, black unless
+//!   [`Compositor::set_backdrop`] names another colour, so the blend result is not
+//!   reweighted by the backdrop alpha the way W3C's
 //!   `Cs' = (1 - ab) * Cs + ab * B(Cb, Cs)` would. That matches the CPU
-//!   compositor's `color=c=#000000` canvas, which stays the
-//!   correctness reference.
+//!   compositor's opaque `color` canvas, which stays the correctness reference.
 //! - **Alpha** accumulates as src-over **coverage**, `ao = as + ab * (1 - as)`:
 //!   zero where no layer has drawn (letterbox bands, the transparent regions a
 //!   transform leaves behind), rising toward one as opaque layers cover it
@@ -23,7 +23,8 @@
 //!
 //! Consumers that flatten to an opaque format (an encoder converting rgba to
 //! yuv420p, for example) ignore the alpha and read the premultiplied RGB directly, which is
-//! the same thing as compositing over black; consumers that composite further,
+//! the same thing as compositing over black; with a backdrop set, the opaque picture is
+//! `rgb + backdrop * (1 - a)` instead. Consumers that composite further,
 //! or that need to know what a layer covered, read the alpha.
 
 #[cfg(feature = "wgpu")]
@@ -123,6 +124,8 @@ pub struct Compositor {
     height: u32,
     graph: Option<compositor_inner::CompositorGraph>,
     last_layer_count: usize,
+    /// Premultiplied RGB in `[0, 1]`; black unless [`set_backdrop`](Self::set_backdrop).
+    backdrop: [f32; 3],
 }
 
 #[cfg(feature = "wgpu")]
@@ -140,7 +143,34 @@ impl Compositor {
             height,
             graph: None,
             last_layer_count: 0,
+            backdrop: [0.0; 3],
         }
+    }
+
+    /// Sets the colour behind the canvas that the blend formulas read where nothing
+    /// has been drawn yet; `None` is black, the default.
+    ///
+    /// A `Multiply` layer over an uncovered pixel then comes out as the layer times
+    /// this colour, exactly as if the canvas had been filled with it. The output is
+    /// **not** flattened onto it: the canvas stays premultiplied RGB with coverage
+    /// alpha, so the Porter-Duff operators keep a backdrop that is transparent where
+    /// nothing has drawn (`In` over an uncovered pixel still draws nothing). A caller
+    /// that wants the opaque picture lays the result over the same colour afterwards,
+    /// `rgb + colour * (1 - a)`. Flattening here instead would make every composite
+    /// opaque, and a composite whose output is composited again would then hand its
+    /// layer a coverage of 1 everywhere.
+    ///
+    /// The colour's own alpha is honoured: the backdrop is the colour premultiplied by
+    /// it.
+    pub fn set_backdrop(&mut self, color: Option<ff_format::Color>) {
+        self.backdrop = color.map_or([0.0; 3], |c| {
+            let a = f32::from(c.a) / 255.0;
+            [
+                f32::from(c.r) / 255.0 * a,
+                f32::from(c.g) / 255.0 * a,
+                f32::from(c.b) / 255.0 * a,
+            ]
+        });
     }
 
     /// Composite `layers` into a single [`wgpu::Texture`].
@@ -177,7 +207,7 @@ impl Compositor {
                 message: "compositor graph not initialized".to_string(),
             });
         };
-        graph.composite(&self.ctx, layers, self.width, self.height)
+        graph.composite(&self.ctx, layers, self.width, self.height, self.backdrop)
     }
 
     /// Composite `layers` and read the result back to a dense `rgba` buffer

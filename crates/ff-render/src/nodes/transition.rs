@@ -334,7 +334,7 @@ impl RenderNodeCpu for DipToColorNode {
             );
             return;
         }
-        let bg = [
+        let colour = [
             self.color[0] * 255.0,
             self.color[1] * 255.0,
             self.color[2] * 255.0,
@@ -351,6 +351,9 @@ impl RenderNodeCpu for DipToColorNode {
             .iter_mut()
             .zip(self.to_rgba.as_chunks::<4>().0)
         {
+            // The dip colour covers only what the two sides cover; see `dip.wgsl`.
+            let cov = (f32::from(px[3]) * g + f32::from(b[3]) * (1.0 - g)) / 255.0;
+            let bg = colour.map(|c| c * cov);
             for c in 0..4 {
                 let leaving = f32::from(px[c]) * s1 + bg[c] * (1.0 - s1);
                 let arriving = bg[c] * s2 + f32::from(b[c]) * (1.0 - s2);
@@ -1204,6 +1207,27 @@ mod gpu_tests {
                 );
             }
         }
+    }
+
+    /// A pixel neither side covers stays transparent through the dip, on both
+    /// implementations: the CPU route keeps the coverage of the two sides, so an opaque
+    /// dip colour there would paint over whatever lies behind the canvas. Progress 0.3
+    /// is inside the held colour, where an opaque dip would be the colour itself.
+    #[test]
+    fn dip_should_leave_a_pixel_neither_side_covers_transparent() {
+        let white = [1.0, 1.0, 1.0];
+        let mut rgba = vec![0u8; 4];
+        DipToColorNode::new(0.3, white, vec![0u8; 4], 1, 1).process_cpu(&mut rgba, 1, 1);
+        assert_eq!(rgba, [0, 0, 0, 0], "CPU dip over an uncovered pixel");
+
+        let Some(ctx) = ctx() else {
+            return;
+        };
+        let out = RenderGraph::new(Arc::clone(&ctx))
+            .push(DipToColorNode::new(0.3, white, vec![0u8; 4], 1, 1))
+            .process_gpu(&[0u8; 4], 1, 1)
+            .expect("gpu dip");
+        assert_eq!(out, [0, 0, 0, 0], "GPU dip over an uncovered pixel");
     }
 
     #[test]

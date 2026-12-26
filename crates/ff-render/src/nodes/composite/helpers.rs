@@ -8,26 +8,35 @@ use super::blend_mode::BlendMode;
 #[cfg(feature = "wgpu")]
 use super::composite_op::CompositeOp;
 
-/// The 16-byte `BlendUniforms` payload for `shaders/blend.wgsl`.
+/// The 32-byte `BlendUniforms` payload for `shaders/blend.wgsl`.
 ///
 /// Assembled in one place because both the standalone `BlendModeNode` and the
 /// multi-layer compositor write it. They used to build the bytes separately, and
 /// a drift between the two would have rendered a different mode in the
 /// multi-layer compositor, which no node test would catch.
 ///
-/// Layout: `mode: u32`, `opacity: f32`, `composite: u32`, four bytes of padding.
+/// Layout: `mode: u32`, `opacity: f32`, `composite: u32`, four bytes of padding,
+/// then `backdrop: vec4<f32>` (premultiplied RGB in `[0, 1]`, the fourth lane unused).
 #[cfg(feature = "wgpu")]
 pub(crate) fn blend_uniform_bytes(
     mode: BlendMode,
     composite: CompositeOp,
     opacity: f32,
-) -> [u8; 16] {
-    let mut out = [0u8; 16];
+    backdrop: [f32; 3],
+) -> [u8; BLEND_UNIFORM_SIZE] {
+    let mut out = [0u8; BLEND_UNIFORM_SIZE];
     out[0..4].copy_from_slice(&(mode as u32).to_le_bytes());
     out[4..8].copy_from_slice(&opacity.to_le_bytes());
     out[8..12].copy_from_slice(&(composite as u32).to_le_bytes());
+    for (i, c) in backdrop.iter().enumerate() {
+        out[16 + i * 4..20 + i * 4].copy_from_slice(&c.to_le_bytes());
+    }
     out
 }
+
+/// Size of [`blend_uniform_bytes`]'s payload, and of every buffer it is written to.
+#[cfg(feature = "wgpu")]
+pub(crate) const BLEND_UNIFORM_SIZE: usize = 32;
 
 #[cfg(feature = "wgpu")]
 pub(crate) fn linear_sampler(device: &wgpu::Device, label: &str) -> wgpu::Sampler {

@@ -58,7 +58,9 @@ impl TimelinePlayer {
     /// [`PreviewError::NeedsGpuCompositor`] when no GPU compositor could be attached
     /// and a clip uses a composite operator the CPU compositor refuses
     /// (`In`/`Out`/`Atop`/`Xor`, #1753): without it the runner would show the base
-    /// frame with that layer silently missing.
+    /// frame with that layer silently missing. Returns [`PreviewError::Unsupported`]
+    /// when the timeline sets a [`background`](crate::TimelineBuilder::background),
+    /// which the preview does not render yet and would otherwise show as black.
     pub fn open(timeline: &Timeline) -> Result<(SceneRunner, PlayerHandle), PreviewError> {
         Self::open_inner(timeline, false, (48_000, OutputChannels::Stereo))
     }
@@ -96,6 +98,16 @@ impl TimelinePlayer {
         force_cpu: bool,
         (sample_rate, channels): (u32, OutputChannels),
     ) -> Result<(SceneRunner, PlayerHandle), PreviewError> {
+        // Neither preview compositor is given the colour yet, so both would show
+        // black where the export shows the background.
+        if let Some(c) = timeline.background() {
+            return Err(PreviewError::Unsupported {
+                reason: format!(
+                    "a background colour (rgb({}, {}, {})); the export renders it",
+                    c.r, c.g, c.b
+                ),
+            });
+        }
         // The preview converts a source's gamut as the export does, from its tags or
         // its override (#2015). The conversion is a raw filter step, which the GPU
         // compositor does not map, so such a layer takes the CPU path.

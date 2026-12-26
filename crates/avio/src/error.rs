@@ -98,6 +98,22 @@ pub enum TimelineError {
         rate: ff_format::Rational,
     },
 
+    /// The timeline's background colour is not opaque.
+    ///
+    /// Raised by [`TimelineBuilder::build`](crate::TimelineBuilder::build), and by the
+    /// render for a timeline loaded from a project file. A
+    /// background is drawn behind every track, so its alpha has nothing to show
+    /// through to; it would be dropped, and the programme would come out opaque
+    /// without saying so.
+    #[error(
+        "background colour rgba({}, {}, {}, {}) is not opaque; a background's alpha must be 255",
+        color.r, color.g, color.b, color.a
+    )]
+    TranslucentBackground {
+        /// The rejected colour.
+        color: ff_format::Color,
+    },
+
     /// A source file exists but the configured render path cannot use it.
     ///
     /// Either libavformat could not open it, or it carries no stream of the kind the
