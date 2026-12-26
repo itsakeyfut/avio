@@ -41,7 +41,7 @@ impl CompositorGraph {
 
         let blend_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Compositor blend shader"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/blend.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(crate::shaders::BLEND.into()),
         });
         let blend_bgl = two_tex_sampler_uniform_bgl(device, "Compositor blend");
         let blend_pipeline =

@@ -92,7 +92,7 @@ impl VignetteNode {
 
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Vignette shader"),
-                source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/vignette.wgsl").into()),
+                source: wgpu::ShaderSource::Wgsl(crate::shaders::VIGNETTE.into()),
             });
 
             let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {

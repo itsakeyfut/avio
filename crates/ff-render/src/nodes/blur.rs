@@ -288,7 +288,7 @@ fn create_blur_pipeline(ctx: &crate::context::RenderContext, sigma: f32) -> Blur
 
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("GaussianBlur shader"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/gaussian_blur.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(crate::shaders::GAUSSIAN_BLUR.into()),
     });
 
     let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -347,7 +347,7 @@ fn create_combine_pipeline(ctx: &crate::context::RenderContext, strength: f32) -
 
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("Sharpen combine shader"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/sharpen.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(crate::shaders::SHARPEN.into()),
     });
 
     let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -666,7 +666,7 @@ struct MotionBlurGpu {
 fn build_motion_blur_gpu(device: &wgpu::Device, w: u32, h: u32) -> MotionBlurGpu {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("MotionBlur shader"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/motion_blur.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(crate::shaders::MOTION_BLUR.into()),
     });
     let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("MotionBlur BGL"),

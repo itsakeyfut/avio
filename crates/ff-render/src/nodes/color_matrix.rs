@@ -57,9 +57,7 @@ impl ColorMatrixNode {
             let device = &ctx.device;
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("ColorMatrix shader"),
-                source: wgpu::ShaderSource::Wgsl(
-                    include_str!("../shaders/color_matrix.wgsl").into(),
-                ),
+                source: wgpu::ShaderSource::Wgsl(crate::shaders::COLOR_MATRIX.into()),
             });
             let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("ColorMatrix BGL"),

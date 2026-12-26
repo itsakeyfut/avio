@@ -135,7 +135,7 @@ impl HslNode {
             let device = &ctx.device;
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Hsl shader"),
-                source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/hsl.wgsl").into()),
+                source: wgpu::ShaderSource::Wgsl(crate::shaders::HSL.into()),
             });
             let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("Hsl BGL"),

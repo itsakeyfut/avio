@@ -67,6 +67,8 @@ pub mod compositor;
 pub mod context;
 #[cfg(feature = "wgpu")]
 mod pool;
+#[cfg(feature = "wgpu")]
+mod shaders;
 
 #[cfg(feature = "wgpu")]
 pub use compositor::{Compositor, FrameLayer, LayerTransform};

@@ -13,9 +13,20 @@
 ## 1. File / module layout
 
 - Shaders live under `ff-render/src/shaders/` as `.wgsl`.
-- Shared utilities (color conversion, coordinate transforms) go in a prelude module, composed into
-  each shader. Do not copy the same math into every file.
-- Validate with Naga at build time (surface shader errors early in dev).
+- Code more than one shader needs goes in a prelude file in the same directory, composed in front of
+  each shader that uses it. WGSL has no `import`, so the composition is `concat!` of `include_str!`s,
+  and it is written in one place: `ff-render/src/shaders.rs`, which holds one `const` per shader.
+  Every pipeline takes its source from that module. Do not copy the same math into every file.
+  - `fullscreen.wgsl` is the full-screen vertex stage (`VertexOutput`, `vs_main`), composed into
+    every shader. A shader whose vertex stage needs anything else keeps its own and is not composed
+    with it.
+  - `hsl_common.wgsl` is the RGB <-> HSL conversion, composed into `blend` and `hsl`.
+- A new shader gets a `const` in `shaders.rs`, and a new prelude goes in that file's `PRELUDES`
+  list; a test fails on a `.wgsl` file named by neither.
+- Every composed shader is parsed and validated with naga in a unit test
+  (`every_shader_should_parse_and_validate_without_a_gpu`), so a shader error fails a CI leg that
+  has no GPU adapter. That test cannot see the interface between the stages, nor the bind group
+  layout a pipeline pairs it with; those are checked when a GPU test builds the pipeline.
 
 ## 2. Naming
 

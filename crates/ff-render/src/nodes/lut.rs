@@ -330,7 +330,7 @@ impl LutNode {
 
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Lut shader"),
-                source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/lut.wgsl").into()),
+                source: wgpu::ShaderSource::Wgsl(crate::shaders::LUT.into()),
             });
             let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("Lut BGL"),

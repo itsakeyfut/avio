@@ -118,7 +118,7 @@ impl FilmGrainNode {
 
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("FilmGrain shader"),
-                source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/film_grain.wgsl").into()),
+                source: wgpu::ShaderSource::Wgsl(crate::shaders::FILM_GRAIN.into()),
             });
 
             let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
